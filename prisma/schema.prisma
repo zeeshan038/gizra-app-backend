@@ -22,16 +22,18 @@ model account_transactions {
 }
 
 model add_ons {
-  id            BigInt    @id(map: "idx_16521_primary") @default(autoincrement())
-  name          String?   @db.VarChar(191)
-  price         Decimal   @default(0.00) @db.Decimal(24, 2)
-  created_at    DateTime? @db.Timestamptz(6)
-  updated_at    DateTime? @db.Timestamptz(6)
-  restaurant_id Decimal   @db.Decimal
-  status        Boolean   @default(true)
-  stock_type    String    @default("unlimited") @db.VarChar(20)
-  addon_stock   BigInt    @default(0)
-  sell_count    BigInt    @default(0)
+  id              BigInt    @id(map: "idx_16521_primary") @default(autoincrement())
+  name            String?   @db.VarChar(191)
+  price           Decimal   @default(0.00) @db.Decimal(24, 2)
+  created_at      DateTime? @db.Timestamptz(6)
+  updated_at      DateTime? @db.Timestamptz(6)
+  restaurant_id   Decimal   @db.Decimal
+  status          Boolean   @default(true)
+  stock_type      String    @default("unlimited") @db.VarChar(20)
+  addon_stock     BigInt    @default(0)
+  sell_count      BigInt    @default(0)
+  /// Optional partner POS / kitchen code (e.g. Verifone item id).
+  external_pos_id String?   @db.VarChar(191)
 }
 
 model addon_settings {
@@ -708,6 +710,8 @@ model food {
   is_draft              Int       @default(0) @db.SmallInt
   /// Menu display order within restaurant + category (vendor drag-and-drop).
   position              BigInt    @default(0)
+  /// Optional partner POS / kitchen product code (Gizra id stays primary).
+  external_pos_id       String?   @db.VarChar(191)
 }
 
 model food_nutrition {
@@ -1837,16 +1841,18 @@ model whatsapp_broadcasts {
 }
 
 model variation_options {
-  id           BigInt    @id(map: "idx_17755_primary") @default(autoincrement())
-  food_id      Decimal   @db.Decimal
-  variation_id Decimal   @db.Decimal
-  option_name  String    @db.VarChar(255)
-  option_price Float     @default(0)
-  total_stock  BigInt    @default(0)
-  stock_type   String    @default("unlimited") @db.VarChar(20)
-  sell_count   BigInt    @default(0)
-  created_at   DateTime? @db.Timestamptz(6)
-  updated_at   DateTime? @db.Timestamptz(6)
+  id              BigInt    @id(map: "idx_17755_primary") @default(autoincrement())
+  food_id         Decimal   @db.Decimal
+  variation_id    Decimal   @db.Decimal
+  option_name     String    @db.VarChar(255)
+  option_price    Float     @default(0)
+  total_stock     BigInt    @default(0)
+  stock_type      String    @default("unlimited") @db.VarChar(20)
+  sell_count      BigInt    @default(0)
+  created_at      DateTime? @db.Timestamptz(6)
+  updated_at      DateTime? @db.Timestamptz(6)
+  /// Optional partner POS code (also stored on food.variations JSON options).
+  external_pos_id String?   @db.VarChar(191)
 }
 
 model variations {

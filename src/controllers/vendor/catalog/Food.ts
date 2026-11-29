@@ -17,7 +17,9 @@ import {
 import {
     buildAddonLookupFromFoodRows,
     expandAddOnsFromStored,
+    FoodAddonExpanded,
     loadAddonLookup,
+    normalizeExternalPosId,
     resolveAddOnIdsForSave,
 } from '../../../utils/vendor/catalog/foodAddonHelpers';
 import { publicFoodMediaUrl } from '../../../utils/mediaStorage';
@@ -126,6 +128,7 @@ function serializeFood(food: Record<string, unknown>) {
         combo_definition: comboDefinitionForClient(
             typeof food.combo_definition === 'string' ? food.combo_definition : null
         ),
+        external_pos_id: normalizeExternalPosId(food.external_pos_id),
         ...detail,
     };
 }
@@ -137,7 +140,7 @@ function resolveComboDefinitionForSave(raw: unknown): string | null {
 
 function serializeFoodWithAddons(
     food: Record<string, unknown>,
-    addonLookup: Map<number, { id: number; name: string; price: number; status: boolean }>
+    addonLookup: Map<number, FoodAddonExpanded>
 ) {
     const base = serializeFood(food);
     return {
@@ -197,6 +200,9 @@ export const createFood = async (req: Request, res: Response): Promise<any> => {
                     : 0,
         };
         applyVendorFoodDetailFields(createData, body);
+        if (body.external_pos_id !== undefined) {
+            createData.external_pos_id = normalizeExternalPosId(body.external_pos_id);
+        }
         if (body.addons_pizza_half_whole !== undefined) {
             createData.attributes = mergeFoodAttributesPatch(null, {
                 addons_pizza_half_whole: Boolean(body.addons_pizza_half_whole),
@@ -274,6 +280,9 @@ export const updateFood = async (req: Request, res: Response): Promise<any> => {
         }
         if (body.is_draft !== undefined) dataToUpdate.is_draft = body.is_draft;
         applyVendorFoodDetailFields(dataToUpdate, body);
+        if (body.external_pos_id !== undefined) {
+            dataToUpdate.external_pos_id = normalizeExternalPosId(body.external_pos_id);
+        }
         if (body.addons_pizza_half_whole !== undefined) {
             dataToUpdate.attributes = mergeFoodAttributesPatch(existing.attributes, {
                 addons_pizza_half_whole: Boolean(body.addons_pizza_half_whole),

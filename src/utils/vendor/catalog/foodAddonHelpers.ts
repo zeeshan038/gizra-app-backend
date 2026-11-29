@@ -1,13 +1,25 @@
 import prisma from '../../../config/database';
 
-export type FoodAddonInput = { id?: number; name: string; price: number };
+export type FoodAddonInput = {
+  id?: number;
+  name: string;
+  price: number;
+  external_pos_id?: string | null;
+};
 
 export type FoodAddonExpanded = {
   id: number;
   name: string;
   price: number;
   status: boolean;
+  external_pos_id: string | null;
 };
+
+export function normalizeExternalPosId(raw: unknown): string | null {
+  if (raw == null) return null;
+  const trimmed = String(raw).trim();
+  return trimmed ? trimmed.slice(0, 191) : null;
+}
 
 export function parseStoredFoodAddonIds(raw: string | null | unknown): number[] {
   if (raw == null || raw === '') return [];
@@ -40,11 +52,15 @@ export function normalizeAddOnPayload(raw: unknown): FoodAddonInput[] {
       const name = o.name != null ? String(o.name).trim() : '';
       const price = Number(o.price ?? 0);
       const id = o.id != null ? Number(o.id) : undefined;
+      const external_pos_id = normalizeExternalPosId(
+        o.external_pos_id ?? o.externalPosId
+      );
       if (name || (id && Number.isFinite(id))) {
         out.push({
           id: id && Number.isFinite(id) ? id : undefined,
           name,
           price: Number.isFinite(price) ? price : 0,
+          external_pos_id,
         });
       }
     }
@@ -64,6 +80,8 @@ export async function syncFoodAddons(
     if (!name) continue;
     const price = Number.isFinite(Number(item.price)) ? Number(item.price) : 0;
 
+    const externalPosId = normalizeExternalPosId(item.external_pos_id);
+
     if (item.id) {
       const existing = await prisma.add_ons.findFirst({
         where: { id: BigInt(item.id), restaurant_id: restaurantId },
@@ -71,7 +89,12 @@ export async function syncFoodAddons(
       if (existing) {
         await prisma.add_ons.update({
           where: { id: existing.id },
-          data: { name, price, status: true },
+          data: {
+            name,
+            price,
+            status: true,
+            external_pos_id: externalPosId,
+          },
         });
         ids.push(Number(existing.id));
         continue;
@@ -88,7 +111,11 @@ export async function syncFoodAddons(
     if (byName) {
       await prisma.add_ons.update({
         where: { id: byName.id },
-        data: { price, status: true },
+        data: {
+          price,
+          status: true,
+          external_pos_id: externalPosId,
+        },
       });
       ids.push(Number(byName.id));
     } else {
@@ -100,6 +127,7 @@ export async function syncFoodAddons(
           stock_type: 'unlimited',
           addon_stock: 0,
           status: true,
+          external_pos_id: externalPosId,
         },
       });
       ids.push(Number(created.id));
@@ -139,6 +167,7 @@ export async function loadAddonLookup(
         name: r.name ?? '',
         price: Number(r.price),
         status: r.status,
+        external_pos_id: normalizeExternalPosId(r.external_pos_id),
       },
     ])
   );
@@ -166,11 +195,19 @@ export function expandAddOnsFromStored(
     if (typeof parsed[0] === 'object' && parsed[0] !== null && 'name' in (parsed[0] as object)) {
       return parsed.map((row) => {
         const o = row as Record<string, unknown>;
+        const fromLookup =
+          o.id != null && Number.isFinite(Number(o.id))
+            ? lookup.get(Number(o.id))
+            : undefined;
         return {
           id: Number(o.id),
           name: String(o.name ?? ''),
           price: Number(o.price ?? 0),
           status: o.status !== false,
+          external_pos_id:
+            normalizeExternalPosId(o.external_pos_id ?? o.externalPosId) ??
+            fromLookup?.external_pos_id ??
+            null,
         };
       });
     }

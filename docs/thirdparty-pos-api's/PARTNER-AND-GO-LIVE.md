@@ -15,17 +15,13 @@ Send / ask:
    - `order.cancelled`
    - Ready via REST `POST .../ready` (maps to Gizra `handover`)
 3. **Sandbox** — Partner sandbox webhook URL + test merchant / store IDs
-4. **Auth to Gizra** — They will use Bearer `gz_test_…` / `gz_live_…` on:
-   - `GET /api/v1/pos/orders`
-   - `GET /api/v1/pos/orders/{id}`
-   - `POST .../accept`
-   - `POST .../reject`
-   - `POST .../ready`
+4. **Auth to Gizra** — They will use Bearer `gz_test_…` / `gz_live_…` on all `/api/v1/pos/*` routes (orders, temporary-pause, request-driver). Full reference: `PARTNER-API.md`.
 5. **Race policy** — If both Restaurant Panel and POS accept/reject: **first valid status transition wins** on Gizra. Confirm they handle 409 / already-accepted safely.
 6. **Idempotency** — They must ignore duplicate webhook `event_id` values.
 
 Share with them:
 
+- Full API doc: `PARTNER-API.md`
 - Swagger: `{BASE}/swagger/pos`
 - Postman: `Gizra-POS-API.postman_collection.json`
 - This folder’s `HOW-TO-TEST.md`
@@ -51,6 +47,7 @@ Share with them:
 
 ```bash
 psql "$DATABASE_URL" -f scripts/sql/add-pos-integration-columns.sql
+psql "$DATABASE_URL" -f scripts/sql/add-external-pos-id.sql
 # also dual-env / token encrypt scripts if this env never had them
 ```
 

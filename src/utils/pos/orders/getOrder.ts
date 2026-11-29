@@ -1,8 +1,10 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
-import { mapOrderLineItem, mapOrderSummary } from '../../vendor/order/mapper';
+import { mapOrderSummary } from '../../vendor/order/mapper';
 import { findCustomerForOrder, loadCustomersForOrders } from '../../vendor/order/customers';
 import { parseDeliveryAddress } from '../../vendor/order/detailMapper';
+import { mapPosOrderLineItem } from './mapPosLineItem';
+import { loadAddonPosLookupFromOrderDetails } from './addonPosLookup';
 
 export async function getPosOrderDetail(orderId: bigint, restaurantId: number) {
   const order = await prisma.orders.findFirst({
@@ -26,10 +28,17 @@ export async function getPosOrderDetail(orderId: bigint, restaurantId: number) {
     foodIds.length > 0
       ? await prisma.food.findMany({
           where: { id: { in: foodIds.map((id) => BigInt(id)) } },
-          select: { id: true, name: true, image: true },
+          select: {
+            id: true,
+            name: true,
+            image: true,
+            variations: true,
+            external_pos_id: true,
+          },
         })
       : [];
   const foodById = new Map(foods.map((f) => [Number(f.id), f]));
+  const addonPosById = await loadAddonPosLookupFromOrderDetails(details);
 
   return {
     ...mapOrderSummary(order, customer),
@@ -39,7 +48,8 @@ export async function getPosOrderDetail(orderId: bigint, restaurantId: number) {
     delivery_address: parseDeliveryAddress(order.delivery_address),
     items: details.map((row) => {
       const foodId = row.food_id != null ? Number(row.food_id) : null;
-      return mapOrderLineItem(row, foodId != null ? foodById.get(foodId) ?? null : null);
+      const foodRow = foodId != null ? foodById.get(foodId) ?? null : null;
+      return mapPosOrderLineItem(row, foodRow, addonPosById);
     }),
   };
 }

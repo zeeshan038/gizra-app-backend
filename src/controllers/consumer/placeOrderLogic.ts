@@ -134,6 +134,10 @@ async function calculateAddonPrice(
       price: Number(addon.price),
       quantity: qty,
       pizza_placement: normalizePizzaPlacement(placement),
+      external_pos_id:
+        addon.external_pos_id != null && String(addon.external_pos_id).trim()
+          ? String(addon.external_pos_id).trim()
+          : null,
     });
   }
   return { total_add_on_price: roundMoney(total), addons: details };
