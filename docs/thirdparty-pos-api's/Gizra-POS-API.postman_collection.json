@@ -182,6 +182,85 @@
           }
         }
       ]
+    },
+    {
+      "name": "3. POS Restaurant (early close)",
+      "item": [
+        {
+          "name": "Get Temporary Pause",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{posToken}}" }],
+            "url": "{{baseUrl}}/api/v1/pos/restaurant/temporary-pause"
+          }
+        },
+        {
+          "name": "Apply Pause 30",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{posToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pause_type\": \"PAUSE_30\",\n  \"message_preset\": \"busy\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/pos/restaurant/temporary-pause"
+          }
+        },
+        {
+          "name": "Early Close",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{posToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pause_type\": \"EARLY_CLOSE\",\n  \"message_preset\": \"early_close\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/pos/restaurant/temporary-pause"
+          }
+        },
+        {
+          "name": "Cancel Pause / Resume",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{posToken}}" }],
+            "url": "{{baseUrl}}/api/v1/pos/restaurant/temporary-pause"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. POS Request Gizra Driver",
+      "item": [
+        {
+          "name": "Quote Delivery Fee",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{posToken}}" }],
+            "url": "{{baseUrl}}/api/v1/pos/dispatch/delivery-fee?destination_lat=32.0853&destination_lng=34.7818"
+          }
+        },
+        {
+          "name": "Request Driver",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{posToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_name\": \"Yossi Cohen\",\n  \"customer_phone\": \"+972501234567\",\n  \"address\": \"12 Herzl St, Tel Aviv\",\n  \"order_amount\": 120,\n  \"delivery_fee\": 18,\n  \"payment_method\": \"cash_on_delivery\",\n  \"idempotency_key\": \"partner-pos-dispatch-001\",\n  \"latitude\": 32.0853,\n  \"longitude\": 34.7818,\n  \"restaurant_order_ref\": \"POS-4412\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/pos/dispatch/request-driver"
+          }
+        }
+      ]
     }
   ]
 }

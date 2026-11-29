@@ -16,6 +16,10 @@ const VENDOR_POS_INTEGRATION_OVERLAY_FILE = path.join(
   __dirname,
   'swagger.vendor.pos-integration.overlay.json'
 );
+const VENDOR_DISPATCH_OVERLAY_FILE = path.join(
+  __dirname,
+  'swagger.vendor.dispatch.overlay.json'
+);
 const TEMPORARY_PAUSE_OVERLAY_FILE = path.join(__dirname, 'swagger.temporary-pause.overlay.json');
 
 function normalizePathKey(routePath) {
@@ -148,6 +152,18 @@ function loadOverlay() {
     mergeComponents(main, vendorPos.components);
     if (Array.isArray(vendorPos.tags) && vendorPos.tags.length) {
       main.tags = [...(main.tags || []), ...vendorPos.tags];
+    }
+  }
+
+  const vendorDispatch = loadOverlayFile(
+    VENDOR_DISPATCH_OVERLAY_FILE,
+    'swagger.vendor.dispatch.overlay.json'
+  );
+  if (vendorDispatch) {
+    main.paths = { ...(main.paths || {}), ...(vendorDispatch.paths || {}) };
+    mergeComponents(main, vendorDispatch.components);
+    if (Array.isArray(vendorDispatch.tags) && vendorDispatch.tags.length) {
+      main.tags = [...(main.tags || []), ...vendorDispatch.tags];
     }
   }
 

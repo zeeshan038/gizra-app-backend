@@ -43,6 +43,10 @@
       "description": "Restaurant Panel third-party POS settings: enable/disable, provider, merchant ID, connection status. Does not mint partner API tokens (Super Admin only)."
     },
     {
+      "name": "Vendor Dispatch (Request Gizra Driver)",
+      "description": "POS / Restaurant Panel **Request Gizra driver**: quote delivery fee then create a manual dispatch order. Auth: Bearer vendor JWT from `POST /vendor/login`. Docs: `docs/POS_REQUEST_GIZRA_DRIVER_DELIVERY_FEE.md`."
+    },
+    {
       "name": "App Config (All Apps)"
     },
     {
@@ -19947,26 +19951,34 @@
     },
     "/vendor/dispatch/delivery-fee": {
       "get": {
-        "description": "",
+        "description": "Quotes the driver delivery fee for a map pin / address using the same road-distance + tiered pricing as the customer app. Prefill the editable **Delivery fee** field on Request Gizra driver.\n\nRestaurant id comes from the vendor JWT (do **not** use admin routes).\n\nManual dispatch does **not** apply restaurant free-delivery zeroing.\n\n**Docs:** `docs/POS_REQUEST_GIZRA_DRIVER_DELIVERY_FEE.md`",
         "parameters": [
           {
-            "name": "authorization",
-            "in": "header",
+            "name": "destination_lat",
+            "in": "query",
+            "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "number",
+              "example": 32.0853
+            },
+            "description": "Delivery pin latitude"
+          },
+          {
+            "name": "destination_lng",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "example": 34.7818
+            },
+            "description": "Delivery pin longitude"
           }
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Fee quoted — use `data.delivery_fee` to prefill the form",
             "content": {
               "application/json": {
-                "example": {
-                  "status": true,
-                  "msg": "Delivery fee quoted",
-                  "data": "…"
-                },
                 "schema": {
                   "type": "object",
                   "properties": {
@@ -19979,14 +19991,92 @@
                       "example": "Delivery fee quoted"
                     },
                     "data": {
-                      "type": "string",
-                      "example": "…"
+                      "type": "object",
+                      "properties": {
+                        "restaurant_id": {
+                          "type": "number",
+                          "example": 12
+                        },
+                        "distance_km": {
+                          "type": "number",
+                          "example": 3.2
+                        },
+                        "distance_source": {
+                          "type": "string",
+                          "enum": [
+                            "google",
+                            "cache",
+                            "haversine"
+                          ],
+                          "example": "google"
+                        },
+                        "delivery_fee": {
+                          "type": "number",
+                          "example": 18
+                        },
+                        "original_delivery_fee": {
+                          "type": "number",
+                          "example": 18
+                        },
+                        "pricing": {
+                          "type": "object",
+                          "properties": {
+                            "base_fee": {
+                              "type": "number",
+                              "example": 15
+                            },
+                            "base_distance_km": {
+                              "type": "number",
+                              "example": 2
+                            },
+                            "extra_per_km": {
+                              "type": "number",
+                              "example": 3
+                            },
+                            "extra_km": {
+                              "type": "number",
+                              "example": 1.2
+                            },
+                            "subtotal_before_surge": {
+                              "type": "number",
+                              "example": 18
+                            },
+                            "surge_percent": {
+                              "type": "number",
+                              "example": 0
+                            }
+                          }
+                        },
+                        "warning": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "message": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
                     }
-                  },
-                  "example": {
-                    "status": true,
-                    "msg": "Delivery fee quoted",
-                    "data": "…"
+                  }
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Delivery fee quoted",
+                  "data": {
+                    "restaurant_id": 12,
+                    "distance_km": 3.2,
+                    "distance_source": "google",
+                    "delivery_fee": 18,
+                    "original_delivery_fee": 18,
+                    "pricing": {
+                      "base_fee": 15,
+                      "base_distance_km": 2,
+                      "extra_per_km": 3,
+                      "extra_km": 1.2,
+                      "subtotal_before_surge": 18,
+                      "surge_percent": 0
+                    }
                   }
                 }
               }
@@ -20021,15 +20111,12 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Validation / restaurant context / quote failed",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
                 "example": {
                   "status": false,
-                  "msg": "Forbidden"
+                  "msg": "Restaurant context not found for vendor"
                 }
               }
             }
@@ -20064,22 +20151,27 @@
           }
         },
         "tags": [
-          "Vendor Auth"
+          "Vendor Dispatch (Request Gizra Driver)"
+        ],
+        "summary": "Quote delivery fee (Request Gizra driver)",
+        "operationId": "getVendorDispatchDeliveryFee",
+        "security": [
+          {
+            "bearerAuth": []
+          }
         ]
       }
     },
     "/vendor/dispatch/request-driver": {
       "post": {
-        "description": "Creates a **manual dispatch** delivery order (`is_manual_dispatch=true`, `order_status=confirmed`) for phone/walk-in orders from the **Vendor POS** app. Requires **`manual_dispatch`** enabled on the restaurant (Business Setup toggle) or restaurant id listed in admin `manual_dispatch_restaurants`.\n\n**Order ID:** Same shared `orders.id` sequence as consumer app orders (database autoincrement). Response `data.order_id` is that id as a string — not a separate 100000+ range (legacy PHP behavior).\n\n**Idempotency:** repeat calls with the same `idempotency_key` return the existing order summary (no duplicate jobs).\n\n**Side effects (drivers):**\n1. **FCM** — `order_request` push to all vehicle topics in the restaurant zone + zone-wide topic.\n2. **Socket.IO** — event **`order_request`** on the same FCM topic rooms (drivers connected with delivery-man JWT). Request-tab clients should refetch `GET /delivery-man/orders/latest` on this event.\n3. **`user_notifications`** — inbox row for each approved driver in the zone.\n\nMirrors legacy PHP `POST /vendor/dispatch/request-driver` except order id assignment.",
+        "description": "Creates a **manual dispatch** delivery order for phone/walk-in orders from Restaurant Panel or Vendor POS. Requires Manual Dispatch enabled.\n\nPrefill `delivery_fee` from `GET /vendor/dispatch/delivery-fee` (user may edit).\n\n**Docs:** `docs/POS_REQUEST_GIZRA_DRIVER_DELIVERY_FEE.md`",
         "parameters": [
           {
             "name": "authorization",
             "in": "header",
-            "required": true,
             "schema": {
               "type": "string"
-            },
-            "description": "Bearer JWT from POST /vendor/login or /vendor/login/verify-otp"
+            }
           }
         ],
         "responses": {
@@ -20087,9 +20179,6 @@
             "description": "Driver requested (new or idempotent replay)",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VendorRequestDriverResponse"
-                },
                 "example": {
                   "status": true,
                   "msg": "Driver requested successfully",
@@ -20103,6 +20192,9 @@
                     "payment_status": "unpaid",
                     "message": "Driver requested successfully"
                   }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
                 }
               }
             }
@@ -20136,23 +20228,14 @@
             }
           },
           "403": {
-            "description": "Validation error, manual dispatch disabled, or create failed",
+            "description": "Validation error or manual dispatch disabled",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
                 "examples": {
                   "disabled": {
                     "value": {
                       "status": false,
                       "msg": "Manual driver dispatch is not enabled for this restaurant."
-                    }
-                  },
-                  "failed": {
-                    "value": {
-                      "status": false,
-                      "msg": "Could not create the dispatch order."
                     }
                   }
                 }
@@ -20171,8 +20254,7 @@
                   "msg": "Not Found"
                 }
               }
-            },
-            "$ref": "#/components/responses/ApiError404"
+            }
           },
           "500": {
             "description": "Internal Server Error - Something went wrong on the server",
@@ -20190,15 +20272,87 @@
           }
         },
         "tags": [
-          "Vendor Orders (Web Panel & POS)"
+          "Vendor Dispatch (Request Gizra Driver)"
         ],
-        "summary": "Request driver (POS manual dispatch)",
+        "summary": "Request Gizra driver (manual dispatch)",
+        "operationId": "postVendorDispatchRequestDriver",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VendorRequestDriverBody"
+                "type": "object",
+                "required": [
+                  "customer_name",
+                  "customer_phone",
+                  "address",
+                  "order_amount",
+                  "delivery_fee",
+                  "idempotency_key"
+                ],
+                "properties": {
+                  "customer_name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "Yossi Cohen"
+                  },
+                  "customer_phone": {
+                    "type": "string",
+                    "maxLength": 30,
+                    "example": "+972501234567"
+                  },
+                  "address": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "example": "12 Herzl St, Tel Aviv"
+                  },
+                  "order_amount": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "example": 120
+                  },
+                  "delivery_fee": {
+                    "type": "number",
+                    "minimum": 0,
+                    "example": 18
+                  },
+                  "payment_method": {
+                    "type": "string",
+                    "enum": [
+                      "prepaid",
+                      "cash_on_delivery"
+                    ],
+                    "example": "cash_on_delivery"
+                  },
+                  "idempotency_key": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "pos-dispatch-2026-04-05-001"
+                  },
+                  "latitude": {
+                    "type": "number",
+                    "example": 32.0853
+                  },
+                  "longitude": {
+                    "type": "number",
+                    "example": 34.7818
+                  },
+                  "tax": {
+                    "type": "number",
+                    "minimum": 0,
+                    "example": 10
+                  },
+                  "restaurant_order_ref": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "POS / ticket number (aliases: restaurant_order_number, pos_order_number, pos_order_id, external_order_id)"
+                  }
+                }
               },
               "example": {
                 "customer_name": "Yossi Cohen",
@@ -20210,7 +20364,8 @@
                 "idempotency_key": "pos-dispatch-2026-04-05-001",
                 "latitude": 32.0853,
                 "longitude": 34.7818,
-                "tax": 10
+                "tax": 10,
+                "restaurant_order_ref": "POS-4412"
               }
             }
           }

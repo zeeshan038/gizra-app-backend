@@ -169,6 +169,11 @@ gizra-backend/
 | POST | `/api/v1/pos/orders/:id/ready` | POS Bearer token → Gizra `handover` |
 | GET | `/api/v1/pos/orders/:id` | POS Bearer token |
 | GET | `/api/v1/pos/orders` | POS Bearer token |
+| GET | `/api/v1/pos/restaurant/temporary-pause` | POS Bearer token |
+| POST | `/api/v1/pos/restaurant/temporary-pause` | POS Bearer token (early close / pause) |
+| DELETE | `/api/v1/pos/restaurant/temporary-pause` | POS Bearer token |
+| GET | `/api/v1/pos/dispatch/delivery-fee` | POS Bearer token |
+| POST | `/api/v1/pos/dispatch/request-driver` | POS Bearer token (Request Gizra driver) |
 | POST | `/api/admin/pos/api-keys` | Super Admin |
 | GET | `/api/admin/pos/api-keys` | Super Admin |
 | POST | `/api/admin/pos/api-keys/:id/revoke` | Super Admin |

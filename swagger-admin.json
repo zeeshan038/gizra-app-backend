@@ -32068,6 +32068,1197 @@
         ]
       }
     },
+    "/admin/whatsapp/status": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "data": {
+                    "whatsapp_enabled": "…",
+                    "twilio_credentials_ready": "…",
+                    "marketing_enabled": "…",
+                    "coupon_enabled": "…",
+                    "content_sids": "…"
+                  }
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "whatsapp_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "twilio_credentials_ready": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "marketing_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "coupon_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "content_sids": {
+                          "type": "string",
+                          "example": "…"
+                        }
+                      },
+                      "example": {
+                        "whatsapp_enabled": "…",
+                        "twilio_credentials_ready": "…",
+                        "marketing_enabled": "…",
+                        "coupon_enabled": "…",
+                        "content_sids": "…"
+                      }
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "data": {
+                      "whatsapp_enabled": "…",
+                      "twilio_credentials_ready": "…",
+                      "marketing_enabled": "…",
+                      "coupon_enabled": "…",
+                      "content_sids": "…"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/whatsapp/messages": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "…"
+                    },
+                    "data": {
+                      "type": "string",
+                      "example": "1"
+                    },
+                    "message_type": {
+                      "type": "string",
+                      "example": "…"
+                    },
+                    "locale": {
+                      "type": "string",
+                      "example": "…"
+                    },
+                    "to_phone": {
+                      "type": "string",
+                      "example": "+1234567890"
+                    },
+                    "user_id": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "order_id": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "twilio_sid": {
+                      "type": "string",
+                      "example": "…"
+                    },
+                    "error_message": {
+                      "type": "string",
+                      "example": "…"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "example": "…"
+                    },
+                    "sent_at": {
+                      "type": "string",
+                      "example": "…"
+                    },
+                    "delivered_at": {
+                      "type": "string",
+                      "example": "…"
+                    }
+                  },
+                  "example": {
+                    "status": "…",
+                    "data": "1",
+                    "message_type": "…",
+                    "locale": "…",
+                    "to_phone": "+1234567890",
+                    "user_id": 0,
+                    "order_id": 0,
+                    "twilio_sid": "…",
+                    "error_message": "…",
+                    "created_at": "…",
+                    "sent_at": "…",
+                    "delivered_at": "…"
+                  }
+                },
+                "example": {
+                  "status": "…",
+                  "data": "1",
+                  "message_type": "…",
+                  "locale": "…",
+                  "to_phone": "+1234567890",
+                  "user_id": 0,
+                  "order_id": 0,
+                  "twilio_sid": "…",
+                  "error_message": "…",
+                  "created_at": "…",
+                  "sent_at": "…",
+                  "delivered_at": "…"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/whatsapp/broadcasts/preview": {
+      "post": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "locale": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "promotional_text": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "coupon_code": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "expiry_date": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "media_url": {
+                          "type": "string",
+                          "example": "https://cdn.example.com/file.png"
+                        }
+                      },
+                      "example": {
+                        "locale": "…",
+                        "promotional_text": "…",
+                        "coupon_code": "…",
+                        "expiry_date": "…",
+                        "media_url": "https://cdn.example.com/file.png"
+                      }
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "data": {
+                      "locale": "…",
+                      "promotional_text": "…",
+                      "coupon_code": "…",
+                      "expiry_date": "…",
+                      "media_url": "https://cdn.example.com/file.png"
+                    }
+                  }
+                },
+                "example": {
+                  "status": true,
+                  "data": {
+                    "locale": "…",
+                    "promotional_text": "…",
+                    "coupon_code": "…",
+                    "expiry_date": "…",
+                    "media_url": "https://cdn.example.com/file.png"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/whatsapp/broadcasts": {
+      "post": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "msg": {
+                      "type": "string",
+                      "example": "Broadcast queued"
+                    },
+                    "data": {
+                      "type": "string",
+                      "example": "…"
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "msg": "Broadcast queued",
+                    "data": "…"
+                  }
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Broadcast queued",
+                  "data": "…"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      },
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "…"
+                    },
+                    "data": {
+                      "type": "string",
+                      "example": "1"
+                    },
+                    "locale": {
+                      "type": "string",
+                      "example": "…"
+                    },
+                    "promotional_text": {
+                      "type": "string",
+                      "example": "…"
+                    },
+                    "coupon_code": {
+                      "type": "string",
+                      "example": "…"
+                    },
+                    "expiry_date": {
+                      "type": "string",
+                      "example": "…"
+                    },
+                    "media_url": {
+                      "type": "string",
+                      "example": "https://cdn.example.com/file.png"
+                    },
+                    "zone_id": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "audience": {
+                      "type": "string",
+                      "example": "…"
+                    },
+                    "recipient_count": {
+                      "type": "number",
+                      "example": 5
+                    },
+                    "sent_count": {
+                      "type": "number",
+                      "example": 5
+                    },
+                    "failed_count": {
+                      "type": "number",
+                      "example": 5
+                    },
+                    "skipped_count": {
+                      "type": "number",
+                      "example": 5
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "example": "…"
+                    },
+                    "completed_at": {
+                      "type": "string",
+                      "example": "…"
+                    }
+                  },
+                  "example": {
+                    "status": "…",
+                    "data": "1",
+                    "locale": "…",
+                    "promotional_text": "…",
+                    "coupon_code": "…",
+                    "expiry_date": "…",
+                    "media_url": "https://cdn.example.com/file.png",
+                    "zone_id": 0,
+                    "audience": "…",
+                    "recipient_count": 5,
+                    "sent_count": 5,
+                    "failed_count": 5,
+                    "skipped_count": 5,
+                    "created_at": "…",
+                    "completed_at": "…"
+                  }
+                },
+                "example": {
+                  "status": "…",
+                  "data": "1",
+                  "locale": "…",
+                  "promotional_text": "…",
+                  "coupon_code": "…",
+                  "expiry_date": "…",
+                  "media_url": "https://cdn.example.com/file.png",
+                  "zone_id": 0,
+                  "audience": "…",
+                  "recipient_count": 5,
+                  "sent_count": 5,
+                  "failed_count": 5,
+                  "skipped_count": 5,
+                  "created_at": "…",
+                  "completed_at": "…"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/whatsapp/broadcasts/{id}": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "example": "1"
+                        },
+                        "status": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "locale": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "promotional_text": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "coupon_code": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "expiry_date": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "media_url": {
+                          "type": "string",
+                          "example": "https://cdn.example.com/file.png"
+                        },
+                        "zone_id": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "audience": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "recipient_count": {
+                          "type": "number",
+                          "example": 5
+                        },
+                        "sent_count": {
+                          "type": "number",
+                          "example": 5
+                        },
+                        "failed_count": {
+                          "type": "number",
+                          "example": 5
+                        },
+                        "skipped_count": {
+                          "type": "number",
+                          "example": 5
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "completed_at": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "message_stats": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "count": {
+                          "type": "number",
+                          "example": 5
+                        }
+                      },
+                      "example": {
+                        "id": "1",
+                        "status": "…",
+                        "locale": "…",
+                        "promotional_text": "…",
+                        "coupon_code": "…",
+                        "expiry_date": "…",
+                        "media_url": "https://cdn.example.com/file.png",
+                        "zone_id": 0,
+                        "audience": "…",
+                        "recipient_count": 5,
+                        "sent_count": 5,
+                        "failed_count": 5,
+                        "skipped_count": 5,
+                        "created_at": "…",
+                        "completed_at": "…",
+                        "message_stats": "…",
+                        "count": 5
+                      }
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "data": {
+                      "id": "1",
+                      "status": "…",
+                      "locale": "…",
+                      "promotional_text": "…",
+                      "coupon_code": "…",
+                      "expiry_date": "…",
+                      "media_url": "https://cdn.example.com/file.png",
+                      "zone_id": 0,
+                      "audience": "…",
+                      "recipient_count": 5,
+                      "sent_count": 5,
+                      "failed_count": 5,
+                      "skipped_count": 5,
+                      "created_at": "…",
+                      "completed_at": "…",
+                      "message_stats": "…",
+                      "count": 5
+                    }
+                  }
+                },
+                "example": {
+                  "status": true,
+                  "data": {
+                    "id": "1",
+                    "status": "…",
+                    "locale": "…",
+                    "promotional_text": "…",
+                    "coupon_code": "…",
+                    "expiry_date": "…",
+                    "media_url": "https://cdn.example.com/file.png",
+                    "zone_id": 0,
+                    "audience": "…",
+                    "recipient_count": 5,
+                    "sent_count": 5,
+                    "failed_count": 5,
+                    "skipped_count": 5,
+                    "created_at": "…",
+                    "completed_at": "…",
+                    "message_stats": "…",
+                    "count": 5
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/whatsapp/coupon-winner": {
+      "post": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "msg": {
+                      "type": "string",
+                      "example": "Coupon WhatsApp queued/sent"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "message_id": {
+                          "type": "number",
+                          "example": 1
+                        }
+                      },
+                      "example": {
+                        "message_id": 1
+                      }
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "msg": "Coupon WhatsApp queued/sent",
+                    "data": {
+                      "message_id": 1
+                    }
+                  }
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Coupon WhatsApp queued/sent",
+                  "data": {
+                    "message_id": 1
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/upload/": {
       "post": {
         "description": "Multipart upload. **Registration (recommended):** set `role`, `cloudflare_id` (from registration-init), and `category` (`restaurant` | `identity` | `profile` | `assets`). Use response `path` on register/apply. **Legacy:** `subfolder` only (defaults to `assets/`).",

@@ -66,28 +66,35 @@ function loadOpenApi(filename: string) {
   return JSON.parse(fs.readFileSync(path.join(openApiDir, filename), 'utf-8'));
 }
 
+/** Re-read from disk each request so `npm run swagger:gen` shows without a full restart. */
+const sendOpenApiJson =
+  (filename: string) =>
+  (_req: Request, res: Response) => {
+    try {
+      const doc = loadOpenApi(filename);
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(doc);
+    } catch (e: any) {
+      res.status(500).json({ status: false, msg: e?.message || 'Failed to load OpenAPI spec' });
+    }
+  };
+
+app.get('/swagger-customer.json', sendOpenApiJson('swagger-customer.json'));
+app.get('/swagger-vendor.json', sendOpenApiJson('swagger-vendor.json'));
+app.get('/swagger-driver.json', sendOpenApiJson('swagger-driver.json'));
+app.get('/swagger-admin.json', sendOpenApiJson('swagger-admin.json'));
+app.get('/swagger-pos.json', sendOpenApiJson('swagger-pos.json'));
+app.get('/swagger.json', sendOpenApiJson('swagger.json'));
+
+// Explorer loads specs via /swagger-*.json (fresh from disk). Dedicated /swagger/{role}
+// routes still use a snapshot for swagger-ui-init.js — prefer explorer or hard-refresh after gen.
 const swaggerCustomer = loadOpenApi('swagger-customer.json');
 const swaggerVendor = loadOpenApi('swagger-vendor.json');
 const swaggerDriver = loadOpenApi('swagger-driver.json');
 const swaggerAdmin = loadOpenApi('swagger-admin.json');
 const swaggerPos = loadOpenApi('swagger-pos.json');
-const swaggerCombined = loadOpenApi('swagger.json');
 
-const sendJson =
-  (doc: object) =>
-  (_req: Request, res: Response) => {
-    res.setHeader('Content-Type', 'application/json');
-    res.send(doc);
-  };
-
-app.get('/swagger-customer.json', sendJson(swaggerCustomer));
-app.get('/swagger-vendor.json', sendJson(swaggerVendor));
-app.get('/swagger-driver.json', sendJson(swaggerDriver));
-app.get('/swagger-admin.json', sendJson(swaggerAdmin));
-app.get('/swagger-pos.json', sendJson(swaggerPos));
-app.get('/swagger.json', sendJson(swaggerCombined));
-
-// serveFiles embeds each spec in its own swagger-ui-init.js (shared swaggerUi.serve breaks multi-spec)
 const swaggerExplorerOpts = {
   swaggerOptions: {
     ...swaggerUiCustomerOptions.swaggerOptions,

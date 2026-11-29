@@ -14,7 +14,15 @@
   "tags": [
     {
       "name": "POS Partner Orders",
-      "description": "Third-party POS partner APIs. Auth with Bearer API token (`gz_test_…` / `gz_live_…`) created in Gizra Admin Panel → System → 3rd Party POS. Super Admin setup is not in this Swagger."
+      "description": "Third-party POS partner order APIs. Auth with Bearer API token (`gz_test_…` / `gz_live_…`) created in Gizra Admin Panel → System → 3rd Party POS."
+    },
+    {
+      "name": "POS Partner Restaurant",
+      "description": "Timed pause / early close for the restaurant linked to the POS API token."
+    },
+    {
+      "name": "POS Partner Dispatch",
+      "description": "Request Gizra driver (manual dispatch) + delivery-fee quote for the restaurant linked to the POS API token."
     }
   ],
   "components": {
@@ -12168,6 +12176,730 @@
             "posApiKeyAuth": []
           }
         ]
+      }
+    },
+    "/v1/pos/restaurant/temporary-pause": {
+      "get": {
+        "description": "Returns whether a timed pause is active for the restaurant mapped to this POS token.",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pause status",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Temporary pause status fetched",
+                  "data": {
+                    "restaurant_id": 3,
+                    "is_paused": false,
+                    "pause_type": null,
+                    "paused_until": null,
+                    "pause_message": null,
+                    "active": true,
+                    "message_presets": {
+                      "busy": "We are currently busy. Please try again shortly.",
+                      "break": "Taking a short break. Back soon!",
+                      "early_close": "We closed early for today. See you next shift!",
+                      "kitchen": "Kitchen temporarily unavailable. Back soon!"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get timed pause / early-close status",
+        "tags": [
+          "POS Partner Restaurant"
+        ],
+        "security": [
+          {
+            "posApiKeyAuth": []
+          }
+        ]
+      },
+      "post": {
+        "description": "Same behaviour as vendor temporary-pause. `pause_type`: `PAUSE_30` | `PAUSE_60` | `EARLY_CLOSE`. Expiry is server-calculated.",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pause applied",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Temporary pause applied",
+                  "data": {
+                    "restaurant_id": 3,
+                    "is_paused": true,
+                    "pause_type": "PAUSE_30",
+                    "paused_until": "2026-11-30T14:30:00+02:00"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid type or early-close outside an active shift",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": false,
+                  "msg": "Early close is only available during an active operating shift with remaining time"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Apply timed pause / early close",
+        "tags": [
+          "POS Partner Restaurant"
+        ],
+        "security": [
+          {
+            "posApiKeyAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "pause_type"
+                ],
+                "properties": {
+                  "pause_type": {
+                    "type": "string",
+                    "enum": [
+                      "PAUSE_30",
+                      "PAUSE_60",
+                      "EARLY_CLOSE"
+                    ],
+                    "example": "PAUSE_30"
+                  },
+                  "message": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "message_preset": {
+                    "type": "string",
+                    "enum": [
+                      "busy",
+                      "break",
+                      "early_close",
+                      "kitchen"
+                    ],
+                    "example": "busy"
+                  }
+                }
+              },
+              "examples": {
+                "pause30": {
+                  "value": {
+                    "pause_type": "PAUSE_30",
+                    "message_preset": "busy"
+                  }
+                },
+                "earlyClose": {
+                  "value": {
+                    "pause_type": "EARLY_CLOSE",
+                    "message_preset": "early_close"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pause cleared",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Temporary pause cancelled",
+                  "data": {
+                    "restaurant_id": 3,
+                    "is_paused": false,
+                    "pause_type": null,
+                    "paused_until": null
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Cancel timed pause / resume ordering",
+        "tags": [
+          "POS Partner Restaurant"
+        ],
+        "security": [
+          {
+            "posApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/pos/dispatch/delivery-fee": {
+      "get": {
+        "description": "Quotes delivery fee for a destination pin for the restaurant linked to this POS token. Prefill editable delivery_fee on request-driver.",
+        "parameters": [
+          {
+            "name": "destination_lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "example": 32.0853
+            }
+          },
+          {
+            "name": "destination_lng",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "example": 34.7818
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fee quoted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Delivery fee quoted",
+                  "data": {
+                    "restaurant_id": 3,
+                    "distance_km": 3.2,
+                    "distance_source": "google",
+                    "delivery_fee": 18,
+                    "original_delivery_fee": 18,
+                    "pricing": {
+                      "base_fee": 15,
+                      "base_distance_km": 2,
+                      "extra_per_km": 3,
+                      "extra_km": 1.2,
+                      "subtotal_before_surge": 18,
+                      "surge_percent": 0
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Quote delivery fee (Request Gizra driver)",
+        "tags": [
+          "POS Partner Dispatch"
+        ],
+        "security": [
+          {
+            "posApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/pos/dispatch/request-driver": {
+      "post": {
+        "description": "Creates a manual dispatch delivery order for the restaurant mapped to this POS token. Requires Manual Dispatch enabled for that restaurant.",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Driver requested",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Driver requested successfully",
+                  "data": {
+                    "order_id": "2847",
+                    "delivery_fee": 18,
+                    "payment_status": "unpaid"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Manual dispatch disabled or validation failed",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": false,
+                  "msg": "Manual driver dispatch is not enabled for this restaurant."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Request Gizra driver (manual dispatch)",
+        "tags": [
+          "POS Partner Dispatch"
+        ],
+        "security": [
+          {
+            "posApiKeyAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "customer_name",
+                  "customer_phone",
+                  "address",
+                  "order_amount",
+                  "delivery_fee",
+                  "idempotency_key"
+                ],
+                "properties": {
+                  "customer_name": {
+                    "type": "string",
+                    "example": "Yossi Cohen"
+                  },
+                  "customer_phone": {
+                    "type": "string",
+                    "example": "+972501234567"
+                  },
+                  "address": {
+                    "type": "string",
+                    "example": "12 Herzl St, Tel Aviv"
+                  },
+                  "order_amount": {
+                    "type": "number",
+                    "example": 120
+                  },
+                  "delivery_fee": {
+                    "type": "number",
+                    "example": 18
+                  },
+                  "payment_method": {
+                    "type": "string",
+                    "enum": [
+                      "prepaid",
+                      "cash_on_delivery"
+                    ],
+                    "example": "cash_on_delivery"
+                  },
+                  "idempotency_key": {
+                    "type": "string",
+                    "example": "partner-pos-dispatch-001"
+                  },
+                  "latitude": {
+                    "type": "number",
+                    "example": 32.0853
+                  },
+                  "longitude": {
+                    "type": "number",
+                    "example": 34.7818
+                  },
+                  "tax": {
+                    "type": "number",
+                    "example": 10
+                  },
+                  "restaurant_order_ref": {
+                    "type": "string",
+                    "example": "POS-4412"
+                  }
+                }
+              },
+              "example": {
+                "customer_name": "Yossi Cohen",
+                "customer_phone": "+972501234567",
+                "address": "12 Herzl St, Tel Aviv",
+                "order_amount": 120,
+                "delivery_fee": 18,
+                "payment_method": "cash_on_delivery",
+                "idempotency_key": "partner-pos-dispatch-001",
+                "latitude": 32.0853,
+                "longitude": 34.7818,
+                "restaurant_order_ref": "POS-4412"
+              }
+            }
+          }
+        }
       }
     }
   }
