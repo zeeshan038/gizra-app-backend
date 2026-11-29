@@ -71,8 +71,9 @@ function signBody(rawBody: string, secret: string): string {
 }
 
 /**
- * POST recovery payload to WhatsApp bot webhook.
- * If disabled / no URL: mark skipped (no error). Only needs env keys later.
+ * Deliver abandoned-cart recovery:
+ * 1) Twilio Content template when WHATSAPP_CART_TWILIO_ENABLED / CART_RECOVERY_ENABLED
+ * 2) Else legacy external bot webhook when WHATSAPP_CART_RECOVERY_ENABLED + URL
  */
 export async function deliverWhatsappCartRecovery(
   sessionId: bigint
@@ -82,6 +83,18 @@ export async function deliverWhatsappCartRecovery(
   });
   if (!session || session.status !== 'abandoned') return 'skipped';
   if (session.whatsapp_status === 'sent') return 'sent';
+
+  try {
+    const { isWhatsappCartTwilioEnabled } = await import('../whatsapp/config');
+    if (isWhatsappCartTwilioEnabled()) {
+      const { sendAbandonedCartWhatsappTwilio } = await import(
+        '../whatsapp/abandonedCartSend'
+      );
+      return await sendAbandonedCartWhatsappTwilio(sessionId);
+    }
+  } catch (e) {
+    console.error('[analytics] Twilio abandoned cart send error', e);
+  }
 
   if (!isWhatsappCartRecoveryEnabled()) {
     await prisma.abandoned_cart_sessions.update({

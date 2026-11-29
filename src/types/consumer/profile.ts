@@ -20,6 +20,7 @@ export type ProfileUserRow = Pick<
   | 'created_at'
   | 'order_count'
   | 'is_notification_on'
+  | 'whatsapp_marketing_opt_in'
 >;
 
 export type ProfileUserInfoRow = Pick<

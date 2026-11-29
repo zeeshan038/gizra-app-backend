@@ -1,6 +1,10 @@
 import prisma from '../../../config/database';
 import { emitOrderStatusRealtime } from '../../../sockets/orderRealtime';
 import { createOrderTransactionIfNeeded, ORDER_SETTLEMENT_TX_OPTIONS } from '../../order/createOrderTransaction';
+import {
+  creditReferrerOnFirstDeliveredOrder,
+  incrementCustomerOrderCountOnDeliver,
+} from '../../consumer/referralHelpers';
 import { notPosWhere } from '../../vendor/order/query';
 import { syncDmCurrentOrdersCount } from '../../deliveryman/orderHelpers';
 
@@ -48,6 +52,9 @@ export async function updateAdminOrderStatus(
         where: { id: BigInt(Number(order.restaurant_id)) },
         data: { order_count: { increment: 1 }, updated_at: now },
       });
+      // Credit referrer before bumping customer order_count (first-order check).
+      await creditReferrerOnFirstDeliveredOrder(tx, order);
+      await incrementCustomerOrderCountOnDeliver(tx, order.user_id, order.is_guest);
     }
 
     const updated = await tx.orders.update({

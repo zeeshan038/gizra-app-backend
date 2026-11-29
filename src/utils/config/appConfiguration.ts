@@ -285,6 +285,10 @@ export async function buildAppConfiguration(locale?: string): Promise<Record<str
     customer_wallet_status: num(s(settings, 'wallet_status')),
     ref_earning_status: num(s(settings, 'ref_earning_status')),
     ref_earning_exchange_rate: num(s(settings, 'ref_earning_exchange_rate')),
+    new_customer_discount_status: num(s(settings, 'new_customer_discount_status')),
+    new_customer_discount_amount: num(s(settings, 'new_customer_discount_amount')),
+    new_customer_discount_amount_type: s(settings, 'new_customer_discount_amount_type') || 'amount',
+    new_customer_discount_min_purchase: num(s(settings, 'new_customer_discount_min_purchase')),
     dm_tips_status: num(s(settings, 'dm_tips_status')),
     theme: num(s(settings, 'theme')),
     social_media: socialMedia.map((row) => ({

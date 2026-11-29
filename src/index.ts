@@ -10,6 +10,7 @@ import './config/firebase';
 import { connectDB, startKeepalive } from './config/database';
 import { startPosWebhookWorker } from './utils/pos/queue/worker';
 import { startAbandonedCartWorker } from './utils/analytics/worker';
+import { startWhatsappWorker } from './utils/whatsapp/worker';
 import swaggerUi from 'swagger-ui-express';
 import fs from 'fs';
 import path from 'path';
@@ -138,6 +139,7 @@ connectDB()
     startKeepalive();
     startPosWebhookWorker();
     startAbandonedCartWorker();
+    startWhatsappWorker();
     const httpServer = http.createServer(app);
     await initSocketServer(httpServer);
     httpServer.listen(port, () => {

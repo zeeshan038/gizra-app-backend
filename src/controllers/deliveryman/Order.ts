@@ -2,11 +2,16 @@ import { Request, Response } from 'express';
 import prisma from '../../config/database';
 import { dmMyOrdersQuerySchema, dmUpdateOrderStatusSchema } from '../../schemas/deliveryman/Order';
 import { emitOrderStatusRealtime } from '../../sockets/orderRealtime';
+import { notifyPosOfOrderChange } from '../../utils/pos/webhook/publisher';
 import {
   createOrderTransactionIfNeeded,
   ORDER_SETTLEMENT_TX_OPTIONS,
   OrderSettlementError,
 } from '../../utils/order/createOrderTransaction';
+import {
+  creditReferrerOnFirstDeliveredOrder,
+  incrementCustomerOrderCountOnDeliver,
+} from '../../utils/consumer/referralHelpers';
 import {
   buildLatestOrderStatusFilter,
   buildLatestOrdersAreaFilter,
@@ -527,6 +532,8 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
           where: { id: BigInt(Number(updated.restaurant_id)) },
           data: { order_count: { increment: 1 }, updated_at: now },
         });
+        await creditReferrerOnFirstDeliveredOrder(tx, updated);
+        await incrementCustomerOrderCountOnDeliver(tx, updated.user_id, updated.is_guest);
       }
 
       if (status === 'delivered' || status === 'canceled') {
@@ -543,6 +550,7 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
     }, ORDER_SETTLEMENT_TX_OPTIONS);
 
     emitOrderStatusRealtime(updatedOrder);
+    void notifyPosOfOrderChange(updatedOrder, order.order_status);
 
     return res.status(200).json({
       status: true,

@@ -1,0 +1,148 @@
+import type { WhatsappLocale, WhatsappMessageType } from './types';
+
+function envFlag(name: string, defaultOn = false): boolean {
+  const raw = process.env[name];
+  if (raw == null || raw.trim() === '') return defaultOn;
+  const v = raw.trim().toLowerCase();
+  return v === '1' || v === 'true' || v === 'yes' || v === 'on';
+}
+
+function envInt(name: string, fallback: number): number {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
+
+/** Master switch — credentials alone do not send. */
+export function isWhatsappMasterEnabled(): boolean {
+  return envFlag('WHATSAPP_ENABLED', false);
+}
+
+export function isWhatsappOtpEnabled(): boolean {
+  return isWhatsappMasterEnabled() && envFlag('WHATSAPP_OTP_ENABLED', false);
+}
+
+export function isWhatsappOrderEnabled(): boolean {
+  return isWhatsappMasterEnabled() && envFlag('WHATSAPP_ORDER_ENABLED', false);
+}
+
+/** Twilio Content SID path for abandoned cart (replaces external bot webhook when on). */
+export function isWhatsappCartTwilioEnabled(): boolean {
+  return (
+    isWhatsappMasterEnabled() &&
+    (envFlag('WHATSAPP_CART_TWILIO_ENABLED', false) ||
+      envFlag('CART_RECOVERY_ENABLED', false))
+  );
+}
+
+export function isWhatsappMarketingEnabled(): boolean {
+  return isWhatsappMasterEnabled() && envFlag('WHATSAPP_MARKETING_ENABLED', false);
+}
+
+export function isWhatsappCouponEnabled(): boolean {
+  return isWhatsappMasterEnabled() && envFlag('WHATSAPP_COUPON_ENABLED', false);
+}
+
+export function cartAbandonMinutes(): number {
+  return envInt('CART_ABANDON_MINUTES', envInt('ABANDONED_CART_MINUTES', 20));
+}
+
+export function twilioAccountSid(): string | null {
+  return process.env.TWILIO_ACCOUNT_SID?.trim() || null;
+}
+
+export function twilioAuthToken(): string | null {
+  return process.env.TWILIO_AUTH_TOKEN?.trim() || null;
+}
+
+/** Always returns whatsapp:+E164 or null. */
+export function twilioWhatsappFrom(): string | null {
+  const raw = process.env.TWILIO_WHATSAPP_FROM?.trim();
+  if (!raw) return null;
+  if (raw.startsWith('whatsapp:')) return raw;
+  const digits = raw.startsWith('+') ? raw : `+${raw.replace(/^\+/, '')}`;
+  return `whatsapp:${digits.startsWith('+') ? digits : `+${digits}`}`;
+}
+
+export function twilioStatusCallbackUrl(): string | null {
+  return process.env.TWILIO_WHATSAPP_STATUS_CALLBACK_URL?.trim() || null;
+}
+
+export function twilioCredentialsReady(): boolean {
+  return Boolean(twilioAccountSid() && twilioAuthToken() && twilioWhatsappFrom());
+}
+
+const CONTENT_SID_ENV: Record<WhatsappMessageType, Record<WhatsappLocale, string>> = {
+  login_otp: {
+    he: 'TWILIO_CONTENT_SID_LOGIN_OTP_HE',
+    en: 'TWILIO_CONTENT_SID_LOGIN_OTP_EN',
+  },
+  order_confirmed: {
+    he: 'TWILIO_CONTENT_SID_ORDER_CONFIRMED_HE',
+    en: 'TWILIO_CONTENT_SID_ORDER_CONFIRMED_EN',
+  },
+  out_for_delivery: {
+    he: 'TWILIO_CONTENT_SID_OUT_FOR_DELIVERY_HE',
+    en: 'TWILIO_CONTENT_SID_OUT_FOR_DELIVERY_EN',
+  },
+  order_delivered: {
+    he: 'TWILIO_CONTENT_SID_ORDER_DELIVERED_HE',
+    en: 'TWILIO_CONTENT_SID_ORDER_DELIVERED_EN',
+  },
+  order_cancelled: {
+    he: 'TWILIO_CONTENT_SID_ORDER_CANCELLED_HE',
+    en: 'TWILIO_CONTENT_SID_ORDER_CANCELLED_EN',
+  },
+  abandoned_cart: {
+    he: 'TWILIO_CONTENT_SID_ABANDONED_CART_HE',
+    en: 'TWILIO_CONTENT_SID_ABANDONED_CART_EN',
+  },
+  coupon_winner: {
+    he: 'TWILIO_CONTENT_SID_COUPON_WINNER_HE',
+    en: 'TWILIO_CONTENT_SID_COUPON_WINNER_EN',
+  },
+  marketing_broadcast: {
+    he: 'TWILIO_CONTENT_SID_MARKETING_BROADCAST_HE',
+    en: 'TWILIO_CONTENT_SID_MARKETING_BROADCAST_EN',
+  },
+};
+
+export function resolveContentSid(
+  type: WhatsappMessageType,
+  locale: WhatsappLocale
+): string | null {
+  const envName = CONTENT_SID_ENV[type][locale];
+  const sid = process.env[envName]?.trim();
+  if (sid) return sid;
+  if (locale !== 'he') {
+    const he = process.env[CONTENT_SID_ENV[type].he]?.trim();
+    if (he) return he;
+  }
+  return null;
+}
+
+export function contentSidEnvName(
+  type: WhatsappMessageType,
+  locale: WhatsappLocale
+): string {
+  return CONTENT_SID_ENV[type][locale];
+}
+
+export function trackingUrlForOrder(orderId: string | number | bigint): string {
+  const base =
+    process.env.GIZRA_CUSTOMER_APP_TRACKING_URL_BASE?.trim() || 'gizra://orders';
+  const id = String(orderId);
+  if (base.includes('{id}')) return base.replace(/\{id\}/g, id);
+  return `${base.replace(/\/$/, '')}/${id}`;
+}
+
+export function whatsappWorkerPollMs(): number {
+  return envInt('WHATSAPP_WORKER_POLL_MS', 5000);
+}
+
+export function whatsappMaxSendAttempts(): number {
+  return envInt('WHATSAPP_MAX_SEND_ATTEMPTS', 5);
+}
+
+export function otpExpiryMinutes(): number {
+  return envInt('WHATSAPP_OTP_EXPIRY_MINUTES', 5);
+}

@@ -33,12 +33,17 @@ import {
   ORDER_SETTLEMENT_TX_OPTIONS,
   OrderSettlementError,
 } from '../../utils/order/createOrderTransaction';
+import {
+  creditReferrerOnFirstDeliveredOrder,
+  incrementCustomerOrderCountOnDeliver,
+} from '../../utils/consumer/referralHelpers';
 import { buildOrderInvoice } from '../../utils/order/invoiceMapper';
 import {
   buildKitchenNoteText,
   KITCHEN_NOTE_PRESETS,
   notifyCustomerKitchenNote,
 } from '../../utils/vendor/order/kitchenNote';
+import { notifyPosOfOrderChange } from '../../utils/pos/webhook/publisher';
 
 //Schema
 import {
@@ -614,12 +619,15 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
           where: { id: BigInt(Number(row.restaurant_id)) },
           data: { order_count: { increment: 1 }, updated_at: now },
         });
+        await creditReferrerOnFirstDeliveredOrder(tx, row);
+        await incrementCustomerOrderCountOnDeliver(tx, row.user_id, row.is_guest);
       }
 
       return row;
     }, ORDER_SETTLEMENT_TX_OPTIONS);
 
     emitOrderStatusRealtime(updated);
+    void notifyPosOfOrderChange(updated, order.order_status);
 
     return res.status(200).json({
       status: true,

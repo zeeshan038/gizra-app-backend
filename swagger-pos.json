@@ -11593,7 +11593,7 @@
             }
           },
           "400": {
-            "description": "Bad Request",
+            "description": "Bad Request - Invalid input or missing parameters",
             "content": {
               "application/json": {
                 "schema": {
@@ -12042,6 +12042,132 @@
             }
           }
         }
+      }
+    },
+    "/v1/pos/orders/{id}/ready": {
+      "post": {
+        "description": "Sets Gizra order_status to `handover` (ready for pickup / driver). Allowed from confirmed, accepted, or processing.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "1025"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Marked ready (idempotent if already handover)",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Order marked ready",
+                  "data": {
+                    "id": "1025",
+                    "order_status": "handover"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Illegal status transition",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": false,
+                  "msg": "Cannot mark ready in status \"pending\" (accept the order first)"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Mark order food ready",
+        "tags": [
+          "POS Partner Orders"
+        ],
+        "security": [
+          {
+            "posApiKeyAuth": []
+          }
+        ]
       }
     }
   }

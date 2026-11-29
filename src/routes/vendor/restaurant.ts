@@ -13,6 +13,10 @@ import {
   updateRestaurantSetup,
   updateRestaurantToggle,
 } from '../../controllers/vendor/RestaurantSetup';
+import {
+  getVendorPosIntegration,
+  updateVendorPosIntegration,
+} from '../../controllers/vendor/PosIntegration';
 
 const router = express.Router();
 
@@ -27,6 +31,8 @@ router.delete('/temporary-pause', cancelTemporaryPause);
 router.put('/setting-toggle', updateRestaurantToggle);
 router.put('/meta-data', updateRestaurantMeta);
 router.put('/pos-settings', updatePosAppSettings);
+router.get('/pos-integration', getVendorPosIntegration);
+router.patch('/pos-integration', updateVendorPosIntegration);
 router.post('/schedules', addRestaurantSchedule);
 router.delete('/schedules/:scheduleId', removeRestaurantSchedule);
 

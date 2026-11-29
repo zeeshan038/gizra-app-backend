@@ -37,6 +37,7 @@ import { sendNewOrderNotification } from '../../utils/notifications/sendNewOrder
 import { getBusinessSettingFlag } from '../../utils/consumer/businessSettings';
 import { createWalletTransaction } from '../../utils/consumer/walletTransactions';
 import { emitOrderStatusRealtime } from '../../sockets/orderRealtime';
+import { notifyPosOfOrderChange } from '../../utils/pos/webhook/publisher';
 import { executePlaceOrder, placeOrderErrorToJsonBody, PlaceOrderError } from './placeOrderLogic';
 import { notPosWhere } from '../../utils/vendor/order/query';
 
@@ -749,6 +750,7 @@ export const cancelOrder = async (req: Request, res: Response): Promise<any> => 
     });
 
     emitOrderStatusRealtime(updated);
+    void notifyPosOfOrderChange(updated, order.order_status);
 
     let msg = 'Order canceled successfully';
     if (!identity.isGuest && order.payment_status === 'paid') {

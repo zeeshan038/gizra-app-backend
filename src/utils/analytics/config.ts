@@ -16,6 +16,10 @@ export function isAbandonedCartEnabled(): boolean {
 
 /** Minutes of inactivity before a cart is marked abandoned (client: 15–20). */
 export function abandonedCartMinutes(): number {
+  // Prefer CART_ABANDON_MINUTES (Twilio brief) when set
+  if (process.env.CART_ABANDON_MINUTES?.trim()) {
+    return envInt('CART_ABANDON_MINUTES', 20);
+  }
   return envInt('ABANDONED_CART_MINUTES', 20);
 }
 

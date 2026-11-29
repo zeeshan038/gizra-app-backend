@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { loadOrderForPosKey } from '../../utils/pos/auth/scope';
 import {
   acceptOrderViaPos,
+  markOrderReadyViaPos,
   PosOrderActionError,
   rejectOrderViaPos,
 } from '../../utils/pos/orders/acceptReject';
@@ -109,6 +110,45 @@ export const posRejectOrder = async (req: Request, res: Response): Promise<any> 
       return res.status(e.statusCode).json({ status: false, msg: e.message });
     }
     return res.status(500).json({ status: false, msg: e.message || 'Reject failed' });
+  }
+};
+
+/**
+ * @Description Mark order food ready (Gizra status → handover)
+ * @Route POST /api/v1/pos/orders/:id/ready
+ * @Access POS partner token
+ */
+export const posReadyOrder = async (req: Request, res: Response): Promise<any> => {
+  const partner = req.posPartner;
+  if (!partner) {
+    return res.status(401).json({ status: false, msg: 'Unauthorized' });
+  }
+  if (!keyHasScope(partner.key, 'orders:write') && !keyHasScope(partner.key, '*')) {
+    return res.status(403).json({ status: false, msg: 'POS token lacks orders:write scope' });
+  }
+
+  const orderId = parseOrderId(req);
+  if (!orderId) {
+    return res.status(400).json({ status: false, msg: 'Valid order id required' });
+  }
+
+  try {
+    const order = await loadOrderForPosKey(partner.key, orderId);
+    if (!order) {
+      return res.status(404).json({ status: false, msg: 'Order not found for this POS credential' });
+    }
+
+    const updated = await markOrderReadyViaPos(order);
+    return res.status(200).json({
+      status: true,
+      msg: 'Order marked ready',
+      data: mapOrderSummary(updated, null),
+    });
+  } catch (e: any) {
+    if (e instanceof PosOrderActionError) {
+      return res.status(e.statusCode).json({ status: false, msg: e.message });
+    }
+    return res.status(500).json({ status: false, msg: e.message || 'Ready failed' });
   }
 };
 

@@ -14,6 +14,7 @@ const CONSUMER_LOGIN_USER_SELECT = {
   status: true,
   is_phone_verified: true,
   ref_code: true,
+  current_language_key: true,
 } as const;
 
 type ConsumerLoginUser = Prisma.usersGetPayload<{ select: typeof CONSUMER_LOGIN_USER_SELECT }>;
@@ -22,6 +23,10 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { verifyPassword } from '../../utils/passwordHash';
+import {
+  ensureUserReferralCode,
+  resolveReferralCodeForSignup,
+} from '../../utils/consumer/referralHelpers';
 
 //Schema
 import {
@@ -68,23 +73,6 @@ function manualLoginUserWhere(field_type: string, email_or_phone: string) {
   return { phone: raw };
 }
 
-// Helper to generate unique referral code
-const generateReferralCode = async (f_name: string, id: number): Promise<string> => {
-    let code = `${f_name.substring(0, 3).toUpperCase()}${crypto.randomBytes(2).toString('hex').toUpperCase()}${id}`;
-    let exists = await prisma.users.findFirst({
-      where: { ref_code: code },
-      select: { id: true },
-    });
-    while (exists) {
-        code = `${f_name.substring(0, 3).toUpperCase()}${crypto.randomBytes(2).toString('hex').toUpperCase()}${id}`;
-        exists = await prisma.users.findFirst({
-          where: { ref_code: code },
-          select: { id: true },
-        });
-    }
-    return code;
-};
-
 /**
  * @Description Register Consumer
  * @Route POST api/consumer/register
@@ -120,13 +108,19 @@ export const register = async (req: Request, res: Response): Promise<any> => {
             });
         }
 
-        // Handle referral code
-        if (payload.ref_code) {
-            const refStatus = await prisma.business_settings.findFirst({ where: { key: 'ref_earning_status' } });
-            if (!refStatus || refStatus.value !== '1') {
-                return res.status(403).json({ status: false, msg: 'Referral code is currently disabled.' });
+        let refBy: number | null = null;
+        if (payload.ref_code && String(payload.ref_code).trim()) {
+            const resolved = await resolveReferralCodeForSignup({
+                refCode: String(payload.ref_code),
+                newUserPhone: payload.phone,
+            });
+            if (!resolved.ok) {
+                return res.status(resolved.status).json({
+                    status: false,
+                    msg: resolved.msg,
+                });
             }
-            // Add business logic to reward referee here if needed
+            refBy = resolved.referrerId;
         }
 
         const hashedPassword = await bcrypt.hash(payload.password, 10);
@@ -138,12 +132,12 @@ export const register = async (req: Request, res: Response): Promise<any> => {
                 phone: payload.phone,
                 email: payload.email || null,
                 password: hashedPassword,
-                status: true // consumers are typically active upon registration
+                status: true,
+                ref_by: refBy != null ? refBy : undefined,
             }
         });
 
-        // Generate and update ref_code
-        const refCode = await generateReferralCode(newUser.f_name || 'USR', Number(newUser.id));
+        const refCode = await ensureUserReferralCode(newUser.id);
         newUser = await prisma.users.update({
             where: { id: newUser.id },
             data: { ref_code: refCode }
@@ -263,11 +257,7 @@ async function issueConsumerLoginSession(
   }
 
   if (!user.ref_code) {
-    const refCode = await generateReferralCode(user.f_name || 'USR', Number(user.id));
-    await prisma.users.update({
-      where: { id: user.id },
-      data: { ref_code: refCode },
-    });
+    await ensureUserReferralCode(user.id);
   }
 
   const guestId = options?.guest_id;
@@ -346,6 +336,18 @@ export const sendLoginOtp = async (req: Request, res: Response): Promise<any> =>
     const otp = generateResetOtp();
     await upsertLoginOtp(phone, 'login_consumer', otp);
 
+    let whatsapp_sent = false;
+    try {
+      const { sendWhatsappLoginOtp } = await import('../../utils/whatsapp/otp');
+      const wa = await sendWhatsappLoginOtp(phone, otp, {
+        userId: user.id,
+        language: user.current_language_key,
+      });
+      whatsapp_sent = wa.sent;
+    } catch (e) {
+      console.error('[consumer/send-login-otp] WhatsApp OTP failed', e);
+    }
+
     try {
       await sendConsumerOtpSms(phone, otp);
     } catch {
@@ -359,6 +361,7 @@ export const sendLoginOtp = async (req: Request, res: Response): Promise<any> =>
         phone_mask: maskPhoneForClient(phone),
         otp,
         resend_after_seconds: 60,
+        whatsapp_sent,
       },
     });
   } catch (error: unknown) {

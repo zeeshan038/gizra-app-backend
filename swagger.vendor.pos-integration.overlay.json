@@ -1,0 +1,111 @@
+{
+  "tags": [
+    {
+      "name": "Vendor POS Integration",
+      "description": "Restaurant Panel third-party POS settings: enable/disable, provider, merchant ID, connection status. Does not mint partner API tokens (Super Admin only)."
+    }
+  ],
+  "paths": {
+    "/vendor/restaurant/pos-integration": {
+      "get": {
+        "summary": "Get third-party POS connection status",
+        "tags": ["Vendor POS Integration"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "POS integration snapshot",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "data": {
+                    "configured": true,
+                    "connection": {
+                      "id": "12",
+                      "provider": "verifone",
+                      "external_merchant_id": "STORE-123",
+                      "events": ["order.created", "order.updated", "order.cancelled"],
+                      "enabled": true,
+                      "connection_status": "connected",
+                      "consecutive_failures": 0
+                    },
+                    "api_key": {
+                      "id": "5",
+                      "name": "POS Partner",
+                      "provider": "verifone",
+                      "has_sandbox": true,
+                      "has_live": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update POS enable flag / provider / merchant ID",
+        "tags": ["Vendor POS Integration"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": { "type": "boolean" },
+                  "provider": { "type": "string", "example": "verifone" },
+                  "external_merchant_id": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "STORE-123"
+                  }
+                }
+              },
+              "example": {
+                "enabled": true,
+                "provider": "verifone",
+                "external_merchant_id": "STORE-123"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "POS integration updated",
+                  "data": {
+                    "configured": true,
+                    "connection": {
+                      "id": "12",
+                      "enabled": true,
+                      "provider": "verifone",
+                      "external_merchant_id": "STORE-123",
+                      "connection_status": "connected"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No connection configured by Super Admin yet",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": false,
+                  "msg": "No POS connection configured. Contact Gizra Super Admin to set up the webhook first."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

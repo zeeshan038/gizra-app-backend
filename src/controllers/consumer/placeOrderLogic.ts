@@ -10,6 +10,7 @@ import {
 import { resolveTieredDeliveryPricing } from '../../utils/delivery/resolveDeliveryPricing';
 import { computeTieredDeliveryFee } from '../../utils/delivery/tieredDeliveryFee';
 import { calculateCouponDiscount, validateCouponForUser } from '../../utils/consumer/couponHelpers';
+import { getCustomerFirstOrderReferralDiscount } from '../../utils/consumer/referralHelpers';
 import { createWalletTransaction } from '../../utils/consumer/walletTransactions';
 import {
   assertPaidCheckoutPayment,
@@ -149,6 +150,7 @@ export type PlaceOrderPricing = {
   taxable_base: number;
   restaurant_discount_amount: number;
   coupon_discount_amount: number;
+  ref_bonus_amount: number;
   total_tax_amount: number;
   tax_added_to_total: number;
   tax_status: 'included' | 'excluded';
@@ -188,6 +190,7 @@ function buildPlaceOrderPricing(params: {
   taxableBase: number;
   restaurantDiscountAmount: number;
   couponDiscountAmount: number;
+  refBonusAmount: number;
   taxResult: ReturnType<typeof orderLevelTax>;
   taxPercent: number;
   taxIncluded: boolean;
@@ -204,6 +207,7 @@ function buildPlaceOrderPricing(params: {
     taxable_base: params.taxableBase,
     restaurant_discount_amount: params.restaurantDiscountAmount,
     coupon_discount_amount: params.couponDiscountAmount,
+    ref_bonus_amount: params.refBonusAmount,
     total_tax_amount: params.taxResult.total_tax_amount,
     /** VAT added on checkout when tax_status is excluded; 0 when prices already include VAT. */
     tax_added_to_total: params.taxResult.tax_to_add,
@@ -252,13 +256,18 @@ function computeOrderTax(params: {
   addonCost: number;
   restaurantDiscount: number;
   couponDiscount: number;
+  refBonusAmount?: number;
   taxPercent: number;
   taxIncluded: boolean;
 }): { taxableBase: number; taxResult: ReturnType<typeof orderLevelTax> } {
   const taxableBase = roundMoney(
     Math.max(
       0,
-      params.itemsPrice + params.addonCost - params.restaurantDiscount - params.couponDiscount
+      params.itemsPrice +
+        params.addonCost -
+        params.restaurantDiscount -
+        params.couponDiscount -
+        (params.refBonusAmount ?? 0)
     )
   );
   return {
@@ -1090,12 +1099,26 @@ export async function executePlaceOrder(params: {
     throw new PlaceOrderError(couponResult.error, 403, 'coupon');
   }
 
-  const totalPrice = roundMoney(subtotalBeforeCoupon - couponResult.discount);
+  let refBonusAmount = 0;
+  if (!isGuest) {
+    const referralDiscount = await getCustomerFirstOrderReferralDiscount({
+      userId,
+      orderSubtotal: roundMoney(subtotalBeforeCoupon - couponResult.discount),
+    });
+    if (referralDiscount.is_valid) {
+      refBonusAmount = referralDiscount.calculated_amount;
+    }
+  }
+
+  const totalPrice = roundMoney(
+    Math.max(0, subtotalBeforeCoupon - couponResult.discount - refBonusAmount)
+  );
   const { taxableBase, taxResult: computedTax } = computeOrderTax({
     itemsPrice: productPrice,
     addonCost: totalAddonPrice,
     restaurantDiscount: restaurantDiscountAmount,
     couponDiscount: couponResult.discount,
+    refBonusAmount,
     taxPercent,
     taxIncluded,
   });
@@ -1182,7 +1205,7 @@ export async function executePlaceOrder(params: {
   // Manual dispatch fees are set via vendor/admin request-driver body, not this path.
   const freeDelivery = await applyFreeDeliveryRules({
     productSubtotal: productPrice + totalAddonPrice,
-    couponDiscount: couponResult.discount,
+    couponDiscount: couponResult.discount + refBonusAmount,
     restaurantDiscount: restaurantDiscountAmount,
     distance: distanceKmForOrder,
     restaurant,
@@ -1327,6 +1350,7 @@ export async function executePlaceOrder(params: {
     taxableBase,
     restaurantDiscountAmount: roundMoney(restaurantDiscountAmount),
     couponDiscountAmount: roundMoney(couponResult.discount),
+    refBonusAmount: roundMoney(refBonusAmount),
     taxResult,
     taxPercent,
     taxIncluded,
@@ -1371,6 +1395,7 @@ export async function executePlaceOrder(params: {
         schedule_at: scheduleAt,
         scheduled,
         restaurant_discount_amount: restaurantDiscountAmount,
+        ref_bonus_amount: refBonusAmount,
         zone_id: restaurant.zone_id != null ? Number(restaurant.zone_id) : null,
         dm_tips: dmTips,
         distance: distanceKmForOrder,

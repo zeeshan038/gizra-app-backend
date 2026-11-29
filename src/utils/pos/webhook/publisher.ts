@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { Prisma } from '@prisma/client';
+import { orders, Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
 import { connectionSupportsEvent, findActivePosConnection } from '../connections/repository';
 import { buildPosOrderWebhookPayload, PosWebhookEvent } from './payload';
@@ -63,6 +63,35 @@ export async function enqueuePosOrderCreatedFromNotify(payload: {
     });
   } catch (e) {
     console.error('[pos-webhook] order.created enqueue error', e);
+  }
+}
+
+/**
+ * After a status change: fire `order.cancelled` or `order.updated` when the
+ * restaurant has an active POS connection subscribed to that event.
+ * No-op when status did not change.
+ */
+export async function notifyPosOfOrderChange(
+  order: Pick<orders, 'id' | 'restaurant_id' | 'order_status'>,
+  previousStatus?: string | null
+): Promise<void> {
+  const next = String(order.order_status ?? '');
+  const prev = previousStatus != null ? String(previousStatus) : null;
+  if (prev != null && prev === next) return;
+
+  const restaurantId = Number(order.restaurant_id);
+  if (!Number.isFinite(restaurantId) || restaurantId <= 0) return;
+
+  const event: PosWebhookEvent = next === 'canceled' ? 'order.cancelled' : 'order.updated';
+
+  try {
+    await enqueuePosOrderWebhook({
+      restaurantId,
+      orderId: order.id,
+      event,
+    });
+  } catch (e) {
+    console.error(`[pos-webhook] ${event} enqueue error`, e);
   }
 }
 

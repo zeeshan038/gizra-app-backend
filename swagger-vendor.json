@@ -39,6 +39,10 @@
       "description": "Restaurant/POS messaging (PHP /api/v1/vendor/message/*). Reply to customers and drivers. List response uses JSON key `conversation`."
     },
     {
+      "name": "Vendor POS Integration",
+      "description": "Restaurant Panel third-party POS settings: enable/disable, provider, merchant ID, connection status. Does not mint partner API tokens (Super Admin only)."
+    },
+    {
       "name": "App Config (All Apps)"
     },
     {
@@ -19127,6 +19131,280 @@
                 "autoAcceptOrder": true,
                 "autoPrintOnAccept": true,
                 "use58mmPaper": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vendor/restaurant/pos-integration": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "POS integration snapshot",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "data": {
+                    "configured": true,
+                    "connection": {
+                      "id": "12",
+                      "provider": "verifone",
+                      "external_merchant_id": "STORE-123",
+                      "events": [
+                        "order.created",
+                        "order.updated",
+                        "order.cancelled"
+                      ],
+                      "enabled": true,
+                      "connection_status": "connected",
+                      "consecutive_failures": 0
+                    },
+                    "api_key": {
+                      "id": "5",
+                      "name": "POS Partner",
+                      "provider": "verifone",
+                      "has_sandbox": true,
+                      "has_live": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Vendor POS Integration"
+        ],
+        "summary": "Get third-party POS connection status",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "patch": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "POS integration updated",
+                  "data": {
+                    "configured": true,
+                    "connection": {
+                      "id": "12",
+                      "enabled": true,
+                      "provider": "verifone",
+                      "external_merchant_id": "STORE-123",
+                      "connection_status": "connected"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No connection configured by Super Admin yet",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": false,
+                  "msg": "No POS connection configured. Contact Gizra Super Admin to set up the webhook first."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Vendor POS Integration"
+        ],
+        "summary": "Update POS enable flag / provider / merchant ID",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "provider": {
+                    "type": "string",
+                    "example": "verifone"
+                  },
+                  "external_merchant_id": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "STORE-123"
+                  }
+                }
+              },
+              "example": {
+                "enabled": true,
+                "provider": "verifone",
+                "external_merchant_id": "STORE-123"
               }
             }
           }

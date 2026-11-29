@@ -12,6 +12,10 @@ const HOME_CATEGORIES_OVERLAY_FILE = path.join(__dirname, 'swagger.homeCategorie
 const ANALYTICS_OVERLAY_FILE = path.join(__dirname, 'swagger.analytics.overlay.json');
 const POS_OVERLAY_FILE = path.join(__dirname, 'swagger.pos.overlay.json');
 const ADMIN_POS_OVERLAY_FILE = path.join(__dirname, 'swagger.admin.pos.overlay.json');
+const VENDOR_POS_INTEGRATION_OVERLAY_FILE = path.join(
+  __dirname,
+  'swagger.vendor.pos-integration.overlay.json'
+);
 const TEMPORARY_PAUSE_OVERLAY_FILE = path.join(__dirname, 'swagger.temporary-pause.overlay.json');
 
 function normalizePathKey(routePath) {
@@ -132,6 +136,18 @@ function loadOverlay() {
     mergeComponents(main, adminPos.components);
     if (Array.isArray(adminPos.tags) && adminPos.tags.length) {
       main.tags = [...(main.tags || []), ...adminPos.tags];
+    }
+  }
+
+  const vendorPos = loadOverlayFile(
+    VENDOR_POS_INTEGRATION_OVERLAY_FILE,
+    'swagger.vendor.pos-integration.overlay.json'
+  );
+  if (vendorPos) {
+    main.paths = { ...(main.paths || {}), ...(vendorPos.paths || {}) };
+    mergeComponents(main, vendorPos.components);
+    if (Array.isArray(vendorPos.tags) && vendorPos.tags.length) {
+      main.tags = [...(main.tags || []), ...vendorPos.tags];
     }
   }
 

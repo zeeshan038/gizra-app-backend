@@ -215,6 +215,47 @@
           }
         }
       }
+    },
+    "/v1/pos/orders/{id}/ready": {
+      "post": {
+        "summary": "Mark order food ready",
+        "description": "Sets Gizra order_status to `handover` (ready for pickup / driver). Allowed from confirmed, accepted, or processing.",
+        "tags": ["POS Partner Orders"],
+        "security": [{ "posApiKeyAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "example": "1025" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Marked ready (idempotent if already handover)",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Order marked ready",
+                  "data": { "id": "1025", "order_status": "handover" }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Illegal status transition",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": false,
+                  "msg": "Cannot mark ready in status \"pending\" (accept the order first)"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

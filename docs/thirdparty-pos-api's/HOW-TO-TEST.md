@@ -118,26 +118,40 @@ Header: `Authorization: Bearer {{posToken}}`
 ### 7) Partner accept
 `POST {{baseUrl}}/api/v1/pos/orders/{{orderId}}/accept`
 
-Expect `order_status: confirmed`.
+Expect `order_status: confirmed`. webhook.site may also get `order.updated`.
 
-### 8) Verify in Gizra
-Open **dev restaurant panel** — order should show accepted/confirmed.
+### 8) Partner mark ready
+`POST {{baseUrl}}/api/v1/pos/orders/{{orderId}}/ready`
 
-### 9) Reject path (use another pending order)
+Expect `order_status: handover` (+ `order.updated` webhook if subscribed).
+
+### 9) Verify in Gizra
+Open **dev restaurant panel** — order should show accepted/confirmed (or ready/handover).
+
+### 10) Reject path (use another pending order)
 `POST {{baseUrl}}/api/v1/pos/orders/{{orderId}}/reject`
 
 ```json
 { "reason": "Out of stock" }
 ```
 
+Expect `canceled` + `order.cancelled` webhook if subscribed.
+
+### 11) Restaurant Panel POS settings
+1. Login restaurant panel → **Business Management → Third-Party POS** (`/pos-integration`)
+2. Enable POS, set provider + merchant ID, Save
+3. Confirm status shows Connected
+
 ## Pass / fail checklist
 
 - [ ] API key created and token returned once
-- [ ] Connection created
+- [ ] Connection created (events include created/updated/cancelled)
 - [ ] `order.created` appears on webhook.site (or deliveries show `delivered_at`)
 - [ ] GET order works with POS token
 - [ ] Accept updates order + restaurant panel
-- [ ] Reject updates order to canceled
+- [ ] Ready sets `handover`
+- [ ] Reject updates order to canceled (+ `order.cancelled` webhook)
+- [ ] Vendor panel can enable/disable + set merchant ID
 - [ ] Wrong token → 401
 - [ ] Token for restaurant A cannot accept restaurant B order → 404
 
@@ -153,4 +167,8 @@ The script prompts for admin credentials / restaurant / webhook URL / order id.
 
 ## What to tell the client after this passes
 
-“Sandbox POS APIs are verified: token auth, webhook delivery, accept/reject, and Gizra order sync work on our staging/dev environment.”
+“Sandbox POS APIs are verified: token auth, webhooks (created/updated/cancelled), accept/reject/ready, restaurant panel settings, and Gizra order sync work on our staging/dev environment.”
+
+## Partner & go-live checklist
+
+See `PARTNER-AND-GO-LIVE.md` for questions to ask the POS partner, sandbox UAT, and production cutover.

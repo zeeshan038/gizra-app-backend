@@ -168,6 +168,18 @@
             },
             "url": "{{baseUrl}}/api/v1/pos/orders/{{orderId}}/reject"
           }
+        },
+        {
+          "name": "Mark Order Ready",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{posToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{baseUrl}}/api/v1/pos/orders/{{orderId}}/ready"
+          }
         }
       ]
     }
