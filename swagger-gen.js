@@ -59,7 +59,7 @@ const ROLES = [
     file: './swagger-pos.json',
     title: 'Gizra Third-Party POS API',
     description:
-      'Partner-facing POS APIs only. Auth with Bearer API token (gz_test_/gz_live_). Super Admin creates tokens in the Admin Panel (System → 3rd Party POS).',
+      'Partner-facing POS APIs only. Auth with Bearer API token (gz_test_/gz_live_). Super Admin creates tokens in the Admin Panel (System → 3rd Party POS).\n\n**v1 scope:** Menu sync and single-item out-of-stock toggles are managed in the Gizra Restaurant Panel (not via this POS v1 API).',
     prefixes: ['/v1/pos']
   }
 ];

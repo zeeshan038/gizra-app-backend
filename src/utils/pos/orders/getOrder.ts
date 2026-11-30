@@ -2,7 +2,10 @@ import { Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
 import { mapOrderSummary } from '../../vendor/order/mapper';
 import { findCustomerForOrder, loadCustomersForOrders } from '../../vendor/order/customers';
-import { parseDeliveryAddress } from '../../vendor/order/detailMapper';
+import {
+  parseDeliveryAddress,
+  resolveOrderDeliveryAddress,
+} from '../../vendor/order/detailMapper';
 import { mapPosOrderLineItem } from './mapPosLineItem';
 import { loadAddonPosLookupFromOrderDetails } from './addonPosLookup';
 
@@ -39,13 +42,14 @@ export async function getPosOrderDetail(orderId: bigint, restaurantId: number) {
       : [];
   const foodById = new Map(foods.map((f) => [Number(f.id), f]));
   const addonPosById = await loadAddonPosLookupFromOrderDetails(details);
+  const resolvedAddressRaw = await resolveOrderDeliveryAddress(order);
 
   return {
     ...mapOrderSummary(order, customer),
     restaurant_order_ref: order.restaurant_order_ref ?? null,
     order_note: order.order_note ?? null,
     delivery_instruction: order.delivery_instruction ?? null,
-    delivery_address: parseDeliveryAddress(order.delivery_address),
+    delivery_address: parseDeliveryAddress(resolvedAddressRaw),
     items: details.map((row) => {
       const foodId = row.food_id != null ? Number(row.food_id) : null;
       const foodRow = foodId != null ? foodById.get(foodId) ?? null : null;

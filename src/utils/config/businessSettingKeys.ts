@@ -48,6 +48,8 @@ export const CONFIG_BUSINESS_SETTING_KEYS = [
   'new_customer_discount_amount',
   'new_customer_discount_amount_type',
   'new_customer_discount_min_purchase',
+  'new_customer_discount_amount_validity',
+  'new_customer_discount_validity_type',
   'theme',
   'business_model',
   'admin_commission',

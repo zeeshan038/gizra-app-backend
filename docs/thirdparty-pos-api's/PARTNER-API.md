@@ -6,15 +6,16 @@
 **OpenAPI JSON:** `{BASE}/swagger-pos.json`  
 **Postman:** `Gizra-POS-API.postman_collection.json` (same folder)
 
-**Base URL examples**
+**Base URLs**
 
-| Environment | Example host |
+| Environment | Host |
 |---|---|
-| Local | `http://localhost:3000` |
 | Dev / sandbox | `https://backend-dev.gizra.app` |
-| Production | `https://backend-prod.gizra.app` (confirm with Gizra) |
+| Production | Provided at Go-Live |
 
 All partner REST paths are under `{BASE}/api/v1/pos/...`.
+
+**v1 scope note:** Menu sync and single-item out-of-stock toggles are managed in the **Gizra Restaurant Panel** (not via this POS v1 API).
 
 ---
 
@@ -261,6 +262,17 @@ Requires **Manual Dispatch** enabled for the restaurant in Gizra Business Setup.
 #### Quote delivery fee
 
 ```http
+GET /api/v1/pos/dispatch/delivery-fee
+```
+
+| Query | Type | Required | Example |
+|---|---|---|---|
+| `destination_lat` | number | yes | `32.0853` |
+| `destination_lng` | number | yes | `34.7818` |
+
+Full example:
+
+```http
 GET /api/v1/pos/dispatch/delivery-fee?destination_lat=32.0853&destination_lng=34.7818
 ```
 
@@ -370,7 +382,13 @@ function verify(rawBody, signatureHeader, signingSecret) {
   const expected =
     'sha256=' +
     crypto.createHmac('sha256', signingSecret).update(rawBody).digest('hex');
-  return signatureHeader === expected;
+
+  const received = Buffer.from(String(signatureHeader || ''), 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (received.length !== expectedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(received, expectedBuf);
 }
 ```
 
@@ -442,7 +460,18 @@ The same enriched `items` shape is returned from `GET /api/v1/pos/orders/{id}`.
     "scheduled": false,
     "schedule_at": null,
     "created_at": "2026-11-30T10:14:58.000Z",
-    "delivery_address": {},
+    "customer_name": "Yossi Cohen",
+    "customer_phone": "+972501234567",
+    "delivery_address": {
+      "contact_person_name": "Yossi Cohen",
+      "contact_person_number": "+972501234567",
+      "address": "12 Herzl St, Apt 4, Tel Aviv",
+      "road": "Herzl St",
+      "house": "12",
+      "floor": "2",
+      "latitude": "32.0853",
+      "longitude": "34.7818"
+    },
     "items": [
       {
         "id": "9001",
