@@ -18,6 +18,7 @@ Send / ask:
 4. **Auth to Gizra** — They will use Bearer `gz_test_…` / `gz_live_…` on all `/api/v1/pos/*` routes (orders, temporary-pause, request-driver). Full reference: `PARTNER-API.md`.
 5. **Race policy** — If both Restaurant Panel and POS accept/reject: **first valid status transition wins** on Gizra. Confirm they handle 409 / already-accepted safely.
 6. **Idempotency** — They must ignore duplicate webhook `event_id` values.
+7. **Kitchen / POS item codes** — Partner should give the restaurant the External POS IDs to enter in Restaurant Panel (product, variation options, add-ons). See `PARTNER-API.md` §4.5.
 
 Share with them:
 
@@ -33,11 +34,12 @@ Share with them:
 1. Super Admin → **3rd Party POS**: create **sandbox** token + connection (webhook.site or partner sandbox URL). Subscribe events: `order.created`, `order.updated`, `order.cancelled`.
 2. Give partner: sandbox API host, `gz_test_…` token, restaurant id, merchant mapping.
 3. Restaurant Panel → **Third-Party POS**: enable + set merchant ID.
-4. Create a test order on staging (Postman place-order / staging tools — **not** live Play Store app).
-5. Partner receives `order.created` → calls accept (then optional ready).
-6. Verify order in **dev restaurant panel** + webhook delivery logs (Admin → deliveries / replay).
-7. Test reject path, wrong token (401), and cross-restaurant order (404).
-8. Test customer/vendor cancel → partner should get `order.cancelled` if subscribed.
+4. Restaurant Panel → **Menu / Listing**: for test items, set **External POS ID** on product, variation options, and add-ons (codes from the partner). See `PARTNER-API.md` §4.5.
+5. Create a test order on staging (Postman place-order / staging tools — **not** live Play Store app).
+6. Partner receives `order.created` → confirm `external_pos_id` / `variation_lines` / `addon_lines` → calls accept (then optional ready).
+7. Verify order in **dev restaurant panel** + webhook delivery logs (Admin → deliveries / replay).
+8. Test reject path, wrong token (401), and cross-restaurant order (404).
+9. Test customer/vendor cancel → partner should get `order.cancelled` if subscribed.
 
 ---
 
@@ -54,9 +56,10 @@ psql "$DATABASE_URL" -f scripts/sql/add-external-pos-id.sql
 2. Set `POS_API_ENV=live` on the production API host.
 3. Super Admin: create **live** token (`gz_live_…`) + live webhook URL + real merchant ID.
 4. Restaurant Panel: enable POS for that restaurant.
-5. Controlled real order → confirm webhook + accept/reject/ready end-to-end.
-6. Watch Admin delivery logs for failures; use **Replay** if needed.
-7. Keep sandbox credentials separate — never use `gz_test_…` against prod DB.
+5. Restaurant Panel: enter live External POS IDs on menu products / variations / add-ons.
+6. Controlled real order → confirm webhook carries POS codes + accept/reject/ready end-to-end.
+7. Watch Admin delivery logs for failures; use **Replay** if needed.
+8. Keep sandbox credentials separate — never use `gz_test_…` against prod DB.
 
 ---
 

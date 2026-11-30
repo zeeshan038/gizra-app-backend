@@ -142,6 +142,17 @@ Expect `canceled` + `order.cancelled` webhook if subscribed.
 2. Enable POS, set provider + merchant ID, Save
 3. Confirm status shows Connected
 
+### 12) External POS IDs (menu mapping)
+1. Restaurant Panel → open a food item in Listing / Menu
+2. **Details** → set **External POS ID** (e.g. `PIZ-500`)
+3. **Variations** → set External POS ID on options if needed
+4. **Add-ons** → set External POS ID (e.g. `CH-20`)
+5. Save → place a test order that includes that item
+6. On webhook / `GET /api/v1/pos/orders/{id}`, confirm:
+   - `items[].external_pos_id`
+   - `items[].variation_lines[].external_pos_id`
+   - `items[].addon_lines[].external_pos_id`
+
 ## Pass / fail checklist
 
 - [ ] API key created and token returned once
@@ -152,6 +163,7 @@ Expect `canceled` + `order.cancelled` webhook if subscribed.
 - [ ] Ready sets `handover`
 - [ ] Reject updates order to canceled (+ `order.cancelled` webhook)
 - [ ] Vendor panel can enable/disable + set merchant ID
+- [ ] External POS IDs set in Restaurant Panel appear on webhook / GET order
 - [ ] Wrong token → 401
 - [ ] Token for restaurant A cannot accept restaurant B order → 404
 

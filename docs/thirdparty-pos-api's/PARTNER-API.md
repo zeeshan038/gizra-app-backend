@@ -378,15 +378,42 @@ Respond **200 quickly**. Deduplicate on `X-Gizra-Event-Id` / `event_id`.
 
 ### 4.5 External POS ID mapping
 
-Restaurants can set an optional **External POS ID** on each product, variation option, and add-on in the Restaurant Panel. Gizra internal IDs are unchanged.
+Partners print kitchen tickets from **their** item codes, not Gizra IDs. The restaurant (or Gizra ops helping them) enters those codes once in the **Restaurant Panel** menu editor. Gizra keeps its own IDs; both are sent on every order.
 
-| Catalog row | Stored on | Webhook field |
+#### Who enters the IDs?
+
+| Who | What they do |
+|---|---|
+| **Restaurant Panel user** | Opens each food item → fills optional **External POS ID** fields → Save |
+| **POS partner** | Gives the restaurant the correct kitchen/POS codes (e.g. `PIZ-500`, `CH-20`) |
+| **Gizra** | Stores the mapping and includes it on webhooks + `GET /orders/{id}` |
+
+#### Where in Restaurant Panel
+
+1. Login → **Listing / Menu** → open (or create) a food item  
+2. **Details** tab → **External POS ID** (product code)  
+3. **Variations** tab → under each option → **External POS ID (optional)**  
+4. **Add-ons** tab → under each add-on → **External POS ID (optional)**  
+5. **Save**
+
+Fields are optional. If blank, webhook still works; `external_pos_id` / line `external_pos_id` will be `null` and the partner must fall back to Gizra ids or names.
+
+#### Mapping table
+
+| Catalog row | Stored on | Webhook / GET order field |
 |---|---|---|
 | Product | `food.external_pos_id` | `order.items[].external_pos_id` |
 | Variation option | `food.variations` JSON `values[].external_pos_id` | `order.items[].variation_lines[].external_pos_id` |
 | Add-on | `add_ons.external_pos_id` | `order.items[].addon_lines[].external_pos_id` |
 
-Example: Pizza (`food_id` `101`, POS `PIZ-500`) + Extra Cheese add-on (`id` `205`, POS `CH-20`) → partner uses `PIZ-500` / `CH-20` for kitchen print while still seeing Gizra ids.
+Example:
+
+| Gizra name | Gizra ID | POS ID (entered in panel) |
+|---|---|---|
+| Pizza | `food_id` `101` | `PIZ-500` |
+| Extra Cheese | add-on `205` | `CH-20` |
+
+When a customer orders Pizza + Extra Cheese, the partner receives both Gizra ids **and** `PIZ-500` / `CH-20` for kitchen print.
 
 The same enriched `items` shape is returned from `GET /api/v1/pos/orders/{id}`.
 

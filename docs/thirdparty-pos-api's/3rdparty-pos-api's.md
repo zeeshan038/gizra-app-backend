@@ -64,8 +64,8 @@ Credentials are **restaurant-scoped** (or partner keys authorized only for mappe
 | Role | Responsibility |
 |---|---|
 | **Super Admin** | Create POS partner, generate/revoke sandbox & live tokens, attach allowed restaurants |
-| **Restaurant Panel** | Enable POS, select provider, set merchant mapping, view connection status — **does not** mint the partner master API key |
-| **POS partner** | Receives token + docs; uses Bearer token on REST calls |
+| **Restaurant Panel** | Enable POS, select provider, set merchant mapping, view connection status; enter optional **External POS ID** on each product / variation option / add-on so kitchen codes go out on webhooks — **does not** mint the partner master API key |
+| **POS partner** | Receives token + docs; supplies kitchen/POS item codes to the restaurant; uses Bearer token on REST calls |
 
 Token handling:
 1. Generate strong random secret.
@@ -230,7 +230,7 @@ Suggested reuse:
 | Backend integration layer | POS connections, credentials, merchant mapping, webhook publisher, queue, API controllers |
 | Order lifecycle | Shared accept/reject service; preserve socket, push, dispatch |
 | Super Admin | Create partner, generate sandbox/live tokens, enable mapping, connection status |
-| Restaurant settings | Enable/disable POS, select provider, merchant ID, status view |
+| Restaurant settings | Enable/disable POS, select provider, merchant ID, status view; External POS ID on menu items |
 | Monitoring | Webhook attempt history, errors, replay, audit trail |
 | Partner docs | OpenAPI/Swagger, webhook schemas, auth guide, sample requests, sandbox credentials |
 | QA | E2E, duplicate/retry, unauthorized access, offline recovery |
@@ -243,9 +243,11 @@ Suggested reuse:
 - GET order + list for reconciliation
 - Super Admin token + restaurant mapping + delivery logs / retry
 - Restaurant Panel: enable/disable, provider, merchant ID, status
+- Restaurant Panel: optional **External POS ID** on product / variation / add-on → included on webhook + GET order (`PARTNER-API.md` §4.5)
 
 **Still external / ops (see `PARTNER-AND-GO-LIVE.md`):**
 - Partner capability answers + sandbox UAT
+- Restaurant enters partner kitchen codes in menu
 - Production migration + live keys + cutover
 
 **Defer if needed:**
