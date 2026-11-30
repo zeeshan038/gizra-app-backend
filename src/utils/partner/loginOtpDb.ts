@@ -42,6 +42,12 @@ export async function deleteLoginOtp(phone: string, purpose: LoginOtpPurpose): P
   `;
 }
 
+const OTP_EXPIRY_MS = () => {
+  const mins = Number(process.env.WHATSAPP_OTP_EXPIRY_MINUTES || process.env.OTP_EXPIRY_MINUTES || 5);
+  const n = Number.isFinite(mins) && mins > 0 ? mins : 5;
+  return n * 60_000;
+};
+
 export async function verifyLoginOtpToken(
   phone: string,
   purpose: LoginOtpPurpose,
@@ -51,7 +57,12 @@ export async function verifyLoginOtpToken(
     return true;
   }
   const row = await findLoginOtp(phone, purpose);
-  return row?.token === otp;
+  if (!row || row.token !== otp) return false;
+  if (row.created_at) {
+    const age = Date.now() - new Date(row.created_at).getTime();
+    if (age > OTP_EXPIRY_MS()) return false;
+  }
+  return true;
 }
 
 export { secondsUntilOtpResend };

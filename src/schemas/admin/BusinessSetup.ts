@@ -171,6 +171,7 @@ export const adminUpdateCustomerSchema = Joi.object({
   new_customer_discount_amount_type: Joi.string().valid('percentage', 'amount').optional(),
   new_customer_discount_amount_validity: Joi.number().integer().min(0).optional(),
   new_customer_discount_validity_type: Joi.string().valid('day', 'month', 'year').optional(),
+  new_customer_discount_min_purchase: Joi.number().min(0).optional(),
 }).unknown(true);
 
 export const adminUpdatePrioritySchema = Joi.object({

@@ -2,7 +2,15 @@
   "tags": [
     {
       "name": "POS Partner Orders",
-      "description": "Third-party POS partner APIs. Auth with Bearer API token (`gz_test_…` / `gz_live_…`) created in Gizra Admin Panel → System → 3rd Party POS. Super Admin setup is not in this Swagger."
+      "description": "Third-party POS partner order APIs. Auth with Bearer API token (`gz_test_…` / `gz_live_…`) created in Gizra Admin Panel → System → 3rd Party POS."
+    },
+    {
+      "name": "POS Partner Restaurant",
+      "description": "Timed pause / early close for the restaurant linked to the POS API token."
+    },
+    {
+      "name": "POS Partner Dispatch",
+      "description": "Request Gizra driver (manual dispatch) + delivery-fee quote for the restaurant linked to the POS API token."
     }
   ],
   "components": {
@@ -209,6 +217,311 @@
                   "status": true,
                   "msg": "Order rejected",
                   "data": { "id": "1025", "order_status": "canceled" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pos/orders/{id}/ready": {
+      "post": {
+        "summary": "Mark order food ready",
+        "description": "Sets Gizra order_status to `handover` (ready for pickup / driver). Allowed from confirmed, accepted, or processing.",
+        "tags": ["POS Partner Orders"],
+        "security": [{ "posApiKeyAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "example": "1025" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Marked ready (idempotent if already handover)",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Order marked ready",
+                  "data": { "id": "1025", "order_status": "handover" }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Illegal status transition",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": false,
+                  "msg": "Cannot mark ready in status \"pending\" (accept the order first)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pos/restaurant/temporary-pause": {
+      "get": {
+        "summary": "Get timed pause / early-close status",
+        "description": "Returns whether a timed pause is active for the restaurant mapped to this POS token.",
+        "tags": ["POS Partner Restaurant"],
+        "security": [{ "posApiKeyAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Pause status",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Temporary pause status fetched",
+                  "data": {
+                    "restaurant_id": 3,
+                    "is_paused": false,
+                    "pause_type": null,
+                    "paused_until": null,
+                    "pause_message": null,
+                    "active": true,
+                    "message_presets": {
+                      "busy": "We are currently busy. Please try again shortly.",
+                      "break": "Taking a short break. Back soon!",
+                      "early_close": "We closed early for today. See you next shift!",
+                      "kitchen": "Kitchen temporarily unavailable. Back soon!"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Apply timed pause / early close",
+        "description": "Same behaviour as vendor temporary-pause. `pause_type`: `PAUSE_30` | `PAUSE_60` | `EARLY_CLOSE`. Expiry is server-calculated.",
+        "tags": ["POS Partner Restaurant"],
+        "security": [{ "posApiKeyAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["pause_type"],
+                "properties": {
+                  "pause_type": {
+                    "type": "string",
+                    "enum": ["PAUSE_30", "PAUSE_60", "EARLY_CLOSE"],
+                    "example": "PAUSE_30"
+                  },
+                  "message": { "type": "string", "maxLength": 255 },
+                  "message_preset": {
+                    "type": "string",
+                    "enum": ["busy", "break", "early_close", "kitchen"],
+                    "example": "busy"
+                  }
+                }
+              },
+              "examples": {
+                "pause30": {
+                  "value": { "pause_type": "PAUSE_30", "message_preset": "busy" }
+                },
+                "earlyClose": {
+                  "value": { "pause_type": "EARLY_CLOSE", "message_preset": "early_close" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pause applied",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Temporary pause applied",
+                  "data": {
+                    "restaurant_id": 3,
+                    "is_paused": true,
+                    "pause_type": "PAUSE_30",
+                    "paused_until": "2026-11-30T14:30:00+02:00"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid type or early-close outside an active shift",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": false,
+                  "msg": "Early close is only available during an active operating shift with remaining time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Cancel timed pause / resume ordering",
+        "tags": ["POS Partner Restaurant"],
+        "security": [{ "posApiKeyAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Pause cleared",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Temporary pause cancelled",
+                  "data": {
+                    "restaurant_id": 3,
+                    "is_paused": false,
+                    "pause_type": null,
+                    "paused_until": null
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pos/dispatch/delivery-fee": {
+      "get": {
+        "summary": "Quote delivery fee (Request Gizra driver)",
+        "description": "Quotes delivery fee for a destination pin for the restaurant linked to this POS token. Prefill editable delivery_fee on request-driver.",
+        "tags": ["POS Partner Dispatch"],
+        "security": [{ "posApiKeyAuth": [] }],
+        "parameters": [
+          {
+            "name": "destination_lat",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "number", "example": 32.0853 }
+          },
+          {
+            "name": "destination_lng",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "number", "example": 34.7818 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fee quoted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Delivery fee quoted",
+                  "data": {
+                    "restaurant_id": 3,
+                    "distance_km": 3.2,
+                    "distance_source": "google",
+                    "delivery_fee": 18,
+                    "original_delivery_fee": 18,
+                    "pricing": {
+                      "base_fee": 15,
+                      "base_distance_km": 2,
+                      "extra_per_km": 3,
+                      "extra_km": 1.2,
+                      "subtotal_before_surge": 18,
+                      "surge_percent": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pos/dispatch/request-driver": {
+      "post": {
+        "summary": "Request Gizra driver (manual dispatch)",
+        "description": "Creates a manual dispatch delivery order for the restaurant mapped to this POS token. Requires Manual Dispatch enabled for that restaurant.",
+        "tags": ["POS Partner Dispatch"],
+        "security": [{ "posApiKeyAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "customer_name",
+                  "customer_phone",
+                  "address",
+                  "order_amount",
+                  "delivery_fee",
+                  "idempotency_key"
+                ],
+                "properties": {
+                  "customer_name": { "type": "string", "example": "Yossi Cohen" },
+                  "customer_phone": { "type": "string", "example": "+972501234567" },
+                  "address": { "type": "string", "example": "12 Herzl St, Tel Aviv" },
+                  "order_amount": { "type": "number", "example": 120 },
+                  "delivery_fee": { "type": "number", "example": 18 },
+                  "payment_method": {
+                    "type": "string",
+                    "enum": ["prepaid", "cash_on_delivery"],
+                    "example": "cash_on_delivery"
+                  },
+                  "idempotency_key": {
+                    "type": "string",
+                    "example": "partner-pos-dispatch-001"
+                  },
+                  "latitude": { "type": "number", "example": 32.0853 },
+                  "longitude": { "type": "number", "example": 34.7818 },
+                  "tax": { "type": "number", "example": 10 },
+                  "restaurant_order_ref": { "type": "string", "example": "POS-4412" }
+                }
+              },
+              "example": {
+                "customer_name": "Yossi Cohen",
+                "customer_phone": "+972501234567",
+                "address": "12 Herzl St, Tel Aviv",
+                "order_amount": 120,
+                "delivery_fee": 18,
+                "payment_method": "cash_on_delivery",
+                "idempotency_key": "partner-pos-dispatch-001",
+                "latitude": 32.0853,
+                "longitude": 34.7818,
+                "restaurant_order_ref": "POS-4412"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Driver requested",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Driver requested successfully",
+                  "data": {
+                    "order_id": "2847",
+                    "delivery_fee": 18,
+                    "payment_status": "unpaid"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Manual dispatch disabled or validation failed",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": false,
+                  "msg": "Manual driver dispatch is not enabled for this restaurant."
                 }
               }
             }

@@ -31,6 +31,7 @@ export function formatProfileUser(user: ProfileUserRow) {
     created_at: user.created_at,
     order_count: Number(user.order_count),
     is_notification_on: user.is_notification_on !== false,
+    whatsapp_marketing_opt_in: Boolean(user.whatsapp_marketing_opt_in),
   };
 }
 

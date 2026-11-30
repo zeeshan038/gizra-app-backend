@@ -53,7 +53,7 @@ echo "==> Create POS connection"
 CONN_RESP=$(curl -sS -X POST "$BASE_URL/api/admin/pos/connections" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H 'Content-Type: application/json' \
-  -d "{\"restaurant_id\":$RESTAURANT_ID,\"url\":\"$WEBHOOK_URL\",\"provider\":\"verifone\",\"external_merchant_id\":\"TEST-MERCHANT-001\",\"events\":[\"order.created\"],\"active\":true}")
+  -d "{\"restaurant_id\":$RESTAURANT_ID,\"url\":\"$WEBHOOK_URL\",\"provider\":\"verifone\",\"external_merchant_id\":\"TEST-MERCHANT-001\",\"events\":[\"order.created\",\"order.updated\",\"order.cancelled\"],\"active\":true}")
 echo "$CONN_RESP" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const j=JSON.parse(s); console.log(j.status?("Connection id="+j.data.id):JSON.stringify(j,null,2));})'
 
 echo

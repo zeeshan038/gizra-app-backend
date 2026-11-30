@@ -1,0 +1,35 @@
+export type WhatsappMessageType =
+  | 'login_otp'
+  | 'order_confirmed'
+  | 'out_for_delivery'
+  | 'order_delivered'
+  | 'order_cancelled'
+  | 'abandoned_cart'
+  | 'coupon_winner'
+  | 'marketing_broadcast';
+
+export type WhatsappLocale = 'he' | 'en';
+
+export type WhatsappMessageStatus =
+  | 'queued'
+  | 'sent'
+  | 'delivered'
+  | 'read'
+  | 'failed'
+  | 'undelivered'
+  | 'canceled'
+  | 'skipped';
+
+export const MARKETING_MESSAGE_TYPES: ReadonlySet<WhatsappMessageType> = new Set([
+  'abandoned_cart',
+  'coupon_winner',
+  'marketing_broadcast',
+]);
+
+export const TRANSACTIONAL_MESSAGE_TYPES: ReadonlySet<WhatsappMessageType> = new Set([
+  'login_otp',
+  'order_confirmed',
+  'out_for_delivery',
+  'order_delivered',
+  'order_cancelled',
+]);

@@ -61,6 +61,8 @@ import adminDeliveryDistanceTimeRestrictionRoutes from './admin/delivery-distanc
 import adminEmergencyServicePauseRoutes from './admin/emergency-service-pause';
 import adminPosRoutes from './admin/pos';
 import adminAnalyticsRoutes from './admin/analytics';
+import adminWhatsappRoutes from './admin/whatsapp';
+import twilioWebhookRoutes from './webhooks/twilio';
 import posRoutes from './pos';
 import consumerAnalyticsRoutes from './consumer/analytics';
 
@@ -164,6 +166,10 @@ router.use('/admin/delivery-distance-time-restriction', adminDeliveryDistanceTim
 router.use('/admin/emergency-service-pause', adminEmergencyServicePauseRoutes);
 router.use('/admin/pos', adminPosRoutes);
 router.use('/admin/analytics', adminAnalyticsRoutes);
+router.use('/admin/whatsapp', adminWhatsappRoutes);
+
+/** Twilio WhatsApp status + inbound (STOP / הסרה) — no admin auth */
+router.use('/webhooks/twilio', twilioWebhookRoutes);
 
 /** Third-party POS partner APIs (Bearer API token — not vendor JWT) */
 router.use('/v1/pos', posRoutes);

@@ -125,6 +125,7 @@ const CUSTOMER_KEYS = [
   'new_customer_discount_amount_type',
   'new_customer_discount_amount_validity',
   'new_customer_discount_validity_type',
+  'new_customer_discount_min_purchase',
 ];
 
 const DISBURSEMENT_KEYS = [
@@ -379,9 +380,10 @@ export async function getBusinessSetup(tab?: string) {
       ref_earning_exchange_rate: settingNumber(map, 'ref_earning_exchange_rate', 0),
       new_customer_discount_status: settingFlag(map, 'new_customer_discount_status'),
       new_customer_discount_amount: settingNumber(map, 'new_customer_discount_amount', 0),
-      new_customer_discount_amount_type: settingValue(map, 'new_customer_discount_amount_type', 'percentage'),
-      new_customer_discount_amount_validity: settingNumber(map, 'new_customer_discount_amount_validity', 1),
+      new_customer_discount_amount_type: settingValue(map, 'new_customer_discount_amount_type', 'amount'),
+      new_customer_discount_amount_validity: settingNumber(map, 'new_customer_discount_amount_validity', 30),
       new_customer_discount_validity_type: settingValue(map, 'new_customer_discount_validity_type', 'day'),
+      new_customer_discount_min_purchase: settingNumber(map, 'new_customer_discount_min_purchase', 0),
     },
     priority: await getPriorityPayload(map),
     disbursement: flagsFromKeys(map, DISBURSEMENT_KEYS),
@@ -637,9 +639,10 @@ export async function updateCustomerTab(body: Record<string, any>) {
     add_fund_status: flag01(body.add_fund_status),
     new_customer_discount_status: flag01(body.new_customer_discount_status),
     new_customer_discount_amount: body.new_customer_discount_amount ?? 0,
-    new_customer_discount_amount_type: body.new_customer_discount_amount_type ?? 'percentage',
-    new_customer_discount_amount_validity: body.new_customer_discount_amount_validity ?? 1,
+    new_customer_discount_amount_type: body.new_customer_discount_amount_type ?? 'amount',
+    new_customer_discount_amount_validity: body.new_customer_discount_amount_validity ?? 30,
     new_customer_discount_validity_type: body.new_customer_discount_validity_type ?? 'day',
+    new_customer_discount_min_purchase: body.new_customer_discount_min_purchase ?? 0,
   });
 }
 

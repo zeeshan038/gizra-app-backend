@@ -9,6 +9,7 @@ export const updateProfileSchema = Joi.object({
   image: Joi.string().trim().optional().allow('', null),
   current_language_key: Joi.string().trim().max(10).optional(),
   zone_id: Joi.number().integer().positive().optional(),
+  whatsapp_marketing_opt_in: Joi.boolean().optional(),
 }).min(1);
 
 export const firebaseTokenSchema = Joi.object({

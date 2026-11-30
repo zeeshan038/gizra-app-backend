@@ -27,6 +27,16 @@ export const categoryReorderSchema = Joi.object({
   ordered_ids: Joi.array().items(Joi.number().integer().positive()).min(1).max(5000).required(),
 });
 
+const externalPosIdField = Joi.string().allow('', null).max(191).optional();
+
+const foodAddonObjectSchema = Joi.object({
+  id: Joi.number().optional(),
+  name: Joi.string().required(),
+  price: Joi.number().required().min(0),
+  external_pos_id: externalPosIdField,
+  externalPosId: externalPosIdField,
+});
+
 export const createFoodSchema = Joi.object({
   name: Joi.string().required(),
   description: Joi.string().allow('').optional().default(''),
@@ -36,16 +46,7 @@ export const createFoodSchema = Joi.object({
   restaurant_id: Joi.number().required(),
   variations: Joi.array().items(Joi.object()).optional().default([]),
   add_ons: Joi.array()
-    .items(
-      Joi.alternatives().try(
-        Joi.number(),
-        Joi.object({
-          id: Joi.number().optional(),
-          name: Joi.string().required(),
-          price: Joi.number().required().min(0),
-        })
-      )
-    )
+    .items(Joi.alternatives().try(Joi.number(), foodAddonObjectSchema))
     .optional()
     .default([]),
   status: Joi.boolean().optional().default(true),
@@ -58,6 +59,7 @@ export const createFoodSchema = Joi.object({
   available_time_ends: Joi.string().allow('', null).optional(),
   veg: Joi.boolean().optional().default(false),
   addons_pizza_half_whole: Joi.boolean().optional(),
+  external_pos_id: externalPosIdField,
   combo_definition: Joi.object({
     enabled: Joi.boolean().required(),
     slot_count: Joi.number().integer().min(2).max(20).when('enabled', {
@@ -72,16 +74,7 @@ export const createFoodSchema = Joi.object({
 });
 
 const foodAddOnsSchema = Joi.array()
-  .items(
-    Joi.alternatives().try(
-      Joi.number(),
-      Joi.object({
-        id: Joi.number().optional(),
-        name: Joi.string().required(),
-        price: Joi.number().required().min(0),
-      })
-    )
-  )
+  .items(Joi.alternatives().try(Joi.number(), foodAddonObjectSchema))
   .optional();
 
 /** PATCH — no defaults; omitted keys must not overwrite existing DB values. */
@@ -104,6 +97,7 @@ export const updateFoodSchema = Joi.object({
   available_time_ends: Joi.string().allow('', null).optional(),
   veg: Joi.boolean().optional(),
   addons_pizza_half_whole: Joi.boolean().optional(),
+  external_pos_id: externalPosIdField,
   combo_definition: Joi.object({
     enabled: Joi.boolean().required(),
     slot_count: Joi.number().integer().min(2).max(20).when('enabled', {

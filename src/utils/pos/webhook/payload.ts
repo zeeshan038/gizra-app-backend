@@ -1,7 +1,8 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
-import { mapOrderLineItem } from '../../vendor/order/mapper';
 import { parseDeliveryAddress } from '../../vendor/order/detailMapper';
+import { mapPosOrderLineItem } from '../orders/mapPosLineItem';
+import { loadAddonPosLookupFromOrderDetails } from '../orders/addonPosLookup';
 
 export type PosWebhookEvent = 'order.created' | 'order.updated' | 'order.cancelled';
 
@@ -30,10 +31,17 @@ export async function buildPosOrderWebhookPayload(input: {
     foodIds.length > 0
       ? await prisma.food.findMany({
           where: { id: { in: foodIds.map((id) => BigInt(id)) } },
-          select: { id: true, name: true, image: true },
+          select: {
+            id: true,
+            name: true,
+            image: true,
+            variations: true,
+            external_pos_id: true,
+          },
         })
       : [];
   const foodById = new Map(foods.map((f) => [Number(f.id), f]));
+  const addonPosById = await loadAddonPosLookupFromOrderDetails(details);
 
   const address = parseDeliveryAddress(order.delivery_address);
 
@@ -63,7 +71,7 @@ export async function buildPosOrderWebhookPayload(input: {
       items: details.map((row) => {
         const foodId = row.food_id != null ? Number(row.food_id) : null;
         const foodRow = foodId != null ? foodById.get(foodId) ?? null : null;
-        return mapOrderLineItem(row, foodRow);
+        return mapPosOrderLineItem(row, foodRow, addonPosById);
       }),
     },
   };

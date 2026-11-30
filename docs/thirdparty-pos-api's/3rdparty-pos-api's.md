@@ -64,8 +64,8 @@ Credentials are **restaurant-scoped** (or partner keys authorized only for mappe
 | Role | Responsibility |
 |---|---|
 | **Super Admin** | Create POS partner, generate/revoke sandbox & live tokens, attach allowed restaurants |
-| **Restaurant Panel** | Enable POS, select provider, set merchant mapping, view connection status — **does not** mint the partner master API key |
-| **POS partner** | Receives token + docs; uses Bearer token on REST calls |
+| **Restaurant Panel** | Enable POS, select provider, set merchant mapping, view connection status; enter optional **External POS ID** on each product / variation option / add-on so kitchen codes go out on webhooks — **does not** mint the partner master API key |
+| **POS partner** | Receives token + docs; supplies kitchen/POS item codes to the restaurant; uses Bearer token on REST calls |
 
 Token handling:
 1. Generate strong random secret.
@@ -141,6 +141,7 @@ gizra-backend/
     │   └── admin/pos.ts                 → /api/admin/pos (super admin)
     ├── controllers/
     │   ├── pos/orders.ts
+    │   ├── vendor/PosIntegration.ts
     │   └── admin/pos.ts
     ├── middlewares/verifyPosPartner.ts
     ├── schemas/
@@ -165,8 +166,14 @@ gizra-backend/
 |---|---|---|
 | POST | `/api/v1/pos/orders/:id/accept` | POS Bearer token |
 | POST | `/api/v1/pos/orders/:id/reject` | POS Bearer token |
+| POST | `/api/v1/pos/orders/:id/ready` | POS Bearer token → Gizra `handover` |
 | GET | `/api/v1/pos/orders/:id` | POS Bearer token |
 | GET | `/api/v1/pos/orders` | POS Bearer token |
+| GET | `/api/v1/pos/restaurant/temporary-pause` | POS Bearer token |
+| POST | `/api/v1/pos/restaurant/temporary-pause` | POS Bearer token (early close / pause) |
+| DELETE | `/api/v1/pos/restaurant/temporary-pause` | POS Bearer token |
+| GET | `/api/v1/pos/dispatch/delivery-fee` | POS Bearer token |
+| POST | `/api/v1/pos/dispatch/request-driver` | POS Bearer token (Request Gizra driver) |
 | POST | `/api/admin/pos/api-keys` | Super Admin |
 | GET | `/api/admin/pos/api-keys` | Super Admin |
 | POST | `/api/admin/pos/api-keys/:id/revoke` | Super Admin |
@@ -175,6 +182,10 @@ gizra-backend/
 | PATCH | `/api/admin/pos/connections/:id` | Super Admin |
 | GET | `/api/admin/pos/deliveries` | Super Admin |
 | POST | `/api/admin/pos/deliveries/:id/replay` | Super Admin |
+| GET | `/api/vendor/restaurant/pos-integration` | Vendor JWT |
+| PATCH | `/api/vendor/restaurant/pos-integration` | Vendor JWT (enable / provider / merchant ID) |
+
+**Outbound webhooks (implemented):** `order.created` (on new order notify), `order.updated` / `order.cancelled` (on status changes from vendor / consumer / driver / POS). New connections default to all three events.
 
 ### 9.3 DB migration
 
@@ -219,23 +230,27 @@ Suggested reuse:
 | Backend integration layer | POS connections, credentials, merchant mapping, webhook publisher, queue, API controllers |
 | Order lifecycle | Shared accept/reject service; preserve socket, push, dispatch |
 | Super Admin | Create partner, generate sandbox/live tokens, enable mapping, connection status |
-| Restaurant settings | Enable/disable POS, select provider, merchant ID, status view |
+| Restaurant settings | Enable/disable POS, select provider, merchant ID, status view; External POS ID on menu items |
 | Monitoring | Webhook attempt history, errors, replay, audit trail |
 | Partner docs | OpenAPI/Swagger, webhook schemas, auth guide, sample requests, sandbox credentials |
 | QA | E2E, duplicate/retry, unauthorized access, offline recovery |
 
 ### Suggested v1 cut
 
-Ship first:
-- `order.created` webhook
-- Accept / reject APIs
+**Shipped:**
+- `order.created` / `order.updated` / `order.cancelled` webhooks
+- Accept / reject / ready APIs
 - GET order + list for reconciliation
-- Super Admin token + restaurant mapping
-- Delivery logs / basic retry
+- Super Admin token + restaurant mapping + delivery logs / retry
+- Restaurant Panel: enable/disable, provider, merchant ID, status
+- Restaurant Panel: optional **External POS ID** on product / variation / add-on → included on webhook + GET order (`PARTNER-API.md` §4.5)
 
-Defer if needed:
-- `ready` status
-- Full `order.updated` / `order.cancelled` set (confirm with partner)
+**Still external / ops (see `PARTNER-AND-GO-LIVE.md`):**
+- Partner capability answers + sandbox UAT
+- Restaurant enters partner kitchen codes in menu
+- Production migration + live keys + cutover
+
+**Defer if needed:**
 - Fancy partner self-serve portal
 
 ---
@@ -266,12 +281,12 @@ Defer if needed:
 
 ---
 
-## 14. Open Points Before Build
+## 14. Open Points (partner / ops — tracked in PARTNER-AND-GO-LIVE.md)
 
 1. Does the POS partner accept **inbound webhooks**, or must Gizra call **their** push API?
 2. Exact event list they support (`created` only vs updated/cancelled/ready).
 3. Sandbox webhook URL + test merchant IDs from partner.
-4. Race policy when both Restaurant Panel and POS can accept/reject.
+4. Race policy when both Restaurant Panel and POS can accept/reject (Gizra: first valid transition wins).
 5. Confirm staging API host that will act as official POS sandbox URL.
 
 ---

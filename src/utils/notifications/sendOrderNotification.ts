@@ -424,6 +424,13 @@ export async function sendOrderNotification(orderInput: orders | bigint): Promis
     console.error('[notify] order delivered SMS failed', e);
   }
 
+  try {
+    const { notifyOrderWhatsapp } = await import('../whatsapp/orderNotify');
+    await notifyOrderWhatsapp(order);
+  } catch (e) {
+    console.error('[notify] WhatsApp order message failed', e);
+  }
+
   const vendorId = ctx.restaurant?.vendor_id != null ? Number(ctx.restaurant.vendor_id) : null;
   const restaurantId = ctx.restaurant?.id != null ? Number(ctx.restaurant.id) : null;
   const vendorTargets: VendorPushTargets = {

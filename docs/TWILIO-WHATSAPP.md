@@ -1,0 +1,57 @@
+# Twilio WhatsApp (Gizra backend)
+
+Direct Twilio Content Template sending — OTP, order lifecycle, abandoned cart, coupon winner, admin broadcast. Feature-flagged; SMS + FCM unchanged.
+
+## Setup
+
+1. Apply schema: `scripts/sql/add-twilio-whatsapp.sql` (via `apply-schema-patches.sh` / deploy).
+2. Fill `.env` Twilio credentials + **16 Content SIDs**.
+3. Point Twilio console webhooks to:
+   - Status: `POST /api/webhooks/twilio/whatsapp/status`
+   - Inbound: `POST /api/webhooks/twilio/whatsapp/inbound`
+4. Enable flags gradually after Meta approval:
+
+```env
+WHATSAPP_ENABLED=1
+WHATSAPP_ORDER_ENABLED=1          # confirmed / out for delivery / delivered / canceled
+WHATSAPP_CART_TWILIO_ENABLED=1    # abandoned cart (needs marketing opt-in)
+WHATSAPP_OTP_ENABLED=1            # only after OTP templates approved
+WHATSAPP_MARKETING_ENABLED=1
+WHATSAPP_COUPON_ENABLED=1
+```
+
+## Admin APIs (`verifyAdmin`)
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/admin/whatsapp/status` | Flags + which Content SIDs are set |
+| GET | `/api/admin/whatsapp/messages` | Message log |
+| POST | `/api/admin/whatsapp/broadcasts/preview` | Recipient count (opted-in only) |
+| POST | `/api/admin/whatsapp/broadcasts` | Queue zone/all/specific broadcast |
+| GET | `/api/admin/whatsapp/broadcasts` | History |
+| GET | `/api/admin/whatsapp/broadcasts/:id` | Detail + per-status counts |
+| POST | `/api/admin/whatsapp/coupon-winner` | `{ user_id, coupon_id }` |
+
+## Consumer
+
+- Profile includes `whatsapp_marketing_opt_in`
+- `PUT /api/consumer/update-profile` with `whatsapp_marketing_opt_in: true|false`
+- Inbound WhatsApp `STOP` / `הסרה` opts out; `START` / `הצטרף` opts in
+- Marketing / abandoned cart / coupon **require** opt-in; OTP + order statuses do **not**
+
+## Order triggers
+
+| Order status | Template |
+|--------------|----------|
+| `confirmed` | order_confirmed |
+| `handover` / `picked_up` | out_for_delivery |
+| `delivered` | order_delivered |
+| `canceled` | order_cancelled |
+
+Idempotent: one send per `order:{id}:{message_type}`.
+
+## Notes
+
+- Login OTP still sends **SMS**; WhatsApp OTP is additive when `WHATSAPP_OTP_ENABLED=1`.
+- OTP codes are **not** stored in `whatsapp_messages` variables.
+- Media banners: set `TWILIO_WHATSAPP_MEDIA_ENABLED=1` only after Twilio verifies media URLs.

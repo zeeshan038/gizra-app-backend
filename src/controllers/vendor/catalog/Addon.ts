@@ -8,6 +8,7 @@ const createAddonSchema = Joi.object({
   restaurant_id: Joi.number().required(),
   stock_type: Joi.string().valid('unlimited', 'limited').default('unlimited'),
   addon_stock: Joi.number().optional().default(0),
+  external_pos_id: Joi.string().allow('', null).max(191).optional(),
 });
 
 /**
@@ -27,6 +28,10 @@ export const createAddon = async (req: Request, res: Response): Promise<any> => 
     }
 
     try {
+        const externalPosId =
+            payload.external_pos_id != null && String(payload.external_pos_id).trim()
+                ? String(payload.external_pos_id).trim().slice(0, 191)
+                : null;
         const addon = await prisma.add_ons.create({
             data: {
                 name: payload.name,
@@ -34,7 +39,8 @@ export const createAddon = async (req: Request, res: Response): Promise<any> => 
                 restaurant_id: payload.restaurant_id,
                 stock_type: payload.stock_type,
                 addon_stock: payload.stock_type === 'unlimited' ? 0 : payload.addon_stock,
-                status: true
+                status: true,
+                external_pos_id: externalPosId,
             }
         });
 

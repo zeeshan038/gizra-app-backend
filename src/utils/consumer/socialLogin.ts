@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import prisma from '../../config/database';
 import { fitDbString, normalizeStoredMedia, publicConsumerProfileMediaUrl } from '../mediaStorage';
+import { ensureUserReferralCode } from './referralHelpers';
 
 export type GoogleTokenProfile = {
   email: string;
@@ -37,25 +38,8 @@ export type SocialLoginResult = {
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret_here';
 
-async function generateReferralCode(f_name: string, id: number): Promise<string> {
-  const crypto = await import('crypto');
-  let code = `${f_name.substring(0, 3).toUpperCase()}${crypto.randomBytes(2).toString('hex').toUpperCase()}${id}`;
-  let exists = await prisma.users.findFirst({ where: { ref_code: code } });
-  while (exists) {
-    code = `${f_name.substring(0, 3).toUpperCase()}${crypto.randomBytes(2).toString('hex').toUpperCase()}${id}`;
-    exists = await prisma.users.findFirst({ where: { ref_code: code } });
-  }
-  return code;
-}
-
-async function ensureReferCode(userId: bigint, f_name: string | null): Promise<void> {
-  const user = await prisma.users.findUnique({ where: { id: userId } });
-  if (user?.ref_code) return;
-  const refCode = await generateReferralCode(f_name || 'USR', Number(userId));
-  await prisma.users.update({
-    where: { id: userId },
-    data: { ref_code: refCode },
-  });
+async function ensureReferCode(userId: bigint, _f_name: string | null): Promise<void> {
+  await ensureUserReferralCode(userId);
 }
 
 async function mergeGuestCart(userId: number, guestId: number): Promise<void> {

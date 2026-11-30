@@ -102,6 +102,7 @@ export const updateProfile = async (req: Request, res: Response): Promise<any> =
     image?: string | null;
     current_language_key?: string;
     zone_id?: number;
+    whatsapp_marketing_opt_in?: boolean;
   };
 
   const data: Record<string, unknown> = { updated_at: new Date() };
@@ -128,6 +129,11 @@ export const updateProfile = async (req: Request, res: Response): Promise<any> =
   }
   if (body.zone_id !== undefined) {
     data.zone_id = body.zone_id;
+  }
+  if (body.whatsapp_marketing_opt_in !== undefined) {
+    data.whatsapp_marketing_opt_in = Boolean(body.whatsapp_marketing_opt_in);
+    data.whatsapp_marketing_opt_in_at = new Date();
+    data.whatsapp_marketing_opt_in_source = 'app_profile';
   }
 
   try {

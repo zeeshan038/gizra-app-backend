@@ -27,7 +27,7 @@ export const createPosConnectionSchema = Joi.object({
   events: Joi.array()
     .items(Joi.string().valid('order.created', 'order.updated', 'order.cancelled', '*'))
     .min(1)
-    .default(['order.created']),
+    .default(['order.created', 'order.updated', 'order.cancelled']),
   signing_secret: Joi.string().trim().min(16).max(255).optional(),
   active: Joi.boolean().default(true),
 });
