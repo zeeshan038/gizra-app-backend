@@ -132,6 +132,9 @@ function loadOverlay() {
     if (Array.isArray(pos.tags) && pos.tags.length) {
       main.tags = [...(main.tags || []), ...pos.tags];
     }
+    if (pos.info && typeof pos.info === 'object') {
+      main.info = { ...(main.info || {}), ...pos.info, title: main.info?.title || pos.info.title };
+    }
   }
 
   const adminPos = loadOverlayFile(ADMIN_POS_OVERLAY_FILE, 'swagger.admin.pos.overlay.json');

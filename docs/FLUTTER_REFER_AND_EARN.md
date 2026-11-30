@@ -1,9 +1,20 @@
 # Flutter — Refer & Earn (Share & Earn)
 
 **Status (backend / admin):** Done  
-**Status (Flutter app):** Not implemented — this doc is the handoff
+**Status (Flutter app):** Needs UI + codegen refresh — this doc is the handoff
+
+**OpenAPI (regenerate Dart client from this):** `gizra_customer.openapi.json` → schema `AppConfigurationResponse`, `ConsumerRegisterBody.ref_code`, `ConsumerProfileUser.ref_code`
 
 Backend already handles codes, signup linking, friend’s first-order discount, and referrer wallet credit when the friend’s first order is **delivered**. Flutter only needs UI + wiring to existing APIs.
+
+---
+
+## Current blockers (Flutter side)
+
+| Issue | Truth | What Flutter must do |
+|-------|--------|----------------------|
+| Signup does not send `ref_code` | **API already accepts it** on `POST /consumer/register` (`ConsumerRegisterBody.ref_code`). Until the register screen adds the field and sends it, a shared code cannot be applied. | Add optional referral field ( + deep-link prefill) and include `ref_code` in the register request body. |
+| Reward ₪ amount missing from generated config client | Runtime `GET /consumer/config` **already returns** `ref_earning_exchange_rate` etc. Older OpenAPI `AppConfigurationResponse` omitted them, so typed codegen had no fields. Spec is updated. | Pull latest `gizra_customer.openapi.json`, regenerate config models, read amounts from **full** config — **not** from `GET /consumer/config/bootstrap` (bootstrap is launch-only: maintenance + force-update). Do **not** hardcode ₪. |
 
 ---
 
@@ -25,9 +36,10 @@ Important:
 
 ## Config flags (show / hide + copy)
 
-`GET /api/consumer/config/` (or your existing app-config bootstrap)
+**Endpoint:** `GET /api/consumer/config/`  
+(Same payload as `GET /api/config`.)
 
-Use these fields from the config payload:
+Do **not** expect these on `GET /consumer/config/bootstrap`.
 
 | Field | Meaning |
 |-------|---------|
@@ -37,9 +49,9 @@ Use these fields from the config payload:
 | `new_customer_discount_amount` | Discount value. |
 | `new_customer_discount_amount_type` | `"amount"` (₪) or `"percentage"`. |
 | `new_customer_discount_min_purchase` | Min order subtotal for friend discount. |
+| `new_customer_discount_amount_validity` | Validity length from signup (`0` = no window). |
+| `new_customer_discount_validity_type` | `"day"` \| `"month"` \| `"year"`. |
 | `customer_wallet_status` | Wallet feature; earnings land in wallet. |
-
-**Note:** Admin can also set discount validity (`day` / `month` / `year`). Those validity keys are **not** currently exposed in consumer config — discount eligibility is enforced server-side on place order. UI can say “on your first order” without showing expiry unless you hardcode marketing copy.
 
 ---
 
@@ -199,13 +211,15 @@ Deep link: if you already have install / open links, append `?ref={ref_code}` (o
 
 ## Flutter checklist
 
+- [ ] Regenerate Dart models from latest `gizra_customer.openapi.json` (config + register)
+- [ ] Read reward/discount amounts from `GET /consumer/config` (not bootstrap)
 - [ ] Gate Share & Earn with `ref_earning_status`
 - [ ] Load `ref_code` from `GET /consumer/info`
 - [ ] Copy + native share sheet (HE message + store link)
-- [ ] Register screen optional `ref_code` (+ deep-link prefill)
+- [ ] Register screen optional `ref_code` field **and send it** on `POST /consumer/register` (+ deep-link prefill)
 - [ ] Handle register referral errors without crashing signup
 - [ ] Wallet list / filter `type=referrer` for earnings
-- [ ] Copy uses `ref_earning_exchange_rate` + friend discount fields from config
+- [ ] Copy uses `ref_earning_exchange_rate` + friend discount fields from config — never hardcode ₪
 - [ ] Do **not** invent place-order `ref_code` field
 
 ---

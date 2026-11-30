@@ -2484,7 +2484,9 @@
             "example": "password123"
           },
           "ref_code": {
-            "type": "string"
+            "type": "string",
+            "description": "Optional friend referral code (e.g. GIZRA-A1B2). Send on signup so ref_by is linked. Required for Refer & Earn to apply.",
+            "example": "GIZRA-A1B2"
           }
         }
       },
@@ -3049,7 +3051,9 @@
           },
           "ref_code": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "User's own share code for Refer & Earn (e.g. GIZRA-A1B2).",
+            "example": "GIZRA-A1B2"
           },
           "zone_id": {
             "type": "integer",
@@ -4431,6 +4435,58 @@
                 }
               }
             }
+          },
+          "customer_wallet_status": {
+            "type": "integer",
+            "description": "1 = customer wallet enabled"
+          },
+          "loyalty_point_status": {
+            "type": "integer",
+            "description": "1 = loyalty points enabled"
+          },
+          "loyalty_point_exchange_rate": {
+            "type": "number"
+          },
+          "ref_earning_status": {
+            "type": "integer",
+            "description": "1 = Refer & Earn program ON. Gate Share & Earn UI with this."
+          },
+          "ref_earning_exchange_rate": {
+            "type": "number",
+            "description": "₪ credited to referrer wallet after friend's first delivered order. Use for Share & Earn copy — do not hardcode."
+          },
+          "new_customer_discount_status": {
+            "type": "integer",
+            "description": "1 = friend first-order discount ON"
+          },
+          "new_customer_discount_amount": {
+            "type": "number",
+            "description": "Friend first-order discount value (₪ or % depending on amount_type)"
+          },
+          "new_customer_discount_amount_type": {
+            "type": "string",
+            "enum": [
+              "amount",
+              "percentage"
+            ],
+            "description": "amount = fixed ₪, percentage = % of order subtotal"
+          },
+          "new_customer_discount_min_purchase": {
+            "type": "number",
+            "description": "Minimum order subtotal (₪) for friend discount"
+          },
+          "new_customer_discount_amount_validity": {
+            "type": "integer",
+            "description": "How long after signup the friend discount is valid (0 = no expiry window)"
+          },
+          "new_customer_discount_validity_type": {
+            "type": "string",
+            "enum": [
+              "day",
+              "month",
+              "year"
+            ],
+            "description": "Unit for new_customer_discount_amount_validity"
           }
         },
         "example": {
@@ -4454,7 +4510,16 @@
           "app_minimum_version_android_deliveryman": "10.0.0",
           "app_minimum_build_android_deliveryman": 19,
           "app_force_update_android_deliveryman": false,
-          "app_url_android_deliveryman": "https://play.google.com/store/apps/details?id=app.gizra.driver"
+          "app_url_android_deliveryman": "https://play.google.com/store/apps/details?id=app.gizra.driver",
+          "customer_wallet_status": 1,
+          "ref_earning_status": 1,
+          "ref_earning_exchange_rate": 20,
+          "new_customer_discount_status": 1,
+          "new_customer_discount_amount": 15,
+          "new_customer_discount_amount_type": "amount",
+          "new_customer_discount_min_purchase": 50,
+          "new_customer_discount_amount_validity": 30,
+          "new_customer_discount_validity_type": "day"
         }
       },
       "ConsumerDeliveryFeePricingBreakdown": {
@@ -31659,8 +31724,7 @@
                     "funnel": "…",
                     "config": {
                       "abandoned_cart_enabled": "…",
-                      "abandoned_cart_minutes": "…",
-                      "whatsapp_recovery_enabled": "…"
+                      "abandoned_cart_minutes": "…"
                     }
                   }
                 }

@@ -74,10 +74,11 @@ export async function enqueueWhatsappMessage(
     where: { idempotency_key: input.idempotencyKey },
   });
   if (existing) {
-    if (['sent', 'delivered', 'read', 'queued'].includes(existing.status)) {
+    // Already claimed / sent — never send again for this key
+    if (existing.twilio_sid || ['sent', 'delivered', 'read', 'queued'].includes(existing.status)) {
       return { id: existing.id.toString(), status: existing.status };
     }
-    // allow retry of failed via worker / sendNow
+    // allow retry of failed via worker / sendNow only when no Twilio SID yet
   }
 
   const safeVars =
@@ -86,33 +87,60 @@ export async function enqueueWhatsappMessage(
       : { ...input.variables };
 
   const now = new Date();
-  const row =
-    existing ??
-    (await prisma.whatsapp_messages.create({
-      data: {
-        message_type: input.messageType,
-        locale: input.locale,
-        status: 'queued',
-        to_phone: to,
-        from_phone: twilioWhatsappFrom(),
-        user_id: dec(input.userId),
-        order_id: dec(input.orderId),
-        abandoned_cart_id: dec(input.abandonedCartId),
-        broadcast_id: dec(input.broadcastId),
-        coupon_id: dec(input.couponId),
-        content_sid: contentSid,
-        idempotency_key: input.idempotencyKey,
-        variables_json: JSON.stringify(safeVars),
-        media_url: input.mediaUrl?.trim() || null,
-        queued_at: now,
-        next_attempt_at: now,
-        created_at: now,
-        updated_at: now,
-      },
-    }));
+  let row = existing;
+  let wonInsert = Boolean(existing && !existing.twilio_sid && existing.status === 'failed');
+
+  if (!row) {
+    try {
+      row = await prisma.whatsapp_messages.create({
+        data: {
+          message_type: input.messageType,
+          locale: input.locale,
+          status: 'queued',
+          to_phone: to,
+          from_phone: twilioWhatsappFrom(),
+          user_id: dec(input.userId),
+          order_id: dec(input.orderId),
+          abandoned_cart_id: dec(input.abandonedCartId),
+          broadcast_id: dec(input.broadcastId),
+          coupon_id: dec(input.couponId),
+          content_sid: contentSid,
+          idempotency_key: input.idempotencyKey,
+          variables_json: JSON.stringify(safeVars),
+          media_url: input.mediaUrl?.trim() || null,
+          queued_at: now,
+          next_attempt_at: now,
+          created_at: now,
+          updated_at: now,
+        },
+      });
+      wonInsert = true;
+    } catch (e: unknown) {
+      // Concurrent duplicate — unique idempotency_key; do not send again
+      const code = (e as { code?: string })?.code;
+      if (code === 'P2002') {
+        const raced = await prisma.whatsapp_messages.findUnique({
+          where: { idempotency_key: input.idempotencyKey },
+        });
+        if (raced) {
+          return { id: raced.id.toString(), status: raced.status };
+        }
+      }
+      throw e;
+    }
+  }
+
+  if (!row) {
+    return { id: '0', status: 'skipped', skipped: 'create_failed' };
+  }
 
   if (input.sendNow === false) {
     return { id: row.id.toString(), status: 'queued' };
+  }
+
+  // Only the insert winner (or failed retry) may call Twilio
+  if (!wonInsert) {
+    return { id: row.id.toString(), status: row.status };
   }
 
   return sendQueuedWhatsappMessage(row.id, input.variables);
@@ -124,7 +152,8 @@ export async function sendQueuedWhatsappMessage(
 ): Promise<{ id: string; status: string; skipped?: string }> {
   const row = await prisma.whatsapp_messages.findUnique({ where: { id: messageId } });
   if (!row) return { id: '0', status: 'skipped', skipped: 'not_found' };
-  if (['sent', 'delivered', 'read'].includes(row.status)) {
+  // Twilio already accepted this row — never POST again (status callbacks update delivered/read)
+  if (row.twilio_sid || ['sent', 'delivered', 'read'].includes(row.status)) {
     return { id: row.id.toString(), status: row.status };
   }
 
@@ -196,10 +225,11 @@ export async function sendQueuedWhatsappMessage(
     return { id: row.id.toString(), status: 'failed' };
   }
 
+  // Mark sent as soon as Twilio API accepts — do not leave as "queued" or the worker re-sends
   await prisma.whatsapp_messages.update({
     where: { id: row.id },
     data: {
-      status: result.status === 'queued' ? 'queued' : 'sent',
+      status: 'sent',
       twilio_sid: result.sid || null,
       attempts,
       sent_at: now,

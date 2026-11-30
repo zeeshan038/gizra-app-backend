@@ -1,6 +1,14 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
-import { parseDeliveryAddress } from '../../vendor/order/detailMapper';
+import {
+  parseDeliveryAddress,
+  resolveOrderDeliveryAddress,
+} from '../../vendor/order/detailMapper';
+import {
+  formatCustomerName,
+  mapOrderSummary,
+} from '../../vendor/order/mapper';
+import { findCustomerForOrder, loadCustomersForOrders } from '../../vendor/order/customers';
 import { mapPosOrderLineItem } from '../orders/mapPosLineItem';
 import { loadAddonPosLookupFromOrderDetails } from '../orders/addonPosLookup';
 
@@ -43,7 +51,12 @@ export async function buildPosOrderWebhookPayload(input: {
   const foodById = new Map(foods.map((f) => [Number(f.id), f]));
   const addonPosById = await loadAddonPosLookupFromOrderDetails(details);
 
-  const address = parseDeliveryAddress(order.delivery_address);
+  const customers = await loadCustomersForOrders([order]);
+  const customer = findCustomerForOrder(order, customers);
+  const summary = mapOrderSummary(order, customer);
+
+  const resolvedAddressRaw = await resolveOrderDeliveryAddress(order);
+  const address = parseDeliveryAddress(resolvedAddressRaw);
 
   return {
     event: input.event,
@@ -67,6 +80,8 @@ export async function buildPosOrderWebhookPayload(input: {
       scheduled: Boolean(order.scheduled),
       schedule_at: order.schedule_at?.toISOString?.() ?? null,
       created_at: order.created_at?.toISOString?.() ?? null,
+      customer_name: summary.customer_name || formatCustomerName(customer),
+      customer_phone: summary.customer_phone ?? null,
       delivery_address: address,
       items: details.map((row) => {
         const foodId = row.food_id != null ? Number(row.food_id) : null;

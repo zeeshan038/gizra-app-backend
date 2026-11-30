@@ -7,6 +7,7 @@ import {
   isAbandonedCartEnabled,
   isWhatsappCartRecoveryEnabled,
 } from '../../utils/analytics/config';
+import { isWhatsappCartTwilioEnabled, isWhatsappMasterEnabled } from '../../utils/whatsapp/config';
 
 function parseDateRange(query: Request['query']): { from: Date; to: Date } {
   const to = query.to ? new Date(String(query.to)) : new Date();
@@ -70,7 +71,11 @@ export const adminAnalyticsFunnel = async (req: Request, res: Response): Promise
         config: {
           abandoned_cart_enabled: isAbandonedCartEnabled(),
           abandoned_cart_minutes: abandonedCartMinutes(),
-          whatsapp_recovery_enabled: isWhatsappCartRecoveryEnabled(),
+          // Legacy external bot webhook OR Twilio Content template path
+          whatsapp_recovery_enabled:
+            isWhatsappCartTwilioEnabled() || isWhatsappCartRecoveryEnabled(),
+          whatsapp_twilio_enabled: isWhatsappCartTwilioEnabled(),
+          whatsapp_master_enabled: isWhatsappMasterEnabled(),
         },
       },
     });

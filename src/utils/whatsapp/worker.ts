@@ -75,6 +75,7 @@ async function tickQueuedMessages(): Promise<void> {
   const due = await prisma.whatsapp_messages.findMany({
     where: {
       status: { in: ['queued', 'failed'] },
+      twilio_sid: null,
       OR: [{ next_attempt_at: null }, { next_attempt_at: { lte: now } }],
       // OTP failures are not retried safely (vars redacted)
       NOT: { message_type: 'login_otp', status: 'failed' },
@@ -85,6 +86,7 @@ async function tickQueuedMessages(): Promise<void> {
 
   for (const row of due) {
     if (row.message_type === 'login_otp') continue;
+    if (row.twilio_sid) continue;
     try {
       await sendQueuedWhatsappMessage(row.id);
     } catch (e) {
