@@ -14,6 +14,8 @@ import {
   isWhatsappCouponEnabled,
   isWhatsappMarketingEnabled,
   isWhatsappMasterEnabled,
+  isWhatsappRestaurantDailySalesEnabled,
+  isWhatsappRestaurantNewOrderEnabled,
   resolveContentSid,
   twilioCredentialsReady,
 } from '../../utils/whatsapp/config';
@@ -38,6 +40,8 @@ export const getWhatsappStatus = async (_req: Request, res: Response): Promise<a
     'abandoned_cart',
     'coupon_winner',
     'marketing_broadcast',
+    'restaurant_new_order',
+    'restaurant_daily_sales',
   ];
   const content_sids: Record<string, { he: string | null; en: string | null }> = {};
   for (const t of types) {
@@ -53,6 +57,8 @@ export const getWhatsappStatus = async (_req: Request, res: Response): Promise<a
       twilio_credentials_ready: twilioCredentialsReady(),
       marketing_enabled: isWhatsappMarketingEnabled(),
       coupon_enabled: isWhatsappCouponEnabled(),
+      restaurant_new_order_enabled: isWhatsappRestaurantNewOrderEnabled(),
+      restaurant_daily_sales_enabled: isWhatsappRestaurantDailySalesEnabled(),
       content_sids,
     },
   });

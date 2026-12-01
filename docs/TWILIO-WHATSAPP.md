@@ -50,8 +50,31 @@ WHATSAPP_COUPON_ENABLED=1
 
 Idempotent: one send per `order:{id}:{message_type}`.
 
+## Restaurant notifications
+
+| Event | Templates | Flag | Trigger |
+|-------|-----------|------|---------|
+| New order request | `gizra_new_order_request_he/en` | `WHATSAPP_RESTAURANT_NEW_ORDER_ENABLED=1` | On `sendNewOrderNotification` (valid new order) |
+| Daily sales report | `gizra_daily_sales_report_he/en` | `WHATSAPP_RESTAURANT_DAILY_SALES_ENABLED=1` | Worker: after `closeing_time` (default) or midnight Israel |
+
+Phone: `restaurants.phone`, fallback `vendors.phone`.  
+Language: `WHATSAPP_RESTAURANT_DEFAULT_LANG` (default `he`) — restaurants have no language column yet.  
+Idempotency: `restaurant_new_order:{orderId}`, `restaurant_daily_sales:{restaurantId}:{YYYY-MM-DD}`.
+
+```env
+WHATSAPP_RESTAURANT_NEW_ORDER_ENABLED=1
+WHATSAPP_RESTAURANT_DAILY_SALES_ENABLED=1
+WHATSAPP_RESTAURANT_DAILY_SALES_MODE=closing
+WHATSAPP_RESTAURANT_DEFAULT_LANG=he
+TWILIO_CONTENT_SID_NEW_ORDER_REQUEST_HE=HX…
+TWILIO_CONTENT_SID_NEW_ORDER_REQUEST_EN=HX…
+TWILIO_CONTENT_SID_DAILY_SALES_REPORT_HE=HX…
+TWILIO_CONTENT_SID_DAILY_SALES_REPORT_EN=HX…
+```
+
 ## Notes
 
 - Login OTP still sends **SMS**; WhatsApp OTP is additive when `WHATSAPP_OTP_ENABLED=1`.
 - OTP codes are **not** stored in `whatsapp_messages` variables.
 - Media banners: set `TWILIO_WHATSAPP_MEDIA_ENABLED=1` only after Twilio verifies media URLs.
+- Restaurant new-order / daily sales are **utility** (no marketing opt-in).

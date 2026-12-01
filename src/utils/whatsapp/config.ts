@@ -42,6 +42,27 @@ export function isWhatsappCouponEnabled(): boolean {
   return isWhatsappMasterEnabled() && envFlag('WHATSAPP_COUPON_ENABLED', false);
 }
 
+/** WhatsApp to restaurant on new order (pending acceptance). */
+export function isWhatsappRestaurantNewOrderEnabled(): boolean {
+  return isWhatsappMasterEnabled() && envFlag('WHATSAPP_RESTAURANT_NEW_ORDER_ENABLED', false);
+}
+
+/** Daily sales summary WhatsApp to restaurants. */
+export function isWhatsappRestaurantDailySalesEnabled(): boolean {
+  return isWhatsappMasterEnabled() && envFlag('WHATSAPP_RESTAURANT_DAILY_SALES_ENABLED', false);
+}
+
+/** closing = after restaurant closeing_time; midnight = ~00:05 Israel for previous day */
+export function restaurantDailySalesMode(): 'closing' | 'midnight' {
+  const raw = (process.env.WHATSAPP_RESTAURANT_DAILY_SALES_MODE || 'closing').trim().toLowerCase();
+  return raw === 'midnight' ? 'midnight' : 'closing';
+}
+
+export function restaurantWhatsappDefaultLocale(): WhatsappLocale {
+  const raw = (process.env.WHATSAPP_RESTAURANT_DEFAULT_LANG || 'he').trim().toLowerCase();
+  return raw.startsWith('en') ? 'en' : 'he';
+}
+
 export function cartAbandonMinutes(): number {
   return envInt('CART_ABANDON_MINUTES', envInt('ABANDONED_CART_MINUTES', 20));
 }
@@ -103,6 +124,14 @@ const CONTENT_SID_ENV: Record<WhatsappMessageType, Record<WhatsappLocale, string
   marketing_broadcast: {
     he: 'TWILIO_CONTENT_SID_MARKETING_BROADCAST_HE',
     en: 'TWILIO_CONTENT_SID_MARKETING_BROADCAST_EN',
+  },
+  restaurant_new_order: {
+    he: 'TWILIO_CONTENT_SID_NEW_ORDER_REQUEST_HE',
+    en: 'TWILIO_CONTENT_SID_NEW_ORDER_REQUEST_EN',
+  },
+  restaurant_daily_sales: {
+    he: 'TWILIO_CONTENT_SID_DAILY_SALES_REPORT_HE',
+    en: 'TWILIO_CONTENT_SID_DAILY_SALES_REPORT_EN',
   },
 };
 

@@ -68,6 +68,17 @@ export async function sendNewOrderNotification(
     console.error('[notify] sendOrderNotification failed', e);
   }
 
+  try {
+    const { notifyRestaurantNewOrderWhatsapp } = await import('../whatsapp/restaurantNotify');
+    await notifyRestaurantNewOrderWhatsapp({
+      orderId: payload.order_id,
+      restaurantId: payload.restaurant_id,
+      orderAmount: payload.order_amount,
+    });
+  } catch (e) {
+    console.error('[notify] restaurant WhatsApp new order failed', e);
+  }
+
   // Third-party POS: enqueue signed order.created webhook when restaurant has an active connection.
   void enqueuePosOrderCreatedFromNotify({
     order_id: payload.order_id,

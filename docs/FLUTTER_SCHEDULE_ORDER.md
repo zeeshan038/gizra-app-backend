@@ -77,3 +77,17 @@ Payment-first flow stores checkout including `schedule_at`; `complete-checkout-p
 - **~45 minutes before** `schedule_at`, worker sends another `new_order` with `reminder: true` (FCM title “Scheduled order soon”).
 
 Poll scheduled tab: vendor order list `status=scheduled`.
+
+---
+
+## Driver app
+
+| When | What |
+|------|------|
+| At **place order** | No `order_request` push (job is not in the pool yet). |
+| **~30 minutes before** `schedule_at` | Backend worker sends **FCM `order_request`** + socket `order_request` (same as instant pool), if the order is still unassigned and status is pool-eligible (`confirmed`, `accepted`, `processing`, `handover`, or special `pending` rules). |
+| Status change in window | Same push path if the T-30 worker has not run yet; `driver_broadcast_sent_at` prevents duplicate FCM. |
+
+`GET /delivery-man/orders/latest` still only returns scheduled jobs inside the **30-minute** window (`passesScheduleWindow`).
+
+FCM payload: `type: order_request`, description mentions scheduled time when `scheduled=true`.

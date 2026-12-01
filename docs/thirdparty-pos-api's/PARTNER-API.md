@@ -44,7 +44,7 @@ Gizra updates DB → customer / driver sockets + FCM
 |---|---|
 | **Gizra → Partner** | Signed HTTPS **webhooks** (not Socket.io) |
 | **Partner → Gizra** | REST APIs with Bearer token |
-| **Missed webhook backup** | `GET /v1/pos/orders` polling |
+| **Missed webhook backup** | `GET /api/v1/pos/orders` polling |
 
 Gizra remains the system of record. The external POS is an additional restaurant interface.
 
@@ -513,7 +513,7 @@ The same enriched `items` shape is returned from `GET /api/v1/pos/orders/{id}`.
 
 - Automatic retries with backoff  
 - Gizra Admin can view delivery logs and **replay** failed deliveries  
-- Partner should also poll `GET /v1/pos/orders?status=pending` if offline
+- Partner should also poll `GET /api/v1/pos/orders?status=pending` if offline
 
 ---
 
