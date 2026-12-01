@@ -244,6 +244,16 @@ function parseSlots(schedules: WeeklyScheduleRow[]): ParsedSlot[] {
   return slots;
 }
 
+export function isRestaurantOpenAtInstant(
+  at: Date,
+  timeZone: string,
+  schedules: WeeklyScheduleRow[]
+): boolean {
+  const slots = parseSlots(schedules);
+  if (!slots.length) return false;
+  return resolveOpenState(at, timeZone, slots).open;
+}
+
 function resolveOpenState(now: Date, timeZone: string, slots: ParsedSlot[]): OpenState {
   if (!slots.length) return { open: false };
 

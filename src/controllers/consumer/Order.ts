@@ -99,6 +99,8 @@ async function sendPlaceOrderCreatedResponse(
       order_type: orderResult.order_type,
       payment_method: orderResult.payment_method,
       order_amount: mappedOrder.order_amount,
+      scheduled: Boolean(orderResult.scheduled),
+      schedule_at: orderResult.schedule_at?.toISOString() ?? null,
     };
     void sendNewOrderNotification(notifyPayload);
   }

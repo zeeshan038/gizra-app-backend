@@ -28,6 +28,10 @@ import {
     RESTAURANT_DISTANCE_UNKNOWN,
 } from '../../utils/consumer/restaurantDiscoverHelpers';
 import {
+    buildConsumerScheduleOrderFields,
+    loadConsumerScheduleFieldsMap,
+} from '../../utils/consumer/scheduleOrder';
+import {
     buildRestaurantFoodWhere,
     formatRestaurantMenuFoodsBatch,
     loadRestaurantMenuCategories,
@@ -111,10 +115,12 @@ export const getRestaurants = async (req: Request, res: Response): Promise<any> 
                 latitude: true,
                 longitude: true,
                 order_count: true,
+                schedule_order: true,
             },
         });
 
         const availabilityMap = await availabilityMapForRestaurants(restaurants);
+        const scheduleFieldsMap = await loadConsumerScheduleFieldsMap(restaurants, availabilityMap);
         const sortMode = top_rated ? 'top_rated' : 'default';
 
         const ranked = restaurants
@@ -172,6 +178,7 @@ export const getRestaurants = async (req: Request, res: Response): Promise<any> 
                     cover_photo: r.cover_photo,
                 }),
                 ...availabilityFields,
+                ...(scheduleFieldsMap.get(r.id.toString()) ?? {}),
                 distance,
                 distance_text: distance != null ? `${distance} km` : null,
             };
@@ -246,6 +253,7 @@ export const getPopularRestaurants = async (req: Request, res: Response): Promis
         });
 
         const availabilityMap = await availabilityMapForRestaurants(candidates);
+        const scheduleFieldsMap = await loadConsumerScheduleFieldsMap(candidates, availabilityMap);
 
         const sortMode = top_rated ? 'top_rated' : 'default';
         const ranked = candidates
@@ -286,6 +294,7 @@ export const getPopularRestaurants = async (req: Request, res: Response): Promis
         const restaurants = pageSlice.map(({ row, availability }) =>
             formatDiscoverRestaurant(row, {
                 availability: availability ?? undefined,
+                scheduleFields: scheduleFieldsMap.get(row.id.toString()),
                 distanceKm: distanceKmForRestaurant(coords, row.latitude, row.longitude),
             })
         );
@@ -357,6 +366,7 @@ export const getNearbyRestaurants = async (req: Request, res: Response): Promise
         });
 
         const availabilityMap = await availabilityMapForRestaurants(rows);
+        const scheduleFieldsMap = await loadConsumerScheduleFieldsMap(rows, availabilityMap);
 
         const ranked = rows
             .map((row) => {
@@ -395,6 +405,7 @@ export const getNearbyRestaurants = async (req: Request, res: Response): Promise
         const restaurants = pageSlice.map(({ row, availability, distKm }) =>
             formatDiscoverRestaurant(row, {
                 availability: availability ?? undefined,
+                scheduleFields: scheduleFieldsMap.get(row.id.toString()),
                 distanceKm: Number.isFinite(distKm) ? distKm : null,
             })
         );
@@ -471,6 +482,7 @@ export const getDiscoverMapRestaurants = async (req: Request, res: Response): Pr
         });
 
         const availabilityMap = await availabilityMapForRestaurants(rows);
+        const scheduleFieldsMap = await loadConsumerScheduleFieldsMap(rows, availabilityMap);
 
         let filtered = rows
             .map((row) => {
@@ -517,6 +529,7 @@ export const getDiscoverMapRestaurants = async (req: Request, res: Response): Pr
         const restaurants = filtered.map(({ row, availability, distKm }) =>
             formatMapRestaurant(row, {
                 availability: availability ?? undefined,
+                scheduleFields: scheduleFieldsMap.get(row.id.toString()),
                 distanceKm: distKm,
             })
         );
@@ -713,6 +726,10 @@ export const searchFoods = async (req: Request, res: Response): Promise<any> => 
         ]);
 
         const availabilityMap = await availabilityMapForRestaurants(restaurantRows);
+        const scheduleFieldsMap = await loadConsumerScheduleFieldsMap(
+            restaurantRows,
+            availabilityMap
+        );
 
         const { buildAddonLookupFromFoodRows } = await import(
             '../../utils/vendor/catalog/foodAddonHelpers'
@@ -748,7 +765,11 @@ export const searchFoods = async (req: Request, res: Response): Promise<any> => 
         const formattedRestaurants = rankedRestaurants.map((r) => {
             const availability = availabilityMap.get(r.id.toString());
             const distKm = distanceKmForRestaurant(coords, r.latitude, r.longitude);
-            return formatDiscoverRestaurant(r, { availability: availability ?? undefined, distanceKm: distKm });
+            return formatDiscoverRestaurant(r, {
+                availability: availability ?? undefined,
+                scheduleFields: scheduleFieldsMap.get(r.id.toString()),
+                distanceKm: distKm,
+            });
         });
 
         const payload = {
@@ -871,6 +892,7 @@ export const getRestaurantDetails = async (req: Request, res: Response): Promise
                 latitude: true,
                 longitude: true,
                 reviews_section: true,
+                schedule_order: true,
             }
         });
 
@@ -882,7 +904,7 @@ export const getRestaurantDetails = async (req: Request, res: Response): Promise
             void recordRestaurantVisit(Number(req.user.id), id);
         }
 
-        const [availability, categories, reviewStats] = await Promise.all([
+        const [availability, categories, reviewStats, config] = await Promise.all([
             computeAvailabilityForRestaurant(restaurant.id, restaurant.active, {
                 paused_until: restaurant.paused_until,
                 pause_message: restaurant.pause_message,
@@ -890,8 +912,28 @@ export const getRestaurantDetails = async (req: Request, res: Response): Promise
             }),
             loadRestaurantMenuCategories(id),
             aggregateRestaurantReviewStats(id),
+            prisma.restaurant_configs.findFirst({
+                where: { restaurant_id: id },
+                select: {
+                    instant_order: true,
+                    customer_date_order_sratus: true,
+                    customer_order_date: true,
+                },
+            }),
         ]);
         const availabilityFields = restaurantAvailabilityResponseFields(availability);
+        const scheduleFields = await buildConsumerScheduleOrderFields({
+            restaurantId: restaurant.id,
+            restaurantScheduleOn: Boolean(restaurant.schedule_order),
+            active: Boolean(restaurant.active),
+            availability,
+            pause: {
+                paused_until: restaurant.paused_until,
+                pause_message: restaurant.pause_message,
+                pause_type: restaurant.pause_type,
+            },
+            restaurantConfig: config,
+        });
 
         const media = consumerRestaurantMediaFields({
             logo: restaurant.logo,
@@ -928,6 +970,7 @@ export const getRestaurantDetails = async (req: Request, res: Response): Promise
                 pending_order_id: pendingOrderId,
                 ...media,
                 ...availabilityFields,
+                ...scheduleFields,
                 categories,
                 category_ids: categories.map((c) => Number(c.id)),
             }

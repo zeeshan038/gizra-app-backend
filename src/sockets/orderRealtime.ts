@@ -34,21 +34,23 @@ export function emitNewOrderRealtime(payload: {
   order_type: string;
   payment_method: string | null;
   vendor_id?: number;
+  scheduled?: boolean;
+  schedule_at?: string | null;
 }): void {
-  publishNewOrderToRestaurant(payload.restaurant_id, {
+  const socketPayload = {
     order_id: payload.order_id,
     order_amount: payload.order_amount,
     order_type: payload.order_type,
     payment_method: payload.payment_method,
-  });
+    scheduled: payload.scheduled,
+    schedule_at: payload.schedule_at,
+  };
+  publishNewOrderToRestaurant(payload.restaurant_id, socketPayload);
 
   publishOrderNew(
     {
-      order_id: payload.order_id,
       restaurant_id: payload.restaurant_id,
-      order_amount: payload.order_amount,
-      order_type: payload.order_type,
-      payment_method: payload.payment_method,
+      ...socketPayload,
     },
     payload.vendor_id
   );

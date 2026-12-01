@@ -21,8 +21,14 @@ import {
 import {
   computeAvailabilityForRestaurant,
   getDefaultRestaurantTimeZone,
-  isScheduleAtWithinTimedPause,
+  loadWeeklySchedulesByRestaurantId,
 } from '../../utils/consumer/restaurantAvailability';
+import {
+  assertInstantOrderAllowed,
+  assertScheduleAtAllowed,
+  loadRestaurantConfigForSchedule,
+  ScheduleOrderValidationError,
+} from '../../utils/consumer/scheduleOrder';
 import {
   foodSellingTimeErrorMessage,
   resolveFoodSellingTime,
@@ -836,6 +842,11 @@ export async function executePlaceOrder(params: {
     throw new PlaceOrderError('Restaurant not found', 403, 'restaurant');
   }
 
+  const restaurantConfig = await loadRestaurantConfigForSchedule(Number(restaurant.id));
+  const sellingTz = await getDefaultRestaurantTimeZone();
+  const scheduleRows =
+    (await loadWeeklySchedulesByRestaurantId([restaurant.id])).get(restaurant.id.toString()) ?? [];
+
   if (!payload.schedule_at) {
     const availability = await computeAvailabilityForRestaurant(
       restaurant.id,
@@ -854,31 +865,38 @@ export async function executePlaceOrder(params: {
         pause_type: availability.pause_type,
       });
     }
+    try {
+      await assertInstantOrderAllowed(restaurantConfig);
+    } catch (e) {
+      if (e instanceof ScheduleOrderValidationError) {
+        throw new PlaceOrderError(e.message, e.statusCode, e.code, e.details);
+      }
+      throw e;
+    }
   }
 
   if (payload.schedule_at) {
-    if (!restaurant.schedule_order) {
-      throw new PlaceOrderError('Scheduled orders are not available for this restaurant', 403, 'schedule_at');
-    }
-    const scheduleDate = new Date(payload.schedule_at);
-    if (scheduleDate.getTime() < Date.now() - 5 * 60 * 1000) {
-      throw new PlaceOrderError('You cannot schedule an order in the past', 403, 'order_time');
-    }
-    // Timed pause only — indefinite active=false keeps existing scheduled-order behavior.
-    if (isScheduleAtWithinTimedPause(scheduleDate, restaurant.paused_until)) {
-      throw new PlaceOrderError(
-        'Restaurant is temporarily closed at the selected time',
-        403,
-        'order_time',
-        {
-          is_temporarily_closed: true,
-          paused_until: restaurant.paused_until
-            ? new Date(restaurant.paused_until).toISOString()
-            : null,
+  const scheduleDate = new Date(payload.schedule_at);
+    try {
+      await assertScheduleAtAllowed({
+        scheduleAt: scheduleDate,
+        restaurant: {
+          id: restaurant.id,
+          schedule_order: Boolean(restaurant.schedule_order),
+          active: Boolean(restaurant.active),
+          paused_until: restaurant.paused_until,
           pause_message: restaurant.pause_message,
           pause_type: restaurant.pause_type,
-        }
-      );
+        },
+        restaurantConfig,
+        schedules: scheduleRows,
+        timeZone: sellingTz,
+      });
+    } catch (e) {
+      if (e instanceof ScheduleOrderValidationError) {
+        throw new PlaceOrderError(e.message, e.statusCode, e.code, e.details);
+      }
+      throw e;
     }
   }
 
@@ -936,7 +954,6 @@ export async function executePlaceOrder(params: {
   const foodById = new Map(foodRows.map((row) => [Number(row.id), row]));
   const legacyVariationsByFoodId = await loadLegacyVariationsForFoodRows(foodRows);
   const orderAt = payload.schedule_at ? new Date(payload.schedule_at) : new Date();
-  const sellingTz = await getDefaultRestaurantTimeZone();
 
   const qtyNeededByFood = new Map<number, number>();
   for (const line of cartLines) {

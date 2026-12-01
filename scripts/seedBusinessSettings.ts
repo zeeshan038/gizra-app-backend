@@ -11,7 +11,8 @@ dotenv.config();
 const DEFAULT_SETTINGS: Record<string, string> = {
   home_delivery: '1',
   take_away: '1',
-  schedule_order: '1',  
+  schedule_order: '1',
+  schedule_order_slot_duration: '30',
   instant_order: '1',
   repeat_order_option: '1',
   digital_payment: '{"status":"1"}',

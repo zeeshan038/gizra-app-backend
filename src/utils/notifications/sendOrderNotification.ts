@@ -545,17 +545,28 @@ export async function persistAndPushVendorNewOrder(input: {
   vendor_id: number;
   restaurant_id: number;
   order_type: string;
+  scheduled?: boolean;
+  schedule_at?: string | null;
+  reminder_description?: string;
   vendorTokens?: VendorPushTargets;
   recipientPushOn?: boolean;
 }): Promise<void> {
   await ensureRestaurantOrderPushSetup(input.restaurant_id);
+  const scheduleSuffix =
+    input.scheduled && input.schedule_at
+      ? ` (scheduled ${input.schedule_at})`
+      : input.scheduled
+        ? ' (scheduled)'
+        : '';
   const data: FcmPushData = {
-    title: 'New order',
-    description: `New order received — Order ID: ${input.order_id}`,
+    title: input.reminder_description ? 'Scheduled order soon' : 'New order',
+    description:
+      input.reminder_description ??
+      `New order received — Order ID: ${input.order_id}${scheduleSuffix}`,
     order_id: input.order_id,
     restaurant_id: input.restaurant_id,
     image: '',
-    type: 'new_order',
+    type: input.scheduled ? 'scheduled_order' : 'new_order',
     order_type: input.order_type,
   };
 

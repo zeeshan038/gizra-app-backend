@@ -1,4 +1,5 @@
 import prisma from '../../config/database';
+import { businessSettingFlagOn } from '../consumer/businessSettings';
 import { buildEmergencyServicePausePublicPayload } from '../delivery/emergencyServicePause';
 import { publicMediaUrl } from '../mediaStorage';
 import { normalizeAppVersionString } from './appVersionConfig';
@@ -252,7 +253,7 @@ export async function buildAppConfiguration(locale?: string): Promise<Record<str
     ...appPlatformConfigBlock(settings, '_restaurant'),
     ...appPlatformConfigBlock(settings, '_deliveryman'),
     customer_verification: bool(s(settings, 'customer_verification')),
-    schedule_order: bool(s(settings, 'schedule_order')),
+    schedule_order: businessSettingFlagOn(s(settings, 'schedule_order') || null),
     order_delivery_verification: bool(s(settings, 'order_delivery_verification')),
     cash_on_delivery: paymentSettingEnabled(cod.status),
     digital_payment: paymentSettingEnabled(digital.status),
@@ -276,7 +277,10 @@ export async function buildAppConfiguration(locale?: string): Promise<Record<str
     toggle_veg_non_veg: bool(s(settings, 'toggle_veg_non_veg')),
     toggle_dm_registration: bool(s(settings, 'toggle_dm_registration')),
     toggle_restaurant_registration: bool(s(settings, 'toggle_restaurant_registration')),
-    schedule_order_slot_duration: num(s(settings, 'schedule_order_slot_duration')),
+    schedule_order_slot_duration:
+      num(s(settings, 'schedule_order_slot_duration')) > 0
+        ? num(s(settings, 'schedule_order_slot_duration'))
+        : 30,
     digit_after_decimal_point: num(process.env.ROUND_UP_TO_DIGIT, 2),
     loyalty_point_exchange_rate: num(s(settings, 'loyalty_point_exchange_rate')),
     loyalty_point_item_purchase_point: num(s(settings, 'loyalty_point_item_purchase_point')),
@@ -344,7 +348,7 @@ export async function buildAppConfiguration(locale?: string): Promise<Record<str
     offline_payment_status: num(s(settings, 'offline_payment_status')),
     guest_checkout_status: num(s(settings, 'guest_checkout_status')),
     country_picker_status: num(s(settings, 'country_picker_status')),
-    instant_order: bool(s(settings, 'instant_order')),
+    instant_order: businessSettingFlagOn(s(settings, 'instant_order') || null),
     extra_packaging_charge: bool(s(settings, 'extra_packaging_charge')),
     customer_date_order_sratus: bool(s(settings, 'customer_date_order_sratus')),
     customer_order_date: num(s(settings, 'customer_order_date')),

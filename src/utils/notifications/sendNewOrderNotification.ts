@@ -10,6 +10,8 @@ export type NewOrderPushPayload = {
   order_type: string;
   payment_method: string | null;
   order_amount: number;
+  scheduled?: boolean;
+  schedule_at?: string | null;
 };
 
 /**
@@ -30,6 +32,8 @@ export async function sendNewOrderNotification(
       order_type: payload.order_type,
       payment_method: payload.payment_method,
       vendor_id: payload.vendor_id,
+      scheduled: payload.scheduled,
+      schedule_at: payload.schedule_at,
     });
   }
 
@@ -46,6 +50,8 @@ export async function sendNewOrderNotification(
       vendor_id: payload.vendor_id,
       restaurant_id: payload.restaurant_id,
       order_type: payload.order_type,
+      scheduled: payload.scheduled,
+      schedule_at: payload.schedule_at,
       vendorTokens: {
         firebase_token: vendor?.firebase_token,
         fcm_token_web: vendor?.fcm_token_web,
