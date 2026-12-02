@@ -4,12 +4,13 @@ import {
   buildDriverOrderRequestFcm,
   persistOrderRequestForZoneDrivers,
 } from '../notifications/sendOrderNotification';
-import { passesScheduleWindow } from './orderHelpers';
+import {
+  DRIVER_SCHEDULE_POOL_WINDOW_MINUTES,
+  passesScheduleWindow,
+} from './orderHelpers';
 import { shouldEmitDriverOrderRequest } from './pushTopics';
 
-export const DRIVER_SCHEDULE_POOL_WINDOW_MINUTES = 30;
-
-/** Poll scheduled deliveries entering the driver pool window (no status change at T-30). */
+/** Poll scheduled deliveries entering the driver pool window (no status change at T-45). */
 export async function tickScheduledDriverPoolBroadcasts(): Promise<void> {
   const now = Date.now();
   const windowEnd = new Date(now + DRIVER_SCHEDULE_POOL_WINDOW_MINUTES * 60_000);

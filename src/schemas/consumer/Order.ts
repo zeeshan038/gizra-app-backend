@@ -161,10 +161,15 @@ export const trackOrderQuerySchema = Joi.object({
   order_id: Joi.alternatives(
     Joi.number().integer().positive(),
     Joi.string().pattern(/^\d+$/)
-  ).required(),
+  ).optional(),
+  payment_request_id: Joi.string().trim().uuid().optional(),
   guest_id: Joi.number().integer().positive().optional(),
   contact_number: Joi.string().trim().optional(),
-});
+})
+  .xor('order_id', 'payment_request_id')
+  .messages({
+    'object.xor': 'Provide order_id or payment_request_id, not both',
+  });
 
 export const cancelOrderSchema = Joi.object({
   order_id: Joi.alternatives(

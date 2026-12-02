@@ -1,6 +1,6 @@
 import { orders, Prisma } from '@prisma/client';
 import prisma from '../../config/database';
-import { getBusinessSetting, passesScheduleWindow } from './orderHelpers';
+import { getBusinessSetting, passesDriverScheduleWindow } from './orderHelpers';
 
 export type DeliveryManTopicSource = {
   type: string;
@@ -158,7 +158,7 @@ export async function getOrderRequestBroadcastTopics(order: orders): Promise<str
 export async function shouldEmitDriverOrderRequest(order: orders): Promise<boolean> {
   if (order.order_type !== 'delivery') return false;
   if (order.delivery_man_id != null) return false;
-  if (order.scheduled && !passesScheduleWindow(order, 30)) return false;
+  if (order.scheduled && !passesDriverScheduleWindow(order)) return false;
 
   const orderConfirmationModel =
     (await getBusinessSetting('order_confirmation_model')) ??

@@ -2,6 +2,7 @@
 
 const TRACKING_MESSAGES: Record<string, string> = {
   pending: 'Your order is pending.',
+  pending_payment: 'Completing your payment…',
   confirmed: 'Your order has been accepted by the restaurant.',
   accepted: 'A delivery partner has accepted your order.',
   processing: 'Your order is being prepared.',

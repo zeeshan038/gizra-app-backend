@@ -1,0 +1,45 @@
+# HYP deployment, migrations, and rollback
+
+## Migration order (apply once, in timestamp order)
+
+1. `20261203120000_hyp_payment_reliability`
+2. `20261203140000_hyp_payment_financial_exceptions`
+3. `20261203160000_hyp_phase2_completion`
+4. `20261203180000_hyp_backend_hardening`
+
+Run `scripts/sql/hyp-payment-preflight.sql` read-only before production apply.
+
+If `20261203180000_hyp_backend_hardening` previously failed with `P3018` on `payment_requests_unpaid_order_unique`, verify the database target and retry with the corrected migration:
+
+```sh
+npx prisma migrate resolve --rolled-back 20261203180000_hyp_backend_hardening
+npx prisma migrate deploy
+npx prisma migrate status
+```
+
+The migration keeps the most recently created unpaid request per order active for checkout. It marks the other requests as superseded and retains their order links for gateway callbacks.
+
+## Feature flags vs recovery
+
+| Flag | Effect when **off** |
+|------|---------------------|
+| `HYP_PENDING_ORDER_CHECKOUT` | New checkouts use legacy `order_checkout` (no pre-HYP pending order). **Does not** stop reconciliation of already-created pending orders. |
+| `HYP_AUTO_COMPLETE_CHECKOUT` | Worker skips auto `completePaidCheckoutSnapshot` for orphan `order_checkout` rows only. |
+| `HYP_PAYMENT_RECONCILIATION=0` | Disables entire reconciliation timer (avoid in production unless necessary). |
+
+With reconciliation enabled (default), these run **regardless** of new-checkout flags:
+
+- Stuck `pending_payment` + paid payment recovery
+- Missing fulfillment outbox repair
+- Outbox worker claims and channel retries
+- Dispatch / POS exhaustion alerts
+
+## Rollback
+
+- **App rollback:** Safe; additive DB columns/tables remain unused by older code.
+- **Do not** drop HYP tables on rollback without backup — in-flight payments may reference them.
+- Re-disable flags after rollback to prevent new pending-checkout behavior.
+
+## BLOCKED
+
+Independent HYP transaction **inquiry** API — unresolved payments surface via Admin `/unresolved-payments` and financial exceptions; no automated gateway poll.

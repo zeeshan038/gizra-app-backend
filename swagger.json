@@ -30419,6 +30419,7 @@
                     "f_name": "John",
                     "l_name": "Doe",
                     "phone": "+1234567890",
+                    "isCompleted": true,
                     "email": "john@example.com",
                     "image": null,
                     "is_phone_verified": 1,
@@ -63882,7 +63883,15 @@
               },
               {
                 "type": "object",
+                "required": [
+                  "isCompleted"
+                ],
                 "properties": {
+                  "isCompleted": {
+                    "type": "boolean",
+                    "description": "True when the customer has a non-blank phone number on their profile.",
+                    "example": true
+                  },
                   "userinfo": {
                     "type": "object",
                     "nullable": true

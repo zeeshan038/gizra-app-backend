@@ -1,7 +1,10 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
 import { getBusinessSetting } from '../../consumer/businessSettings';
-import { passesScheduleWindow } from '../../deliveryman/orderHelpers';
+import {
+  DRIVER_SCHEDULE_POOL_WINDOW_MINUTES,
+  passesScheduleWindow,
+} from '../../deliveryman/orderHelpers';
 import { notPosWhere } from '../order/query';
 import { selfDeliveryEnabled } from '../restaurantSetup/loadRestaurant';
 
@@ -158,7 +161,7 @@ export async function getVendorDashboardOrderStats(
       { schedule_at: o.schedule_at, created_at: o.created_at } as Parameters<
         typeof passesScheduleWindow
       >[0],
-      30
+      DRIVER_SCHEDULE_POOL_WINDOW_MINUTES
     )
   ).length;
   const scheduled = scheduledCandidates.filter((o) => isScheduledOrder(o)).length;

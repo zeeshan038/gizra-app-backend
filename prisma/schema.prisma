@@ -1278,6 +1278,7 @@ model payment_requests {
   attribute_id           String?   @db.VarChar(64)
   attribute              String?   @db.VarChar(255)
   payment_platform       String?   @db.VarChar(255)
+  superseded_at          DateTime? @db.Timestamptz(6)
 
   @@ignore
 }

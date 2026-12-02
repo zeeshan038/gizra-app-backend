@@ -62,5 +62,6 @@ export function restaurantOrdersBase(restaurantId: number): Prisma.ordersWhereIn
   return {
     restaurant_id: restaurantId,
     ...notPosWhere,
+    order_status: { not: 'pending_payment' },
   };
 }

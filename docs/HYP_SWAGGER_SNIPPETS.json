@@ -1,0 +1,45 @@
+{
+  "/consumer/order/payment-status": {
+    "get": {
+      "tags": ["Consumer Digital Payment (HyperPay)"],
+      "summary": "Checkout payment lifecycle status",
+      "security": [{ "bearerAuth": [] }],
+      "parameters": [
+        {
+          "name": "payment_request_id",
+          "in": "query",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Status envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": "boolean" },
+                  "payment_request_id": { "type": "string" },
+                  "payment_status": {
+                    "type": "string",
+                    "enum": [
+                      "awaiting_payment",
+                      "unresolved",
+                      "failed",
+                      "paid_processing",
+                      "confirmed"
+                    ]
+                  },
+                  "order_id": { "type": "string", "nullable": true },
+                  "message": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

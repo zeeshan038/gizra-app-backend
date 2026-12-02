@@ -59,6 +59,7 @@ export const getProfile = async (req: Request, res: Response): Promise<any> => {
       msg: 'Success',
       data: {
         ...formatProfileUser(user),
+        isCompleted: Boolean(user.phone?.trim()),
         userinfo: formatUserinfo(userinfo),
         order_count: orderCount,
         member_since_days: memberSinceDays,

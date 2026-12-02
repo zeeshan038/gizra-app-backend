@@ -13,8 +13,8 @@ import {
   shouldEmitDriverOrderRequest,
 } from '../utils/deliveryman/pushTopics';
 import {
+  passesDriverScheduleWindow,
   passesNotDigitalPending,
-  passesScheduleWindow,
 } from '../utils/deliveryman/orderHelpers';
 import { sendOrderNotification } from '../utils/notifications/sendOrderNotification';
 import { customerTrackingCopy } from '../utils/notifications/orderStatusMessage';
@@ -90,7 +90,7 @@ export async function emitManualDispatchOrderRequest(order: orders): Promise<voi
 /** `order_request` for drivers when a delivery job is in the unassigned pool. */
 export async function emitDriverOrderRequestIfEligible(order: orders): Promise<void> {
   if (
-    !passesScheduleWindow(order, 30) ||
+    !passesDriverScheduleWindow(order) ||
     !passesNotDigitalPending(order)
   ) {
     return;

@@ -23,8 +23,8 @@ import {
   syncDmCurrentOrdersCount,
   getEligibleRestaurantIdsForDm,
   mapOrdersForDeliveryManList,
+  passesDriverScheduleWindow,
   passesNotDigitalPending,
-  passesScheduleWindow,
   passesVehicleFilter,
   requireDmIdFromRequest,
 } from '../../utils/deliveryman/orderHelpers';
@@ -241,7 +241,7 @@ export const getLatestOrders = async (req: Request, res: Response): Promise<any>
     const filtered = candidates.filter(
       (order) =>
         !ignoredOrderIds.has(order.id.toString()) &&
-        passesScheduleWindow(order, 30) &&
+        passesDriverScheduleWindow(order) &&
         passesVehicleFilter(order, dmVehicleId, dm.type) &&
         passesNotDigitalPending(order)
     );

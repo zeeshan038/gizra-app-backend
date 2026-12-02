@@ -68,7 +68,9 @@
     "test:pre-deploy-pricing": "bash scripts/pre-deploy-pricing-check.sh",
     "test:restaurant-monthly-settlement": "node ./node_modules/ts-node/dist/bin.js scripts/testRestaurantMonthlySettlement.ts",
     "verify:restaurant-monthly-balance": "node ./node_modules/ts-node/dist/bin.js scripts/verifyRestaurantMonthlyBalance.ts",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test:hyp-payment-reliability": "node ./node_modules/ts-node/dist/bin.js scripts/test-hyp-payment-reliability.ts",
+    "test:hyp-payment-confirm-integration": "node ./node_modules/ts-node/dist/bin.js scripts/test-hyp-payment-confirm-integration.ts",
+    "test": "npm run test:hyp-payment-reliability"
   },
   "keywords": [],
   "author": "",

@@ -5,8 +5,8 @@ import {
   shouldEmitDriverOrderRequest,
 } from '../deliveryman/pushTopics';
 import {
+  passesDriverScheduleWindow,
   passesNotDigitalPending,
-  passesScheduleWindow,
 } from '../deliveryman/orderHelpers';
 import { sendFcmToDevice, sendFcmToTopic, type FcmPushData } from './fcm';
 import {
@@ -497,7 +497,7 @@ export async function sendOrderNotification(orderInput: orders | bigint): Promis
     );
   }
 
-  if (passesScheduleWindow(order, 30) && passesNotDigitalPending(order)) {
+  if (passesDriverScheduleWindow(order) && passesNotDigitalPending(order)) {
     const poolEligible = await shouldEmitDriverOrderRequest(order);
     const poolPush = poolEligible ? buildDriverOrderRequestFcm(order) : null;
     if (poolPush) {

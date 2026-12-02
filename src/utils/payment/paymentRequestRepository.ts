@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import type { Prisma } from '@prisma/client';
 import prisma from '../../config/database';
 
 export type PaymentRequestRow = {
@@ -48,7 +49,9 @@ function mapRow(row: Record<string, unknown>): PaymentRequestRow {
 
 export async function findUnpaidPaymentRequest(id: string): Promise<PaymentRequestRow | null> {
   const rows = await prisma.$queryRaw<Record<string, unknown>[]>`
-    SELECT * FROM payment_requests WHERE id = ${id} AND is_paid = false LIMIT 1
+    SELECT * FROM payment_requests
+    WHERE id = ${id} AND is_paid = false AND superseded_at IS NULL
+    LIMIT 1
   `;
   if (!rows.length) return null;
   return mapRow(rows[0]);
@@ -79,12 +82,15 @@ export type CreatePaymentRequestInput = {
   payment_platform: string;
 };
 
-export async function createPaymentRequest(input: CreatePaymentRequestInput): Promise<string> {
+async function insertPaymentRequestRow(
+  client: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  input: CreatePaymentRequestInput
+): Promise<string> {
   const id = randomUUID();
   const attributeId =
     input.attribute === 'order_checkout' ? id : (input.attribute_id ?? id);
   const now = new Date();
-  await prisma.$executeRaw`
+  const [request] = await client.$queryRaw<Array<{ id: string }>>`
     INSERT INTO payment_requests (
       id, payer_id, receiver_id, payment_amount, success_hook, failure_hook,
       currency_code, payment_method, additional_data, payer_information,
@@ -110,8 +116,24 @@ export async function createPaymentRequest(input: CreatePaymentRequestInput): Pr
       ${now},
       ${now}
     )
+    ON CONFLICT (attribute_id)
+      WHERE attribute = 'order' AND is_paid = false AND attribute_id IS NOT NULL
+        AND superseded_at IS NULL
+    DO UPDATE SET id = payment_requests.id
+    RETURNING id
   `;
-  return id;
+  return request.id;
+}
+
+export async function createPaymentRequest(input: CreatePaymentRequestInput): Promise<string> {
+  return insertPaymentRequestRow(prisma, input);
+}
+
+export async function createPaymentRequestInTx(
+  tx: Prisma.TransactionClient,
+  input: CreatePaymentRequestInput
+): Promise<string> {
+  return insertPaymentRequestRow(tx, input);
 }
 
 export async function markPaymentRequestPaid(params: {

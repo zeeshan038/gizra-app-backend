@@ -14,6 +14,7 @@ import { startWhatsappWorker } from './utils/whatsapp/worker';
 import { startRestaurantDailySalesWorker } from './utils/whatsapp/dailySalesWorker';
 import { startScheduleOrderReminderWorker } from './utils/notifications/scheduleOrderReminderWorker';
 import { startScheduledDriverPoolBroadcastWorker } from './utils/deliveryman/driverPoolBroadcastWorker';
+import { startPaymentReconciliationWorker } from './utils/payment/paymentReconciliationWorker';
 import swaggerUi from 'swagger-ui-express';
 import fs from 'fs';
 import path from 'path';
@@ -153,6 +154,7 @@ connectDB()
     startRestaurantDailySalesWorker();
     startScheduleOrderReminderWorker();
     startScheduledDriverPoolBroadcastWorker();
+    startPaymentReconciliationWorker();
     const httpServer = http.createServer(app);
     await initSocketServer(httpServer);
     httpServer.listen(port, () => {

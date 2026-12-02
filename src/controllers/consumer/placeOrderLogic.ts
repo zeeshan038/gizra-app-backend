@@ -14,7 +14,6 @@ import { getCustomerFirstOrderReferralDiscount } from '../../utils/consumer/refe
 import { createWalletTransaction } from '../../utils/consumer/walletTransactions';
 import {
   assertPaidCheckoutPayment,
-  attachCheckoutPaymentToOrder,
   CheckoutPaymentError,
   findPaidUnusedCheckoutPayment,
 } from '../../utils/payment/checkoutPayment';
@@ -622,7 +621,7 @@ async function resolveCartLines(params: {
   return dbCarts.map(normalizeCartRow);
 }
 
-async function clearCartAfterOrder(params: {
+export async function clearCartAfterOrder(params: {
   userId: number;
   isGuest: boolean;
   isBuyNow: boolean;
@@ -783,8 +782,23 @@ export async function executePlaceOrder(params: {
   user?: { f_name?: string | null; l_name?: string | null; phone?: string | null; email?: string | null; wallet_balance?: unknown };
   /** Compute totals only — used before payment (no order row). */
   dryRun?: boolean;
+  /** HYP B1: persist order before gateway; hide from restaurant until payment confirms. */
+  fulfillmentHold?: boolean;
+  /** Caller-owned transaction for atomic checkout (order row only). */
+  dbTx?: Prisma.TransactionClient;
+  /** Skip cart clear / payment attach; return `postCommitCart` for caller after commit. */
+  deferPostCommitSideEffects?: boolean;
 }) {
-  const { payload, userId, isGuest, user, dryRun = false } = params;
+  const {
+    payload,
+    userId,
+    isGuest,
+    user,
+    dryRun = false,
+    fulfillmentHold = false,
+    dbTx,
+    deferPostCommitSideEffects = false,
+  } = params;
 
   if (payload.payment_request_id) {
     if (payload.payment_method !== 'digital_payment') {
@@ -796,6 +810,67 @@ export async function executePlaceOrder(params: {
     }
     if (isGuest) {
       throw new PlaceOrderError('Login required for prepaid checkout', 401, 'payment_request_id');
+    }
+  }
+
+  if (!dryRun && payload.payment_request_id && !isGuest) {
+    const { resolvePlacePaymentContext, loadOrderForIdempotentPlace } = await import(
+      '../../utils/payment/hypPlaceOrderPayment'
+    );
+    const ctx = await resolvePlacePaymentContext({
+      paymentRequestId: payload.payment_request_id,
+      userId,
+    }).catch((e) => {
+      if (e instanceof CheckoutPaymentError) {
+        throw new PlaceOrderError(e.message, 403, 'payment_request_id');
+      }
+      throw e;
+    });
+    if (ctx.mode === 'linked_order') {
+      let existing = await loadOrderForIdempotentPlace(ctx.orderId, userId);
+      if (existing) {
+        if (existing.order_status === 'pending_payment') {
+          const { recoverStuckPaidPendingPaymentOrder } = await import(
+            '../../utils/payment/confirmHyperPayPayment'
+          );
+          await recoverStuckPaidPendingPaymentOrder(ctx.payment.id);
+          existing = (await loadOrderForIdempotentPlace(ctx.orderId, userId)) ?? existing;
+        }
+        if (existing.payment_status === 'paid' && existing.order_status !== 'pending_payment') {
+          const orderAmount = Number(existing.order_amount) || 0;
+          return {
+            order: existing,
+            orderAmount,
+            subtotal: orderAmount,
+            taxAdded: Number(existing.total_tax_amount) || 0,
+            delivery_charge: Number(existing.delivery_charge) || 0,
+            pricing: buildPlaceOrderPricing({
+              itemsPrice: orderAmount,
+              addonCost: 0,
+              totalPrice: orderAmount,
+              taxableBase: orderAmount,
+              restaurantDiscountAmount: Number(existing.restaurant_discount_amount) || 0,
+              couponDiscountAmount: Number(existing.coupon_discount_amount) || 0,
+              refBonusAmount: Number(existing.ref_bonus_amount) || 0,
+              taxResult: {
+                tax_to_add: Number(existing.total_tax_amount) || 0,
+                total_tax_amount: Number(existing.total_tax_amount) || 0,
+                tax_status:
+                  existing.tax_status === 'included' ? 'included' : ('excluded' as const),
+              },
+              taxPercent: Number(existing.tax_percentage) || 0,
+              taxIncluded: false,
+              deliveryCharge: Number(existing.delivery_charge) || 0,
+              additionalCharge: Number(existing.additional_charge) || 0,
+              extraPackaging: Number(existing.extra_packaging_amount) || 0,
+              dmTips: Number(existing.dm_tips) || 0,
+              orderAmount,
+            }),
+          };
+        }
+      }
+    } else if (ctx.mode === 'invalid') {
+      throw new PlaceOrderError(ctx.message, 403, 'payment_request_id');
     }
   }
 
@@ -1334,11 +1409,14 @@ export async function executePlaceOrder(params: {
     }
   }
 
-  let orderStatus = 'pending';
+  let orderStatus = fulfillmentHold ? 'pending_payment' : 'pending';
   let paymentStatus = 'unpaid';
   let storedPaymentMethod = payload.payment_method;
   if (payload.payment_method === 'wallet') {
     paymentStatus = 'paid';
+  }
+  if (fulfillmentHold) {
+    storedPaymentMethod = 'digital_payment';
   }
 
   let prepaidCheckout:
@@ -1393,7 +1471,7 @@ export async function executePlaceOrder(params: {
     };
   }
 
-  const order = await prisma.$transaction(async (tx) => {
+  const persistOrder = async (tx: Prisma.TransactionClient) => {
     const created = await tx.orders.create({
       data: {
         user_id: userId,
@@ -1429,7 +1507,7 @@ export async function executePlaceOrder(params: {
         extra_packaging_amount: extraPackaging,
         free_delivery_by: freeDelivery.free_delivery_by,
         is_guest: isGuest,
-        checked: payload.payment_method === 'digital_payment' && !prepaidCheckout,
+        checked: fulfillmentHold || (payload.payment_method === 'digital_payment' && !prepaidCheckout),
         otp: String(Math.floor(1000 + Math.random() * 9000)),
         pending: new Date(),
         confirmed: orderStatus === 'confirmed' ? new Date() : null,
@@ -1482,24 +1560,39 @@ export async function executePlaceOrder(params: {
     }
 
     return created;
-  });
+  };
 
-  if (prepaidCheckout) {
-    await attachCheckoutPaymentToOrder(prepaidCheckout.paymentRequestId, order.id);
-  }
+  const order = dbTx ? await persistOrder(dbTx) : await prisma.$transaction(persistOrder);
 
-  await clearCartAfterOrder({
+  const postCommitCart = {
     userId,
     isGuest,
     isBuyNow: payload.is_buy_now ?? false,
     cartIds: cartLines.map((l) => l.cart_id).filter(Boolean) as bigint[],
-  });
+  };
 
-  void markAbandonedCartRecovered({
-    userId,
-    isGuest,
-    orderId: order.id,
-  });
+  if (!deferPostCommitSideEffects) {
+    if (prepaidCheckout) {
+      const { finalizePaidCheckoutOrderLink } = await import(
+        '../../utils/payment/hypAtomicLegacyCheckoutLink'
+      );
+      await finalizePaidCheckoutOrderLink({
+        paymentRequestId: prepaidCheckout.paymentRequestId,
+        orderId: order.id,
+        userId,
+      });
+      const { runFulfillmentOutboxOnce } = await import('../../utils/payment/orderFulfillmentOutbox');
+      await runFulfillmentOutboxOnce(order.id, prepaidCheckout.paymentRequestId);
+    }
+
+    await clearCartAfterOrder(postCommitCart);
+
+    void markAbandonedCartRecovered({
+      userId,
+      isGuest,
+      orderId: order.id,
+    });
+  }
 
   return {
     order,
@@ -1508,6 +1601,7 @@ export async function executePlaceOrder(params: {
     taxAdded: taxResult.tax_to_add,
     delivery_charge: deliveryFee.delivery_charge,
     pricing,
+    postCommitCart: deferPostCommitSideEffects ? postCommitCart : undefined,
   };
 }
 

@@ -27,6 +27,7 @@ import {
   updatePaymentMethod,
 } from '../../controllers/consumer/OrderExtras';
 import { generatePaymentLink } from '../../controllers/consumer/PaymentLink';
+import { getCheckoutPaymentStatus } from '../../controllers/consumer/PaymentStatus';
 import { verifyConsumer } from '../../middlewares/verifyConsumer';
 
 router.get('/cancellation-reasons', getCancellationReasons);
@@ -41,6 +42,7 @@ router.use(verifyConsumer);
 router.post('/attach-checkout-payment', attachCheckoutPayment);
 router.post('/complete-checkout-payment', completeCheckoutPayment);
 router.post('/generate-payment-link', generatePaymentLink);
+router.get('/payment-status', getCheckoutPaymentStatus);
 
 router.get('/track', trackOrder);
 router.get('/details', getOrderDetails);

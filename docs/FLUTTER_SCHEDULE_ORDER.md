@@ -98,9 +98,9 @@ List rows include `scheduled` and `schedule_at` (ISO). Scheduled tab sorts by `s
 | When | What |
 |------|------|
 | At **place order** | No `order_request` push (job is not in the pool yet). |
-| **~30 minutes before** `schedule_at` | Backend worker sends **FCM `order_request`** + socket `order_request` (same as instant pool), if the order is still unassigned and status is pool-eligible (`confirmed`, `accepted`, `processing`, `handover`, or special `pending` rules). |
-| Status change in window | Same push path if the T-30 worker has not run yet; `driver_broadcast_sent_at` prevents duplicate FCM. |
+| **~45 minutes before** `schedule_at` | Backend worker sends **FCM `order_request`** + socket `order_request` (same as instant pool), if the order is still unassigned and status is pool-eligible (`confirmed`, `accepted`, `processing`, `handover`, or special `pending` rules). |
+| Status change in window | Same push path if the T-45 worker has not run yet; `driver_broadcast_sent_at` prevents duplicate FCM. |
 
-`GET /delivery-man/orders/latest` still only returns scheduled jobs inside the **30-minute** window (`passesScheduleWindow`).
+`GET /delivery-man/orders/latest` only returns scheduled jobs inside the **45-minute** window (`DRIVER_SCHEDULE_POOL_WINDOW_MINUTES`).
 
 FCM payload: `type: order_request`, description mentions scheduled time when `scheduled=true`.

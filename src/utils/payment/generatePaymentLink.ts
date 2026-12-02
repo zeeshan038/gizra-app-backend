@@ -83,6 +83,8 @@ export async function generateCheckoutPaymentLink(params: {
   payer: { name: string; email: string; phone: string };
   /** Saved on payment_requests.additional_data for POST /complete-checkout-payment. */
   checkoutPayload?: Record<string, unknown>;
+  /** When set, payment is linked to an existing pending_payment order. */
+  pendingOrderId?: string;
 }) {
   const route = GATEWAY_ROUTE[params.paymentMethod];
   if (!route) {
@@ -98,6 +100,7 @@ export async function generateCheckoutPaymentLink(params: {
     getBusinessSetting('currency'),
   ]);
 
+  const usePendingOrder = Boolean(params.pendingOrderId);
   const paymentId = await createPaymentRequest({
     payer_id: String(params.userId),
     receiver_id: String(params.restaurantId),
@@ -109,7 +112,7 @@ export async function generateCheckoutPaymentLink(params: {
     additional_data: {
       business_name: businessName,
       business_logo: logoSetting,
-      checkout_flow: 'payment_first',
+      checkout_flow: usePendingOrder ? 'payment_first_pending_order' : 'payment_first',
       ...(params.checkoutPayload ? { checkout_payload: params.checkoutPayload } : {}),
     },
     payer_information: {
@@ -119,7 +122,8 @@ export async function generateCheckoutPaymentLink(params: {
     },
     receiver_information: { name: 'receiver_name', image: 'example.png' },
     external_redirect_link: params.callback,
-    attribute: 'order_checkout',
+    attribute: usePendingOrder ? 'order' : 'order_checkout',
+    attribute_id: usePendingOrder ? params.pendingOrderId : undefined,
     payment_platform: params.paymentPlatform,
   });
 
