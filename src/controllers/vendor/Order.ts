@@ -9,11 +9,15 @@ import { getVendorContext } from '../../utils/vendor/context';
 import { emitOrderStatusRealtime } from '../../sockets/orderRealtime';
 import { subscribeVendorOrders } from '../../utils/vendor/order/sseHub';
 import {
-  buildStatusFilter,
   ORDER_LIST_STATUSES,
-  restaurantOrdersBase,
   OrderListStatus,
+  restaurantOrdersBase,
 } from '../../utils/vendor/order/query';
+import {
+  buildVendorOrderListWhere,
+  vendorOrderListOrderBy,
+  VendorOrderQueueType,
+} from '../../utils/vendor/order/orderQueue';
 import { mapOrderSummary } from '../../utils/vendor/order/mapper';
 import { loadVendorOrderFoodImageUrls } from '../../utils/vendor/order/listThumbnails';
 import {
@@ -76,11 +80,13 @@ export const getOrderCounts = async (req: Request, res: Response): Promise<any> 
   }
 
   try {
-    const base = restaurantOrdersBase(ctx.restaurantId);
     const counts: Record<string, number> = {};
 
     for (const status of ORDER_LIST_STATUSES) {
-      const where = { ...base, ...buildStatusFilter(status) };
+      const where = buildVendorOrderListWhere({
+        restaurantId: ctx.restaurantId,
+        status,
+      });
       counts[status] = await prisma.orders.count({ where });
     }
 
@@ -109,43 +115,51 @@ export const listOrders = async (req: Request, res: Response): Promise<any> => {
     });
   }
 
-  const { status, limit, offset, search, manual_only } = validated.value as {
+  const { status, limit, offset, search, manual_only, type } = validated.value as {
     status: OrderListStatus;
     limit: number;
     offset: number;
     search?: string;
     manual_only?: string;
+    type?: VendorOrderQueueType;
   };
 
   try {
-    const where: any = {
-      ...restaurantOrdersBase(ctx.restaurantId),
-      ...buildStatusFilter(status),
-    };
+    const listScope = buildVendorOrderListWhere({
+      restaurantId: ctx.restaurantId,
+      status,
+      queueType: type,
+    });
+
+    const andParts: any[] = [listScope];
 
     if (manual_only === 'true') {
-      where.is_manual_dispatch = true;
+      andParts.push({ is_manual_dispatch: true });
     }
 
     if (search?.trim()) {
       const q = search.trim();
       const idSearch = Number(q);
       if (!Number.isNaN(idSearch)) {
-        where.id = BigInt(idSearch);
+        andParts.push({ id: BigInt(idSearch) });
       } else {
-        where.OR = [
-          { restaurant_order_ref: { contains: q, mode: 'insensitive' } },
-          { order_status: { contains: q, mode: 'insensitive' } },
-          { delivery_address: { contains: q, mode: 'insensitive' } },
-        ];
+        andParts.push({
+          OR: [
+            { restaurant_order_ref: { contains: q, mode: 'insensitive' } },
+            { order_status: { contains: q, mode: 'insensitive' } },
+            { delivery_address: { contains: q, mode: 'insensitive' } },
+          ],
+        });
       }
     }
+
+    const where = andParts.length === 1 ? andParts[0] : { AND: andParts };
 
     const [total, orders] = await Promise.all([
       prisma.orders.count({ where }),
       prisma.orders.findMany({
         where,
-        orderBy: { id: 'desc' },
+        orderBy: vendorOrderListOrderBy(status, type),
         skip: offset,
         take: limit,
       }),

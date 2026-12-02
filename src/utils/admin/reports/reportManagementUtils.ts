@@ -5,8 +5,16 @@ import {
   createdAtRange,
   ReportListQuery,
 } from './reportQuery';
+import {
+  normalizeSettlementAggRow,
+  normalizeSettlementSummary,
+  RestaurantSettlementAggRow,
+  RestaurantSettlementSummary,
+  SETTLEMENT_REFUNDED_STATUSES,
+  SQL_MANUAL_FOOD_COMMISSION,
+} from './restaurantMonthlySettlement';
 
-const REFUNDED_STATUSES = ['refunded_with_delivery_charge', 'refunded_without_delivery_charge'];
+const REFUNDED_STATUSES = [...SETTLEMENT_REFUNDED_STATUSES];
 
 async function orderIdsMatching(query: ReportListQuery, extra?: Prisma.ordersWhereInput) {
   const where: Prisma.ordersWhereInput = {
@@ -348,17 +356,6 @@ export async function foodWiseReportAdmin(query: ReportListQuery) {
   };
 }
 
-type RestaurantTxnAggRow = {
-  restaurant_id: number;
-  orders: number;
-  order_amount: number;
-  restaurant_amount: number;
-  restaurant_earned: number;
-  admin_commission: number;
-  tax: number;
-  discount: number;
-};
-
 function restaurantTxnDateFilter(range?: { gte?: Date; lte?: Date }) {
   const parts: Prisma.Sql[] = [];
   if (range?.gte) parts.push(Prisma.sql`AND ot.created_at >= ${range.gte}`);
@@ -366,23 +363,28 @@ function restaurantTxnDateFilter(range?: { gte?: Date; lte?: Date }) {
   return parts.length ? Prisma.join(parts, ' ') : Prisma.empty;
 }
 
-async function aggregateRestaurantTransactions(
+export async function aggregateRestaurantTransactions(
   restaurantIds: number[],
   range?: { gte?: Date; lte?: Date }
-): Promise<RestaurantTxnAggRow[]> {
+): Promise<RestaurantSettlementAggRow[]> {
   if (restaurantIds.length === 0) return [];
   const dateFilter = restaurantTxnDateFilter(range);
+  const foodCommissionExpr = Prisma.raw(SQL_MANUAL_FOOD_COMMISSION);
   // Join via orders — order_transactions has vendor_id but not restaurant_id.
-  return prisma.$queryRaw<RestaurantTxnAggRow[]>`
+  const rows = await prisma.$queryRaw<RestaurantSettlementAggRow[]>`
+  WITH eligible AS (
     SELECT
-      o.restaurant_id::int AS restaurant_id,
-      COUNT(*)::int AS orders,
-      COALESCE(SUM(ot.order_amount), 0)::double precision AS order_amount,
-      COALESCE(SUM(ot.restaurant_amount), 0)::double precision AS restaurant_amount,
-      COALESCE(SUM(ot.restaurant_amount - ot.tax), 0)::double precision AS restaurant_earned,
-      COALESCE(SUM(ot.admin_commission), 0)::double precision AS admin_commission,
-      COALESCE(SUM(ot.tax), 0)::double precision AS tax,
-      COALESCE(SUM(COALESCE(ot.discount_amount_by_restaurant, 0)), 0)::double precision AS discount
+      o.restaurant_id,
+      ot.order_amount,
+      ot.restaurant_amount,
+      ot.restaurant_amount - ot.tax AS legacy_restaurant_earned,
+      ot.admin_commission,
+      ot.tax,
+      COALESCE(ot.discount_amount_by_restaurant, 0) AS discount_amount_by_restaurant,
+      o.is_manual_dispatch,
+      ot.received_by,
+      ot.delivery_charge,
+      (${foodCommissionExpr}) AS manual_food_commission
     FROM order_transactions ot
     INNER JOIN orders o ON o.id = ot.order_id
     WHERE o.restaurant_id IN (${Prisma.join(restaurantIds)})
@@ -391,36 +393,106 @@ async function aggregateRestaurantTransactions(
         'refunded_without_delivery_charge'
       ))
       ${dateFilter}
-    GROUP BY o.restaurant_id
+  )
+    SELECT
+      restaurant_id::int AS restaurant_id,
+      COUNT(*)::int AS orders,
+      COALESCE(SUM(order_amount), 0)::double precision AS order_amount,
+      COALESCE(SUM(restaurant_amount), 0)::double precision AS restaurant_amount,
+      COALESCE(SUM(legacy_restaurant_earned), 0)::double precision AS restaurant_earned,
+      COALESCE(SUM(admin_commission), 0)::double precision AS admin_commission,
+      COALESCE(SUM(tax), 0)::double precision AS tax,
+      COALESCE(SUM(discount_amount_by_restaurant), 0)::double precision AS discount,
+      COUNT(*) FILTER (
+        WHERE is_manual_dispatch IS NOT TRUE AND LOWER(received_by) = 'admin'
+      )::int AS marketplace_order_count,
+      COALESCE(SUM(legacy_restaurant_earned) FILTER (
+        WHERE is_manual_dispatch IS NOT TRUE AND LOWER(received_by) = 'admin'
+      ), 0)::double precision AS marketplace_credit,
+      COUNT(*) FILTER (
+        WHERE is_manual_dispatch = true AND LOWER(received_by) = 'restaurant'
+      )::int AS manual_dispatch_order_count,
+      COALESCE(SUM(manual_food_commission) FILTER (
+        WHERE is_manual_dispatch = true AND LOWER(received_by) = 'restaurant'
+      ), 0)::double precision AS manual_dispatch_commission,
+      COALESCE(SUM(delivery_charge) FILTER (
+        WHERE is_manual_dispatch = true AND LOWER(received_by) = 'restaurant'
+      ), 0)::double precision AS manual_dispatch_delivery_fee,
+      COALESCE(SUM(manual_food_commission + delivery_charge) FILTER (
+        WHERE is_manual_dispatch = true AND LOWER(received_by) = 'restaurant'
+      ), 0)::double precision AS manual_dispatch_debit,
+      COUNT(*) FILTER (
+        WHERE NOT (
+          (is_manual_dispatch IS NOT TRUE AND LOWER(received_by) = 'admin')
+          OR (is_manual_dispatch = true AND LOWER(received_by) = 'restaurant')
+        )
+      )::int AS unresolved_settlement_order_count,
+      0::double precision AS net_balance
+    FROM eligible
+    GROUP BY restaurant_id
   `;
+  return rows.map((row) => {
+    const normalized = normalizeSettlementAggRow({
+      ...row,
+      restaurant_id: Number(row.restaurant_id),
+      orders: Number(row.orders ?? 0),
+      marketplace_order_count: Number(row.marketplace_order_count ?? 0),
+      manual_dispatch_order_count: Number(row.manual_dispatch_order_count ?? 0),
+      unresolved_settlement_order_count: Number(row.unresolved_settlement_order_count ?? 0),
+      order_amount: num(row.order_amount),
+      restaurant_amount: num(row.restaurant_amount),
+      restaurant_earned: num(row.restaurant_earned),
+      admin_commission: num(row.admin_commission),
+      tax: num(row.tax),
+      discount: num(row.discount),
+      marketplace_credit: num(row.marketplace_credit),
+      manual_dispatch_commission: num(row.manual_dispatch_commission),
+      manual_dispatch_delivery_fee: num(row.manual_dispatch_delivery_fee),
+      manual_dispatch_debit: num(row.manual_dispatch_debit),
+      net_balance: 0,
+    });
+    return {
+      ...normalized,
+      net_balance:
+        normalized.marketplace_credit - normalized.manual_dispatch_debit,
+    };
+  });
 }
 
-async function summarizeRestaurantTransactions(
+export async function summarizeRestaurantTransactions(
   restaurantIds: number[],
   range?: { gte?: Date; lte?: Date }
-) {
+): Promise<RestaurantSettlementSummary> {
   if (restaurantIds.length === 0) {
-    return {
+    return normalizeSettlementSummary({
       total_orders: 0,
       total_order_amount: 0,
       total_restaurant_earned: 0,
       total_admin_commission: 0,
-    };
+      marketplace_order_count: 0,
+      marketplace_credit: 0,
+      manual_dispatch_order_count: 0,
+      manual_dispatch_commission: 0,
+      manual_dispatch_delivery_fee: 0,
+      manual_dispatch_debit: 0,
+      net_balance: 0,
+      unresolved_settlement_order_count: 0,
+    });
   }
   const dateFilter = restaurantTxnDateFilter(range);
+  const foodCommissionExpr = Prisma.raw(SQL_MANUAL_FOOD_COMMISSION);
   const [row] = await prisma.$queryRaw<
-    {
-      total_orders: number;
-      total_order_amount: number;
-      total_restaurant_earned: number;
-      total_admin_commission: number;
-    }[]
+    (Omit<RestaurantSettlementSummary, 'net_balance'>)[]
   >`
+  WITH eligible AS (
     SELECT
-      COUNT(*)::int AS total_orders,
-      COALESCE(SUM(ot.order_amount), 0)::double precision AS total_order_amount,
-      COALESCE(SUM(ot.restaurant_amount - ot.tax), 0)::double precision AS total_restaurant_earned,
-      COALESCE(SUM(ot.admin_commission), 0)::double precision AS total_admin_commission
+      ot.order_amount,
+      ot.restaurant_amount - ot.tax AS legacy_restaurant_earned,
+      ot.admin_commission,
+      o.is_manual_dispatch,
+      ot.received_by,
+      ot.delivery_charge,
+      (${foodCommissionExpr}) AS manual_food_commission
     FROM order_transactions ot
     INNER JOIN orders o ON o.id = ot.order_id
     WHERE o.restaurant_id IN (${Prisma.join(restaurantIds)})
@@ -429,12 +501,55 @@ async function summarizeRestaurantTransactions(
         'refunded_without_delivery_charge'
       ))
       ${dateFilter}
+  )
+    SELECT
+      COUNT(*)::int AS total_orders,
+      COALESCE(SUM(order_amount), 0)::double precision AS total_order_amount,
+      COALESCE(SUM(legacy_restaurant_earned), 0)::double precision AS total_restaurant_earned,
+      COALESCE(SUM(admin_commission), 0)::double precision AS total_admin_commission,
+      COUNT(*) FILTER (
+        WHERE is_manual_dispatch IS NOT TRUE AND LOWER(received_by) = 'admin'
+      )::int AS marketplace_order_count,
+      COALESCE(SUM(legacy_restaurant_earned) FILTER (
+        WHERE is_manual_dispatch IS NOT TRUE AND LOWER(received_by) = 'admin'
+      ), 0)::double precision AS marketplace_credit,
+      COUNT(*) FILTER (
+        WHERE is_manual_dispatch = true AND LOWER(received_by) = 'restaurant'
+      )::int AS manual_dispatch_order_count,
+      COALESCE(SUM(manual_food_commission) FILTER (
+        WHERE is_manual_dispatch = true AND LOWER(received_by) = 'restaurant'
+      ), 0)::double precision AS manual_dispatch_commission,
+      COALESCE(SUM(delivery_charge) FILTER (
+        WHERE is_manual_dispatch = true AND LOWER(received_by) = 'restaurant'
+      ), 0)::double precision AS manual_dispatch_delivery_fee,
+      COALESCE(SUM(manual_food_commission + delivery_charge) FILTER (
+        WHERE is_manual_dispatch = true AND LOWER(received_by) = 'restaurant'
+      ), 0)::double precision AS manual_dispatch_debit,
+      COUNT(*) FILTER (
+        WHERE NOT (
+          (is_manual_dispatch IS NOT TRUE AND LOWER(received_by) = 'admin')
+          OR (is_manual_dispatch = true AND LOWER(received_by) = 'restaurant')
+        )
+      )::int AS unresolved_settlement_order_count
+    FROM eligible
   `;
-  return {
+  const summary = normalizeSettlementSummary({
     total_orders: Number(row?.total_orders ?? 0),
     total_order_amount: num(row?.total_order_amount),
     total_restaurant_earned: num(row?.total_restaurant_earned),
     total_admin_commission: num(row?.total_admin_commission),
+    marketplace_order_count: Number(row?.marketplace_order_count ?? 0),
+    marketplace_credit: num(row?.marketplace_credit),
+    manual_dispatch_order_count: Number(row?.manual_dispatch_order_count ?? 0),
+    manual_dispatch_commission: num(row?.manual_dispatch_commission),
+    manual_dispatch_delivery_fee: num(row?.manual_dispatch_delivery_fee),
+    manual_dispatch_debit: num(row?.manual_dispatch_debit),
+    net_balance: 0,
+    unresolved_settlement_order_count: Number(row?.unresolved_settlement_order_count ?? 0),
+  });
+  return {
+    ...summary,
+    net_balance: summary.marketplace_credit - summary.manual_dispatch_debit,
   };
 }
 
@@ -471,18 +586,9 @@ export async function restaurantReportAdmin(query: ReportListQuery) {
     summarizeRestaurantTransactions(allIds, range),
   ]);
 
-  const earningsByRestaurant = new Map<number, RestaurantTxnAggRow>();
+  const earningsByRestaurant = new Map<number, RestaurantSettlementAggRow>();
   for (const row of pageRows) {
-    earningsByRestaurant.set(Number(row.restaurant_id), {
-      restaurant_id: Number(row.restaurant_id),
-      orders: Number(row.orders ?? 0),
-      order_amount: num(row.order_amount),
-      restaurant_amount: num(row.restaurant_amount),
-      restaurant_earned: num(row.restaurant_earned),
-      admin_commission: num(row.admin_commission),
-      tax: num(row.tax),
-      discount: num(row.discount),
-    });
+    earningsByRestaurant.set(Number(row.restaurant_id), row);
   }
 
   return {
@@ -502,6 +608,14 @@ export async function restaurantReportAdmin(query: ReportListQuery) {
         admin_commission: stats?.admin_commission ?? 0,
         tax: stats?.tax ?? 0,
         discount: stats?.discount ?? 0,
+        marketplace_order_count: stats?.marketplace_order_count ?? 0,
+        marketplace_credit: stats?.marketplace_credit ?? 0,
+        manual_dispatch_order_count: stats?.manual_dispatch_order_count ?? 0,
+        manual_dispatch_commission: stats?.manual_dispatch_commission ?? 0,
+        manual_dispatch_delivery_fee: stats?.manual_dispatch_delivery_fee ?? 0,
+        manual_dispatch_debit: stats?.manual_dispatch_debit ?? 0,
+        net_balance: stats?.net_balance ?? 0,
+        unresolved_settlement_order_count: stats?.unresolved_settlement_order_count ?? 0,
         zone_id: r.zone_id != null ? String(r.zone_id) : null,
       };
     }),

@@ -1,10 +1,15 @@
 import Joi from 'joi';
 import { ORDER_LIST_STATUSES } from '../../utils/vendor/order/query';
+import { VENDOR_ORDER_QUEUE_TYPES } from '../../utils/vendor/order/orderQueue';
 
 export const orderListQuerySchema = Joi.object({
   status: Joi.string()
     .valid(...ORDER_LIST_STATUSES)
     .default('all'),
+  /** Queue bucket: `scheduled` = future pre-orders; `active` = operational (excludes scheduled bucket). */
+  type: Joi.string()
+    .valid(...VENDOR_ORDER_QUEUE_TYPES)
+    .optional(),
   limit: Joi.number().integer().min(1).max(100).default(20),
   offset: Joi.number().integer().min(0).default(0),
   search: Joi.string().optional().allow(''),

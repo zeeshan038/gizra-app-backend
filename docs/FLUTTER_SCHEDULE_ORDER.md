@@ -76,7 +76,20 @@ Payment-first flow stores checkout including `schedule_at`; `complete-checkout-p
 - `new_order` socket/FCM includes `scheduled`, `schedule_at`.  
 - **~45 minutes before** `schedule_at`, worker sends another `new_order` with `reminder: true` (FCM title “Scheduled order soon”).
 
-Poll scheduled tab: vendor order list `status=scheduled`.
+### Vendor order list (Web Panel + Flutter vendor/POS)
+
+`GET /vendor/orders`
+
+| Query | Meaning |
+|-------|---------|
+| `type=scheduled` | Future pre-orders only (`schedule_at` more than **45** minutes away) — **Scheduled** tab |
+| `type=active` | Operational queue (excludes that scheduled bucket) |
+| `status=scheduled` | Same bucket as `type=scheduled` (backward compatible) |
+| `status=pending` (etc.) | Status filter **and** active queue (future pre-orders hidden from Pending) |
+
+List rows include `scheduled` and `schedule_at` (ISO). Scheduled tab sorts by `schedule_at` ascending.
+
+`GET /vendor/orders/counts` — `scheduled` count uses the same scheduled bucket.
 
 ---
 

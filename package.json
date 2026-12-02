@@ -66,6 +66,8 @@
     "test:order-pricing:dist": "npm run build && node scripts/test-order-line-pricing.js",
     "test:variation-catalog-normalize:dist": "npm run build && node scripts/test-variation-catalog-normalize.js",
     "test:pre-deploy-pricing": "bash scripts/pre-deploy-pricing-check.sh",
+    "test:restaurant-monthly-settlement": "node ./node_modules/ts-node/dist/bin.js scripts/testRestaurantMonthlySettlement.ts",
+    "verify:restaurant-monthly-balance": "node ./node_modules/ts-node/dist/bin.js scripts/verifyRestaurantMonthlyBalance.ts",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
