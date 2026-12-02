@@ -13,21 +13,6 @@ Object.assign(swagger.paths, snippets);
 
 const track = swagger.paths['/consumer/order/track'];
 if (track?.get) {
-  track.get.parameters = track.get.parameters || [];
-  const hasPayment = track.get.parameters.some((p) => p.name === 'payment_request_id');
-  if (!hasPayment) {
-    track.get.parameters.push({
-      name: 'payment_request_id',
-      in: 'query',
-      required: false,
-      schema: { type: 'string', format: 'uuid' },
-      description: 'Track by payment (xor order_id). Owner must match JWT user.',
-    });
-  }
-  const orderIdParam = track.get.parameters.find((p) => p.name === 'order_id');
-  if (orderIdParam) orderIdParam.required = false;
-  track.get.description =
-    `${track.get.description || ''}\n\nProvide **order_id** or **payment_request_id** (not both).`;
   track.get.tags = ['Consumer Digital Payment (HyperPay)', 'Consumer Orders'];
 }
 

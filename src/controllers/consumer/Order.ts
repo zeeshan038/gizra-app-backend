@@ -576,10 +576,25 @@ export const attachCheckoutPayment = async (req: Request, res: Response): Promis
 /**
  * @Description Track a single order (restaurant, driver, status timeline fields)
  * @Route GET /api/consumer/order/track
- * @Query order_id, guest_id + contact_number (guest)
+ * @Query order_id or payment_request_id (legacy alias: payment_id), guest_id + contact_number (guest)
  */
 export const trackOrder = async (req: Request, res: Response): Promise<any> => {
-  const validated = trackOrderQuerySchema.validate(req.query, { stripUnknown: true });
+  const { payment_id, ...query } = req.query;
+  if (payment_id !== undefined) {
+    const legacyPaymentId = typeof payment_id === 'string' ? payment_id.trim() : payment_id;
+    const paymentRequestId = query.payment_request_id;
+    if (paymentRequestId !== undefined && (
+      typeof paymentRequestId !== 'string' || paymentRequestId.trim() !== legacyPaymentId
+    )) {
+      return res.status(400).json({
+        status: false,
+        msg: 'payment_id and payment_request_id must match when both are provided',
+      });
+    }
+    query.payment_request_id = legacyPaymentId;
+  }
+
+  const validated = trackOrderQuerySchema.validate(query, { stripUnknown: true });
   if (validated.error) {
     return res.status(400).json({
       status: false,

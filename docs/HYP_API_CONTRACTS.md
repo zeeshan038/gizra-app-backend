@@ -19,7 +19,7 @@ Base: `/api` · Auth: `Authorization: Bearer <token>` unless noted.
 
 ### GET `/consumer/order/track`
 
-- **Query:** `order_id` **xor** `payment_request_id` (+ guest fields when guest).
+- Use `order_id` or `payment_request_id`. Existing clients can use `payment_id` as an alias for `payment_request_id`. If both payment parameters are supplied, they must match. Tracking by payment requires the authenticated owner. Guest tracking uses `order_id` with the guest fields.
 
 ### POST `/consumer/order/place`
 
