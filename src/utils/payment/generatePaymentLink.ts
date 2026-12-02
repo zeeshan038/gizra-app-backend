@@ -19,6 +19,7 @@ export async function generateOrderPaymentLink(params: {
   if (!route) {
     throw new Error(`Payment method ${params.paymentMethod} is not supported`);
   }
+  const base = getPaymentPublicBaseUrl();
 
   const order = await prisma.orders.findFirst({
     where: {
@@ -67,7 +68,6 @@ export async function generateOrderPaymentLink(params: {
     payment_platform: params.paymentPlatform,
   });
 
-  const base = getPaymentPublicBaseUrl();
   const redirect_link = `${base}${route}?payment_id=${paymentId}`;
   return { redirect_link, payment_id: paymentId };
 }
@@ -93,6 +93,7 @@ export async function generateCheckoutPaymentLink(params: {
   if (params.orderAmount <= 0) {
     throw new Error('Payment amount can not be 0');
   }
+  const base = getPaymentPublicBaseUrl();
 
   const [businessName, logoSetting, currencyCode] = await Promise.all([
     getBusinessSetting('business_name'),
@@ -127,7 +128,6 @@ export async function generateCheckoutPaymentLink(params: {
     payment_platform: params.paymentPlatform,
   });
 
-  const base = getPaymentPublicBaseUrl();
   const redirect_link = `${base}${route}?payment_id=${paymentId}`;
   return { redirect_link, payment_id: paymentId };
 }
@@ -148,6 +148,7 @@ export async function generateWalletAddFundLink(params: {
   if (params.amount <= 0) {
     throw new Error('Payment amount can not be 0');
   }
+  const base = getPaymentPublicBaseUrl();
 
   const now = new Date();
   const walletPayment = await prisma.wallet_payments.create({
@@ -191,7 +192,6 @@ export async function generateWalletAddFundLink(params: {
     payment_platform: params.paymentPlatform,
   });
 
-  const base = getPaymentPublicBaseUrl();
   const redirect_link = `${base}${route}?payment_id=${paymentId}`;
   return { redirect_link, payment_id: paymentId };
 }

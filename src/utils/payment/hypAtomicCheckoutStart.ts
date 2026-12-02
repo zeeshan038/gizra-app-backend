@@ -64,10 +64,10 @@ async function buildCheckoutPaymentInput(params: {
   };
 }
 
-function redirectLink(paymentMethod: string, paymentId: string): string {
+function redirectLink(base: string, paymentMethod: string, paymentId: string): string {
   const route = GATEWAY_ROUTE[paymentMethod];
   if (!route) throw new Error(`Payment method ${paymentMethod} is not supported`);
-  return `${getPaymentPublicBaseUrl()}${route}?payment_id=${paymentId}`;
+  return `${base}${route}?payment_id=${paymentId}`;
 }
 
 export type PostCommitCartClear = {
@@ -97,6 +97,7 @@ export async function startAtomicPaymentFirstCheckout(params: {
   };
   idempotencyKey?: string | null;
 }): Promise<CheckoutStartResult & { postCommitCart?: PostCommitCartClear }> {
+  const base = getPaymentPublicBaseUrl();
   const pendingOrderEnabled = await isHypPendingOrderCheckoutEnabled();
   const restaurantId = Number(params.checkoutPayload.restaurant_id);
 
@@ -160,7 +161,7 @@ export async function startAtomicPaymentFirstCheckout(params: {
     }
 
     return {
-      redirect_link: redirectLink(params.paymentMethod, result.paymentId),
+      redirect_link: redirectLink(base, params.paymentMethod, result.paymentId),
       payment_request_id: result.paymentId,
       order_id: result.pendingOrderId,
       amount: result.orderAmount,
@@ -206,7 +207,7 @@ export async function startAtomicPaymentFirstCheckout(params: {
   );
 
   return {
-    redirect_link: redirectLink(params.paymentMethod, paymentResult),
+    redirect_link: redirectLink(base, params.paymentMethod, paymentResult),
     payment_request_id: paymentResult,
     amount: quoted.orderAmount,
     pending_order: false,

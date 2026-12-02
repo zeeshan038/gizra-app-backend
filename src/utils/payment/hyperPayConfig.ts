@@ -15,10 +15,15 @@ export function getHyperPayConfig() {
 
 /** Public origin for SuccessUrl / ErrorUrl / redirect_link (no trailing slash). */
 export function getPaymentPublicBaseUrl(): string {
-  const raw =
-    process.env.API_PUBLIC_URL ??
-    process.env.APP_URL ??
-    process.env.PUBLIC_API_URL ??
-    'http://localhost:3000';
-  return raw.replace(/\/$/, '');
+  const errorMessage = 'Set API_PUBLIC_URL to the public HTTP(S) origin of this backend for HyperPay';
+  let url: URL;
+  try {
+    url = new URL(process.env.API_PUBLIC_URL?.trim() ?? '');
+  } catch {
+    throw new Error(errorMessage);
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw new Error(errorMessage);
+  }
+  return url.origin;
 }
