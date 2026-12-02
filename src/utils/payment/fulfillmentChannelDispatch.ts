@@ -95,7 +95,7 @@ export async function dispatchIncompleteFulfillmentChannels(
       await runSocketChannel(payload);
       await prisma.$executeRaw`
         UPDATE order_fulfillment_outbox SET notify_socket_at = ${now}, updated_at = ${now}
-        WHERE order_id = ${orderId}
+        WHERE order_id = CAST(${orderId} AS numeric)
       `;
       channels.notify_socket_at = now;
     } catch (e) {
@@ -109,7 +109,7 @@ export async function dispatchIncompleteFulfillmentChannels(
       await runCustomerNotificationChannel(orderId);
       await prisma.$executeRaw`
         UPDATE order_fulfillment_outbox SET notify_fcm_at = ${now}, updated_at = ${now}
-        WHERE order_id = ${orderId}
+        WHERE order_id = CAST(${orderId} AS numeric)
       `;
       channels.notify_fcm_at = now;
     } catch (e) {
@@ -122,7 +122,7 @@ export async function dispatchIncompleteFulfillmentChannels(
       await runWhatsappChannel(payload);
       await prisma.$executeRaw`
         UPDATE order_fulfillment_outbox SET notify_whatsapp_at = ${now}, updated_at = ${now}
-        WHERE order_id = ${orderId}
+        WHERE order_id = CAST(${orderId} AS numeric)
       `;
       channels.notify_whatsapp_at = now;
     } catch (e) {
@@ -138,7 +138,7 @@ export async function dispatchIncompleteFulfillmentChannels(
         SET pos_enqueued_at = ${now},
             notify_restaurant_at = COALESCE(notify_restaurant_at, ${now}),
             updated_at = ${now}
-        WHERE order_id = ${orderId}
+        WHERE order_id = CAST(${orderId} AS numeric)
       `;
       channels.pos_enqueued_at = now;
       if (pos.skipped) {

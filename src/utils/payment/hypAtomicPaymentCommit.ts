@@ -95,7 +95,7 @@ async function recordDuplicateChargeException(
       order_id, payment_request_id, gateway_transaction_id,
       exception_type, payment_amount, detail, created_at
     ) VALUES (
-      ${input.orderId.toString()},
+      CAST(${input.orderId.toString()} AS numeric),
       ${input.paymentRequestId},
       ${input.gatewayTransactionId},
       'duplicate_successful_charge',

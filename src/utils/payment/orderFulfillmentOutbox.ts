@@ -19,7 +19,7 @@ export async function ensureFulfillmentOutboxRow(
   const now = new Date();
   await prisma.$executeRaw`
     INSERT INTO order_fulfillment_outbox (order_id, payment_request_id, status, created_at, updated_at)
-    VALUES (${orderId.toString()}, ${paymentRequestId}, 'pending', ${now}, ${now})
+    VALUES (CAST(${orderId.toString()} AS numeric), ${paymentRequestId}, 'pending', ${now}, ${now})
     ON CONFLICT (order_id) DO NOTHING
   `;
 }
@@ -43,7 +43,7 @@ async function loadChannelState(orderId: string): Promise<
   >`
     SELECT status, completed_at, notify_socket_at, notify_fcm_at, notify_whatsapp_at, pos_enqueued_at
     FROM order_fulfillment_outbox
-    WHERE order_id = ${orderId}
+    WHERE order_id = CAST(${orderId} AS numeric)
     LIMIT 1
   `;
   return rows[0] ?? null;
@@ -96,14 +96,14 @@ async function processSingleOutboxRow(orderId: string, paymentRequestId: string)
           claim_until = NULL,
           last_error = NULL,
           updated_at = ${now}
-      WHERE order_id = ${orderId}
+      WHERE order_id = CAST(${orderId} AS numeric)
     `;
     return;
   }
 
   const errSummary = errors.map((e) => `${e.channel}:${e.error}`).join('; ').slice(0, 2000);
   const attemptRows = await prisma.$queryRaw<Array<{ attempts: number }>>`
-    SELECT COALESCE(attempts, 0) AS attempts FROM order_fulfillment_outbox WHERE order_id = ${orderId} LIMIT 1
+    SELECT COALESCE(attempts, 0) AS attempts FROM order_fulfillment_outbox WHERE order_id = CAST(${orderId} AS numeric) LIMIT 1
   `;
   const attempts = attemptRows[0]?.attempts ?? 1;
   const backoffSec = Math.min(attempts * 30, 300);
@@ -116,7 +116,7 @@ async function processSingleOutboxRow(orderId: string, paymentRequestId: string)
         last_error = ${errSummary || 'channel_dispatch_incomplete'},
         next_attempt_at = ${nextAttempt},
         updated_at = ${now}
-    WHERE order_id = ${orderId} AND status = 'pending'
+    WHERE order_id = CAST(${orderId} AS numeric) AND status = 'pending'
   `;
 
   if (errors.length) {
@@ -135,9 +135,9 @@ export async function processDueFulfillmentOutbox(limit = 10): Promise<number> {
       const picked = await tx.$queryRaw<
         Array<{ order_id: string; payment_request_id: string }>
       >`
-        SELECT f.order_id::text AS order_id, f.payment_request_id
+        SELECT f.order_id::text AS order_id, f.payment_request_id::text AS payment_request_id
         FROM order_fulfillment_outbox f
-        INNER JOIN orders ord ON ord.id::text = f.order_id
+        INNER JOIN orders ord ON ord.id::numeric = f.order_id
         WHERE f.status = 'pending'
           AND (f.claim_until IS NULL OR f.claim_until < NOW())
           AND (f.next_attempt_at IS NULL OR f.next_attempt_at <= NOW())
@@ -156,7 +156,7 @@ export async function processDueFulfillmentOutbox(limit = 10): Promise<number> {
             attempts = COALESCE(attempts, 0) + 1,
             processing_started_at = COALESCE(processing_started_at, NOW()),
             updated_at = NOW()
-        WHERE order_id = ${row.order_id}
+        WHERE order_id = CAST(${row.order_id} AS numeric)
       `;
       return row;
     });
