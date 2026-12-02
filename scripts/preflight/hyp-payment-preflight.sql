@@ -1,4 +1,4 @@
--- Read-only preflight before HYP reliability migrations (run against production manually).
+-- Read-only preflight before HYP reliability migrations. Run manually with psql.
 
 -- Existing unpaid order attempts that the hardening migration will supersede.
 SELECT attribute_id, COUNT(*) AS unpaid_attempts
@@ -42,7 +42,12 @@ JOIN payment_requests pr ON pr.attribute = 'order' AND pr.attribute_id = o.id::t
 WHERE o.order_status = 'pending_payment';
 
 -- Duplicate idempotency keys across users (before user-scoped unique index)
+SELECT to_regclass('public.checkout_idempotency_keys') IS NOT NULL AS has_checkout_idempotency_keys \gset
+\if :has_checkout_idempotency_keys
 SELECT idempotency_key, COUNT(DISTINCT user_id) AS user_cnt
-FROM checkout_idempotency_keys
+FROM public.checkout_idempotency_keys
 GROUP BY idempotency_key
 HAVING COUNT(DISTINCT user_id) > 1;
+\else
+\echo 'Skipping idempotency check because the first HYP migration has not created the table yet.'
+\endif

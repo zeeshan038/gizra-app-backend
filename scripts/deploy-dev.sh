@@ -46,16 +46,20 @@ COMPOSE="docker compose --env-file .env --env-file .env.compose -f docker-compos
 echo "Starting Dev Postgres + Redis…"
 $COMPOSE up -d postgres redis
 
-echo "Sync Postgres role password with .env for $POSTGRES_CONTAINER…"
+echo "Sync Postgres role password with .env for ${POSTGRES_CONTAINER}…"
 ./scripts/ensure-postgres-password.sh
-echo "Ensure public schema grants for $POSTGRES_CONTAINER…"
+echo "Ensure public schema grants for ${POSTGRES_CONTAINER}…"
 ./scripts/fix-postgres-grants.sh
 
 echo "Apply SQL schema patches (new tables/columns)…"
 POSTGRES_CONTAINER="$POSTGRES_CONTAINER" ./scripts/apply-schema-patches.sh
 
-echo "Building and starting Dev Backend…"
-$COMPOSE up -d --build --force-recreate --remove-orphans backend
+echo "Building Dev Backend…"
+$COMPOSE build backend
+echo "Applying Prisma migrations to Dev Postgres…"
+$COMPOSE run --rm --no-deps -T backend npx --no-install prisma migrate deploy
+echo "Starting Dev Backend…"
+$COMPOSE up -d --no-build --force-recreate --remove-orphans backend
 
 backend_container_id() {
   docker inspect -f '{{.Id}}' "$BACKEND_CONTAINER" 2>/dev/null || true

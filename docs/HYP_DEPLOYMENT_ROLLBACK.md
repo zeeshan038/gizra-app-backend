@@ -7,7 +7,7 @@
 3. `20261203160000_hyp_phase2_completion`
 4. `20261203180000_hyp_backend_hardening`
 
-Run `scripts/sql/hyp-payment-preflight.sql` read-only before production apply.
+Run `scripts/preflight/hyp-payment-preflight.sql` manually with `psql` before production apply. `npm run deploy:dev` applies pending Prisma migrations to the dev Compose database before replacing the backend container.
 
 If `20261203180000_hyp_backend_hardening` previously failed with `P3018` on `payment_requests_unpaid_order_unique`, verify the database target and retry with the corrected migration:
 
