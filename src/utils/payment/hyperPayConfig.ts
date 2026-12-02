@@ -1,5 +1,7 @@
 export const HYP_SUCCESS_CCODES = ['0', '600', '700', '800'] as const;
 
+export const HYP_CHECKOUT_COIN = '1'; // ILS, set by the backend when signing every checkout.
+
 export function getHyperPayConfig() {
   const baseUrl = (process.env.HYP_BASE_URL ?? 'https://pay.hyp.co.il/p/').replace(/\/?$/, '/');
   const masof = process.env.HYP_MASOF ?? '';

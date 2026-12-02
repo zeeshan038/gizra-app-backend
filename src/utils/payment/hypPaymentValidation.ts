@@ -1,4 +1,4 @@
-import { getHyperPayConfig } from './hyperPayConfig';
+import { getHyperPayConfig, HYP_CHECKOUT_COIN } from './hyperPayConfig';
 import type { PaymentRequestRow } from './paymentRequestRepository';
 
 const AMOUNT_TOLERANCE = 0.02;
@@ -38,8 +38,7 @@ export function validateHyperPayCallbackBinding(
   }
 
   const { masof } = getHyperPayConfig();
-  const hypMasof = hypParams.Masof != null ? String(hypParams.Masof).trim() : '';
-  if (!hypMasof || hypMasof !== masof) {
+  if (hypParams.Masof != null && String(hypParams.Masof).trim() !== masof) {
     return { ok: false, reason: 'Merchant identity mismatch', httpStatus: 400 };
   }
 
@@ -51,9 +50,8 @@ export function validateHyperPayCallbackBinding(
     return { ok: false, reason: 'Payment amount mismatch', httpStatus: 400 };
   }
 
-  const coin = hypParams.Coin != null ? String(hypParams.Coin).trim() : '';
-  const expectedIls = payment.currency_code.toUpperCase() === 'ILS' || payment.currency_code === 'USD';
-  if (expectedIls && coin && coin !== '1') {
+  // HYP may omit currency from the callback. The signed checkout uses ILS.
+  if (hypParams.Coin != null && String(hypParams.Coin).trim() !== HYP_CHECKOUT_COIN) {
     return { ok: false, reason: 'Currency coin mismatch', httpStatus: 400 };
   }
 
