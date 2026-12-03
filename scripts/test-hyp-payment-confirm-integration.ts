@@ -95,7 +95,9 @@ async function seedPendingOrderPayment(): Promise<{
 
 async function cleanup(paymentId: string, orderId: bigint): Promise<void> {
   await prisma.$executeRaw`DELETE FROM hyp_payment_financial_exceptions WHERE payment_request_id = ${paymentId}`;
-  await prisma.$executeRaw`DELETE FROM order_fulfillment_outbox WHERE order_id = ${orderId.toString()}`;
+  await prisma.$executeRaw`
+    DELETE FROM order_fulfillment_outbox WHERE order_id::text = ${orderId.toString()}
+  `;
   await prisma.$executeRaw`DELETE FROM hyp_payment_events WHERE payment_request_id = ${paymentId}`;
   await prisma.$executeRaw`DELETE FROM payment_requests WHERE id = ${paymentId}`;
   await prisma.order_payments.deleteMany({
@@ -132,7 +134,7 @@ async function testValidCommitAllRows() {
     assert.strictEqual(op?.payment_status, 'paid');
 
     const outbox = await prisma.$queryRaw<Array<{ status: string }>>`
-      SELECT status FROM order_fulfillment_outbox WHERE order_id = ${orderId.toString()}
+      SELECT status FROM order_fulfillment_outbox WHERE order_id::text = ${orderId.toString()}
     `;
     assert.strictEqual(outbox[0].status, 'pending');
 
@@ -156,7 +158,8 @@ async function testConcurrentCommitsOneOutbox() {
     ]);
     assert.ok(a.orderId && b.orderId);
     const outbox = await prisma.$queryRaw<Array<{ cnt: bigint }>>`
-      SELECT COUNT(*)::bigint AS cnt FROM order_fulfillment_outbox WHERE order_id = ${orderId.toString()}
+      SELECT COUNT(*)::bigint AS cnt FROM order_fulfillment_outbox
+      WHERE order_id::text = ${orderId.toString()}
     `;
     assert.strictEqual(Number(outbox[0].cnt), 1);
     console.log('OK testConcurrentCommitsOneOutbox');
@@ -226,7 +229,7 @@ async function testRollbackOnOutboxConflict() {
   `;
   await prisma.$executeRaw`
     INSERT INTO order_fulfillment_outbox (order_id, payment_request_id, status, created_at, updated_at)
-    VALUES (${orderId.toString()}, ${otherPaymentId}, 'pending', ${now}, ${now})
+    VALUES (CAST(${orderId.toString()} AS numeric), ${otherPaymentId}, 'pending', ${now}, ${now})
   `;
   await prisma.orders.update({
     where: { id: orderId },

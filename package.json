@@ -70,6 +70,7 @@
     "verify:restaurant-monthly-balance": "node ./node_modules/ts-node/dist/bin.js scripts/verifyRestaurantMonthlyBalance.ts",
     "test:hyp-payment-reliability": "node ./node_modules/ts-node/dist/bin.js scripts/test-hyp-payment-reliability.ts",
     "test:hyp-payment-confirm-integration": "node ./node_modules/ts-node/dist/bin.js scripts/test-hyp-payment-confirm-integration.ts",
+    "test:hyp-local-e2e": "node scripts/test-hyp-local-e2e.js",
     "test": "npm run test:hyp-payment-reliability"
   },
   "keywords": [],

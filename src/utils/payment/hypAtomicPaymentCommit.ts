@@ -205,12 +205,13 @@ export async function ensureOutboxRowInTx(
     INSERT INTO order_fulfillment_outbox (
       order_id, payment_request_id, status, payment_confirmed_at, created_at, updated_at
     )
-    VALUES (${orderId.toString()}, ${paymentRequestId}, 'pending', ${now}, ${now}, ${now})
+    VALUES (CAST(${orderId.toString()} AS numeric), ${paymentRequestId}, 'pending', ${now}, ${now}, ${now})
     ON CONFLICT (order_id) DO NOTHING
   `;
   if (Number(inserted) === 0) {
     const rows = await tx.$queryRaw<Array<{ payment_request_id: string }>>`
-      SELECT payment_request_id FROM order_fulfillment_outbox WHERE order_id = ${orderId.toString()} LIMIT 1
+      SELECT payment_request_id FROM order_fulfillment_outbox
+      WHERE order_id::text = ${orderId.toString()} LIMIT 1
     `;
     const existing = rows[0];
     if (existing && existing.payment_request_id !== paymentRequestId) {
@@ -220,7 +221,7 @@ export async function ensureOutboxRowInTx(
       UPDATE order_fulfillment_outbox
       SET payment_confirmed_at = COALESCE(payment_confirmed_at, ${now}),
           updated_at = ${now}
-      WHERE order_id = ${orderId.toString()}
+      WHERE order_id::text = ${orderId.toString()}
     `;
   }
 }
@@ -258,7 +259,7 @@ export async function commitVerifiedOrderPaymentInTransaction(
 
   const outboxRows = await tx.$queryRaw<Array<{ status: string; payment_request_id: string }>>`
     SELECT status, payment_request_id FROM order_fulfillment_outbox
-    WHERE order_id = ${orderId.toString()} LIMIT 1
+    WHERE order_id::text = ${orderId.toString()} LIMIT 1
   `;
   const outbox = outboxRows[0];
   const orderPaid = String(orderRow.payment_status ?? '') === 'paid';
