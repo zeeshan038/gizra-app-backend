@@ -58,6 +58,7 @@ import { verifyResetToken } from '../../utils/consumer/passwordResetDb';
 import { provisionAccountStorage } from '../../utils/accountStorage';
 import { normalizeStoredMedia } from '../../utils/mediaStorage';
 import { issueGuestJwt } from '../../utils/consumer/guestAuth';
+import { consumerIsPhoneVerifiedForApi } from '../../utils/consumer/profileHelpers';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret_here';
 
@@ -281,7 +282,7 @@ async function issueConsumerLoginSession(
     msg: 'Login success',
     data: {
       token,
-      is_phone_verified: user.is_phone_verified ? 1 : 0,
+      is_phone_verified: consumerIsPhoneVerifiedForApi(user),
       is_email_verified: 1,
       login_type: options?.login_type ?? 'manual',
     },

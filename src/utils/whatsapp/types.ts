@@ -6,7 +6,9 @@ export type WhatsappMessageType =
   | 'order_cancelled'
   | 'abandoned_cart'
   | 'coupon_winner'
-  | 'marketing_broadcast';
+  | 'marketing_broadcast'
+  | 'restaurant_new_order'
+  | 'restaurant_daily_sales';
 
 export type WhatsappLocale = 'he' | 'en';
 
@@ -32,4 +34,6 @@ export const TRANSACTIONAL_MESSAGE_TYPES: ReadonlySet<WhatsappMessageType> = new
   'out_for_delivery',
   'order_delivered',
   'order_cancelled',
+  'restaurant_new_order',
+  'restaurant_daily_sales',
 ]);

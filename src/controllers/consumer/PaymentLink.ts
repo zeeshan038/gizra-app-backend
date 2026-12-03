@@ -2,12 +2,16 @@ import { Request, Response } from 'express';
 import { sendApiError, joiFirstMessage } from '../../utils/apiErrorResponse';
 import { generatePaymentLinkSchema } from '../../schemas/consumer/PaymentLink';
 import { placeOrderSchema } from '../../schemas/consumer/Order';
-import {
-  generateCheckoutPaymentLink,
-  generateOrderPaymentLink,
-} from '../../utils/payment/generatePaymentLink';
+import { generateOrderPaymentLink } from '../../utils/payment/generatePaymentLink';
 import { hyperPayLog } from '../../utils/payment/hyperPayLogger';
-import { executePlaceOrder, placeOrderErrorToJsonBody, PlaceOrderError } from './placeOrderLogic';
+import { placeOrderErrorToJsonBody, PlaceOrderError } from './placeOrderLogic';
+import {
+  CheckoutIdempotencyConflictError,
+  resolveCheckoutIdempotency,
+} from '../../utils/payment/checkoutIdempotency';
+import { getPaymentPublicBaseUrl } from '../../utils/payment/hyperPayConfig';
+import { startAtomicPaymentFirstCheckout } from '../../utils/payment/hypAtomicCheckoutStart';
+import { withCheckoutIdempotencyLock } from '../../utils/payment/checkoutIdempotencyLock';
 
 /**
  * @Description Create HyperPay (or other gateway) checkout URL — with or without an existing order
@@ -75,56 +79,91 @@ export const generatePaymentLink = async (req: Request, res: Response): Promise<
       return sendApiError(res, 400, joiFirstMessage(checkoutValidated.error));
     }
 
-    const quoted = await executePlaceOrder({
-      payload: checkoutValidated.value,
-      userId,
-      isGuest: false,
-      user: {
-        f_name: req.user?.f_name,
-        l_name: req.user?.l_name,
-        phone: req.user?.phone,
-        email: req.user?.email,
-        wallet_balance: undefined,
-      },
-      dryRun: true,
-    });
+    const checkoutPayload = checkoutValidated.value as Record<string, unknown>;
+    const idempotencyKey = String(req.headers['idempotency-key'] ?? '').trim() || null;
 
-    const restaurantId = Number(checkoutValidated.value.restaurant_id);
-    const result = await generateCheckoutPaymentLink({
-      userId,
-      restaurantId,
-      orderAmount: quoted.orderAmount,
-      paymentMethod: payment_method,
-      callback,
-      paymentPlatform: payment_platform,
-      payer,
-      checkoutPayload: checkoutValidated.value as Record<string, unknown>,
-    });
+    const runCheckout = async () => {
+      const started = await startAtomicPaymentFirstCheckout({
+        userId,
+        checkoutPayload: checkoutValidated.value,
+        checkoutPayloadRecord: checkoutPayload,
+        paymentMethod: payment_method,
+        callback,
+        paymentPlatform: payment_platform,
+        payer,
+        idempotencyKey,
+        userProfile: {
+          f_name: req.user?.f_name,
+          l_name: req.user?.l_name,
+          phone: req.user?.phone,
+          email: req.user?.email,
+        },
+      });
 
-    hyperPayLog('generate_payment_link', {
-      user_id: userId,
-      restaurant_id: restaurantId,
-      payment_method,
-      payment_platform,
-      payment_request_id: result.payment_id,
-      amount: quoted.orderAmount,
-      callback,
-      flow: 'payment_first',
-    });
+      hyperPayLog('generate_payment_link', {
+        user_id: userId,
+        restaurant_id: Number(checkoutValidated.value.restaurant_id),
+        payment_method,
+        payment_platform,
+        payment_request_id: started.payment_request_id,
+        amount: started.amount,
+        callback,
+        flow: 'payment_first',
+        pending_order: started.pending_order,
+      });
 
-    return res.status(200).json({
-      redirect_link: result.redirect_link,
-      payment_request_id: result.payment_id,
-      amount: quoted.orderAmount,
-      checkout_flow: 'payment_first',
-      next_step: 'complete_checkout_payment_after_hyp_success',
-    });
+      return res.status(200).json({
+        redirect_link: started.redirect_link,
+        payment_request_id: started.payment_request_id,
+        amount: started.amount,
+        order_id: started.order_id,
+        checkout_flow: 'payment_first',
+        pending_order: started.pending_order,
+        next_step: started.pending_order
+          ? 'payment_only_then_backend_auto_activates'
+          : 'complete_checkout_payment_after_hyp_success',
+      });
+    };
+
+    if (idempotencyKey) {
+      return withCheckoutIdempotencyLock(userId, idempotencyKey, async () => {
+        let replay: Awaited<ReturnType<typeof resolveCheckoutIdempotency>>;
+        try {
+          replay = await resolveCheckoutIdempotency({
+            idempotencyKey,
+            userId,
+            checkoutPayload,
+          });
+        } catch (e) {
+          if (e instanceof CheckoutIdempotencyConflictError) {
+            return sendApiError(res, 409, e.message);
+          }
+          throw e;
+        }
+        if (replay.isReplay && replay.paymentRequestId) {
+          const base = getPaymentPublicBaseUrl();
+          return res.status(200).json({
+            redirect_link: `${base}/payment/hyperpay/pay?payment_id=${replay.paymentRequestId}`,
+            payment_request_id: replay.paymentRequestId,
+            order_id: replay.orderId,
+            checkout_flow: 'payment_first',
+            idempotent_replay: true,
+          });
+        }
+        return runCheckout();
+      });
+    }
+
+    return runCheckout();
   } catch (e: unknown) {
+    if (e instanceof CheckoutIdempotencyConflictError) {
+      return sendApiError(res, 409, e.message);
+    }
     if (e instanceof PlaceOrderError) {
       return res.status(e.statusCode).json(placeOrderErrorToJsonBody(e));
     }
     const msg = e instanceof Error ? e.message : 'Payment link failed';
-    if (msg.includes('not found') || msg.includes('already paid')) {
+    if (msg.includes('not found') || msg.includes(' already paid')) {
       return sendApiError(res, 404, msg);
     }
     return sendApiError(res, 500, msg);

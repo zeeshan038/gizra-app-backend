@@ -1,6 +1,6 @@
 import { orders, Prisma } from '@prisma/client';
 import prisma from '../../config/database';
-import { getBusinessSetting } from './orderHelpers';
+import { getBusinessSetting, passesDriverScheduleWindow } from './orderHelpers';
 
 export type DeliveryManTopicSource = {
   type: string;
@@ -99,7 +99,7 @@ function isStatusEligibleForDriverPool(
 
 /** Topics to notify when a delivery job enters (or leaves) the unassigned pool — mirrors legacy FCM `order_request`. */
 export async function getOrderRequestBroadcastTopics(order: orders): Promise<string[]> {
-  if (order.order_type !== 'delivery' || order.scheduled) {
+  if (order.order_type !== 'delivery') {
     return [];
   }
 
@@ -158,7 +158,7 @@ export async function getOrderRequestBroadcastTopics(order: orders): Promise<str
 export async function shouldEmitDriverOrderRequest(order: orders): Promise<boolean> {
   if (order.order_type !== 'delivery') return false;
   if (order.delivery_man_id != null) return false;
-  if (order.scheduled) return false;
+  if (order.scheduled && !passesDriverScheduleWindow(order)) return false;
 
   const orderConfirmationModel =
     (await getBusinessSetting('order_confirmation_model')) ??

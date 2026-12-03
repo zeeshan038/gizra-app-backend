@@ -22879,7 +22879,7 @@
     },
     "/consumer/order/track": {
       "get": {
-        "description": "Track order screen — single order with restaurant, driver, status timestamps, and delivery address. Legacy PHP: GET customer/order/track. Guest: query is_guest=true, guest_id, contact_number (must match delivery_address.contact_person_number).",
+        "description": "Track order screen — single order with restaurant, driver, status timestamps, and delivery address. Legacy PHP: GET customer/order/track. Guest: query is_guest=true, guest_id, contact_number (must match delivery_address.contact_person_number).\n\nUse order_id or track by payment. The payment_request_id parameter accepts the legacy alias payment_id. If both payment parameters are supplied, they must match. Payment tracking requires the authenticated owner.",
         "responses": {
           "200": {
             "description": "Order tracking payload",
@@ -23040,6 +23040,26 @@
           },
           {
             "$ref": "#/components/parameters/ConsumerOrderTrackContactNumber"
+          },
+          {
+            "name": "payment_request_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Payment request UUID. Requires the authenticated owner. Use without order_id."
+          },
+          {
+            "name": "payment_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Legacy alias for payment_request_id. If both are supplied, their values must match."
           }
         ]
       }
@@ -30419,6 +30439,7 @@
                     "f_name": "John",
                     "l_name": "Doe",
                     "phone": "+1234567890",
+                    "isCompleted": true,
                     "email": "john@example.com",
                     "image": null,
                     "is_phone_verified": 1,
@@ -63882,7 +63903,15 @@
               },
               {
                 "type": "object",
+                "required": [
+                  "isCompleted"
+                ],
                 "properties": {
+                  "isCompleted": {
+                    "type": "boolean",
+                    "description": "True when the customer has a non-blank phone number on their profile.",
+                    "example": true
+                  },
                   "userinfo": {
                     "type": "object",
                     "nullable": true
@@ -72187,7 +72216,7 @@
       "ConsumerOrderTrackOrderId": {
         "name": "order_id",
         "in": "query",
-        "required": true,
+        "required": false,
         "schema": {
           "type": "string",
           "example": "100072"

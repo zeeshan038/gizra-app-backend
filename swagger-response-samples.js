@@ -532,6 +532,7 @@ const ROUTE_RESPONSE_OVERRIDES = {
     msg: 'Success',
     data: {
       ...SAMPLE_PROFILE_USER,
+      isCompleted: true,
       userinfo: SAMPLE_USERINFO,
       order_count: 5,
       member_since_days: 120,

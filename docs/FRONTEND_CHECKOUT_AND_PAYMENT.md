@@ -402,3 +402,37 @@ CONFIG:
 ---
 
 *Questions: share `order_id` or `payment_request_id` and timestamp with backend when debugging failed checkouts.*
+
+---
+
+## HYP payment reliability (December 2026)
+
+### Legacy Flutter (still supported)
+
+1. `POST /consumer/order/generate-payment-link` with full checkout body + `payment_method: hyper_pay`
+2. Open `redirect_link`
+3. `GET /consumer/order/track?payment_request_id=<uuid>` optional while pending
+4. On success: `POST /consumer/order/place` with **same checkout** + `payment_method: digital_payment` + `payment_request_id`
+5. Recovery: `POST /consumer/order/complete-checkout-payment` or `POST /consumer/order/attach-checkout-payment`
+
+`place` and `complete-checkout-payment` are **idempotent** when the payment is already linked to a paid order.
+
+### New checkout (flag `HYP_PENDING_ORDER_CHECKOUT=1`, server-side only)
+
+1. `POST /consumer/order/generate-payment-link` — optional header `Idempotency-Key` (per customer, stable across retries)
+2. Response may include `order_id` (pending) + `payment_request_id`
+3. Open `redirect_link` — **do not** call `place` after payment for success
+4. Poll `GET /consumer/order/payment-status?payment_request_id=` until `confirmed` / `paid_processing` / `awaiting_payment` / `failed`
+5. Track: `GET /consumer/order/track?payment_request_id=` (authenticated owner)
+
+### `payment-status` semantics
+
+| Status | Meaning |
+|--------|---------|
+| `awaiting_payment` | Order/payment exists; gateway not verified |
+| `unresolved` | Callback received; VERIFY incomplete |
+| `failed` | Verified failure |
+| `paid_processing` | Paid; order activation or dispatch in progress |
+| `confirmed` | Paid order active — safe to show success |
+
+A pending `order_id` alone does **not** mean payment succeeded.

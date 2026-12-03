@@ -14,15 +14,20 @@ import { getCustomerFirstOrderReferralDiscount } from '../../utils/consumer/refe
 import { createWalletTransaction } from '../../utils/consumer/walletTransactions';
 import {
   assertPaidCheckoutPayment,
-  attachCheckoutPaymentToOrder,
   CheckoutPaymentError,
   findPaidUnusedCheckoutPayment,
 } from '../../utils/payment/checkoutPayment';
 import {
   computeAvailabilityForRestaurant,
   getDefaultRestaurantTimeZone,
-  isScheduleAtWithinTimedPause,
+  loadWeeklySchedulesByRestaurantId,
 } from '../../utils/consumer/restaurantAvailability';
+import {
+  assertInstantOrderAllowed,
+  assertScheduleAtAllowed,
+  loadRestaurantConfigForSchedule,
+  ScheduleOrderValidationError,
+} from '../../utils/consumer/scheduleOrder';
 import {
   foodSellingTimeErrorMessage,
   resolveFoodSellingTime,
@@ -616,7 +621,7 @@ async function resolveCartLines(params: {
   return dbCarts.map(normalizeCartRow);
 }
 
-async function clearCartAfterOrder(params: {
+export async function clearCartAfterOrder(params: {
   userId: number;
   isGuest: boolean;
   isBuyNow: boolean;
@@ -777,8 +782,23 @@ export async function executePlaceOrder(params: {
   user?: { f_name?: string | null; l_name?: string | null; phone?: string | null; email?: string | null; wallet_balance?: unknown };
   /** Compute totals only — used before payment (no order row). */
   dryRun?: boolean;
+  /** HYP B1: persist order before gateway; hide from restaurant until payment confirms. */
+  fulfillmentHold?: boolean;
+  /** Caller-owned transaction for atomic checkout (order row only). */
+  dbTx?: Prisma.TransactionClient;
+  /** Skip cart clear / payment attach; return `postCommitCart` for caller after commit. */
+  deferPostCommitSideEffects?: boolean;
 }) {
-  const { payload, userId, isGuest, user, dryRun = false } = params;
+  const {
+    payload,
+    userId,
+    isGuest,
+    user,
+    dryRun = false,
+    fulfillmentHold = false,
+    dbTx,
+    deferPostCommitSideEffects = false,
+  } = params;
 
   if (payload.payment_request_id) {
     if (payload.payment_method !== 'digital_payment') {
@@ -790,6 +810,67 @@ export async function executePlaceOrder(params: {
     }
     if (isGuest) {
       throw new PlaceOrderError('Login required for prepaid checkout', 401, 'payment_request_id');
+    }
+  }
+
+  if (!dryRun && payload.payment_request_id && !isGuest) {
+    const { resolvePlacePaymentContext, loadOrderForIdempotentPlace } = await import(
+      '../../utils/payment/hypPlaceOrderPayment'
+    );
+    const ctx = await resolvePlacePaymentContext({
+      paymentRequestId: payload.payment_request_id,
+      userId,
+    }).catch((e) => {
+      if (e instanceof CheckoutPaymentError) {
+        throw new PlaceOrderError(e.message, 403, 'payment_request_id');
+      }
+      throw e;
+    });
+    if (ctx.mode === 'linked_order') {
+      let existing = await loadOrderForIdempotentPlace(ctx.orderId, userId);
+      if (existing) {
+        if (existing.order_status === 'pending_payment') {
+          const { recoverStuckPaidPendingPaymentOrder } = await import(
+            '../../utils/payment/confirmHyperPayPayment'
+          );
+          await recoverStuckPaidPendingPaymentOrder(ctx.payment.id);
+          existing = (await loadOrderForIdempotentPlace(ctx.orderId, userId)) ?? existing;
+        }
+        if (existing.payment_status === 'paid' && existing.order_status !== 'pending_payment') {
+          const orderAmount = Number(existing.order_amount) || 0;
+          return {
+            order: existing,
+            orderAmount,
+            subtotal: orderAmount,
+            taxAdded: Number(existing.total_tax_amount) || 0,
+            delivery_charge: Number(existing.delivery_charge) || 0,
+            pricing: buildPlaceOrderPricing({
+              itemsPrice: orderAmount,
+              addonCost: 0,
+              totalPrice: orderAmount,
+              taxableBase: orderAmount,
+              restaurantDiscountAmount: Number(existing.restaurant_discount_amount) || 0,
+              couponDiscountAmount: Number(existing.coupon_discount_amount) || 0,
+              refBonusAmount: Number(existing.ref_bonus_amount) || 0,
+              taxResult: {
+                tax_to_add: Number(existing.total_tax_amount) || 0,
+                total_tax_amount: Number(existing.total_tax_amount) || 0,
+                tax_status:
+                  existing.tax_status === 'included' ? 'included' : ('excluded' as const),
+              },
+              taxPercent: Number(existing.tax_percentage) || 0,
+              taxIncluded: false,
+              deliveryCharge: Number(existing.delivery_charge) || 0,
+              additionalCharge: Number(existing.additional_charge) || 0,
+              extraPackaging: Number(existing.extra_packaging_amount) || 0,
+              dmTips: Number(existing.dm_tips) || 0,
+              orderAmount,
+            }),
+          };
+        }
+      }
+    } else if (ctx.mode === 'invalid') {
+      throw new PlaceOrderError(ctx.message, 403, 'payment_request_id');
     }
   }
 
@@ -836,6 +917,11 @@ export async function executePlaceOrder(params: {
     throw new PlaceOrderError('Restaurant not found', 403, 'restaurant');
   }
 
+  const restaurantConfig = await loadRestaurantConfigForSchedule(Number(restaurant.id));
+  const sellingTz = await getDefaultRestaurantTimeZone();
+  const scheduleRows =
+    (await loadWeeklySchedulesByRestaurantId([restaurant.id])).get(restaurant.id.toString()) ?? [];
+
   if (!payload.schedule_at) {
     const availability = await computeAvailabilityForRestaurant(
       restaurant.id,
@@ -854,31 +940,38 @@ export async function executePlaceOrder(params: {
         pause_type: availability.pause_type,
       });
     }
+    try {
+      await assertInstantOrderAllowed(restaurantConfig);
+    } catch (e) {
+      if (e instanceof ScheduleOrderValidationError) {
+        throw new PlaceOrderError(e.message, e.statusCode, e.code, e.details);
+      }
+      throw e;
+    }
   }
 
   if (payload.schedule_at) {
-    if (!restaurant.schedule_order) {
-      throw new PlaceOrderError('Scheduled orders are not available for this restaurant', 403, 'schedule_at');
-    }
-    const scheduleDate = new Date(payload.schedule_at);
-    if (scheduleDate.getTime() < Date.now() - 5 * 60 * 1000) {
-      throw new PlaceOrderError('You cannot schedule an order in the past', 403, 'order_time');
-    }
-    // Timed pause only — indefinite active=false keeps existing scheduled-order behavior.
-    if (isScheduleAtWithinTimedPause(scheduleDate, restaurant.paused_until)) {
-      throw new PlaceOrderError(
-        'Restaurant is temporarily closed at the selected time',
-        403,
-        'order_time',
-        {
-          is_temporarily_closed: true,
-          paused_until: restaurant.paused_until
-            ? new Date(restaurant.paused_until).toISOString()
-            : null,
+  const scheduleDate = new Date(payload.schedule_at);
+    try {
+      await assertScheduleAtAllowed({
+        scheduleAt: scheduleDate,
+        restaurant: {
+          id: restaurant.id,
+          schedule_order: Boolean(restaurant.schedule_order),
+          active: Boolean(restaurant.active),
+          paused_until: restaurant.paused_until,
           pause_message: restaurant.pause_message,
           pause_type: restaurant.pause_type,
-        }
-      );
+        },
+        restaurantConfig,
+        schedules: scheduleRows,
+        timeZone: sellingTz,
+      });
+    } catch (e) {
+      if (e instanceof ScheduleOrderValidationError) {
+        throw new PlaceOrderError(e.message, e.statusCode, e.code, e.details);
+      }
+      throw e;
     }
   }
 
@@ -936,7 +1029,6 @@ export async function executePlaceOrder(params: {
   const foodById = new Map(foodRows.map((row) => [Number(row.id), row]));
   const legacyVariationsByFoodId = await loadLegacyVariationsForFoodRows(foodRows);
   const orderAt = payload.schedule_at ? new Date(payload.schedule_at) : new Date();
-  const sellingTz = await getDefaultRestaurantTimeZone();
 
   const qtyNeededByFood = new Map<number, number>();
   for (const line of cartLines) {
@@ -1317,11 +1409,14 @@ export async function executePlaceOrder(params: {
     }
   }
 
-  let orderStatus = 'pending';
+  let orderStatus = fulfillmentHold ? 'pending_payment' : 'pending';
   let paymentStatus = 'unpaid';
   let storedPaymentMethod = payload.payment_method;
   if (payload.payment_method === 'wallet') {
     paymentStatus = 'paid';
+  }
+  if (fulfillmentHold) {
+    storedPaymentMethod = 'digital_payment';
   }
 
   let prepaidCheckout:
@@ -1376,7 +1471,7 @@ export async function executePlaceOrder(params: {
     };
   }
 
-  const order = await prisma.$transaction(async (tx) => {
+  const persistOrder = async (tx: Prisma.TransactionClient) => {
     const created = await tx.orders.create({
       data: {
         user_id: userId,
@@ -1412,7 +1507,7 @@ export async function executePlaceOrder(params: {
         extra_packaging_amount: extraPackaging,
         free_delivery_by: freeDelivery.free_delivery_by,
         is_guest: isGuest,
-        checked: payload.payment_method === 'digital_payment' && !prepaidCheckout,
+        checked: fulfillmentHold || (payload.payment_method === 'digital_payment' && !prepaidCheckout),
         otp: String(Math.floor(1000 + Math.random() * 9000)),
         pending: new Date(),
         confirmed: orderStatus === 'confirmed' ? new Date() : null,
@@ -1465,24 +1560,39 @@ export async function executePlaceOrder(params: {
     }
 
     return created;
-  });
+  };
 
-  if (prepaidCheckout) {
-    await attachCheckoutPaymentToOrder(prepaidCheckout.paymentRequestId, order.id);
-  }
+  const order = dbTx ? await persistOrder(dbTx) : await prisma.$transaction(persistOrder);
 
-  await clearCartAfterOrder({
+  const postCommitCart = {
     userId,
     isGuest,
     isBuyNow: payload.is_buy_now ?? false,
     cartIds: cartLines.map((l) => l.cart_id).filter(Boolean) as bigint[],
-  });
+  };
 
-  void markAbandonedCartRecovered({
-    userId,
-    isGuest,
-    orderId: order.id,
-  });
+  if (!deferPostCommitSideEffects) {
+    if (prepaidCheckout) {
+      const { finalizePaidCheckoutOrderLink } = await import(
+        '../../utils/payment/hypAtomicLegacyCheckoutLink'
+      );
+      await finalizePaidCheckoutOrderLink({
+        paymentRequestId: prepaidCheckout.paymentRequestId,
+        orderId: order.id,
+        userId,
+      });
+      const { runFulfillmentOutboxOnce } = await import('../../utils/payment/orderFulfillmentOutbox');
+      await runFulfillmentOutboxOnce(order.id, prepaidCheckout.paymentRequestId);
+    }
+
+    await clearCartAfterOrder(postCommitCart);
+
+    void markAbandonedCartRecovered({
+      userId,
+      isGuest,
+      orderId: order.id,
+    });
+  }
 
   return {
     order,
@@ -1491,6 +1601,7 @@ export async function executePlaceOrder(params: {
     taxAdded: taxResult.tax_to_add,
     delivery_charge: deliveryFee.delivery_charge,
     pricing,
+    postCommitCart: deferPostCommitSideEffects ? postCommitCart : undefined,
   };
 }
 

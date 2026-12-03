@@ -416,7 +416,14 @@ export function buildLatestOrderStatusFilter(
   };
 }
 
-/** PHP Order::scopeOrderScheduledIn(30) — scheduled within window or ASAP orders. */
+/** Scheduled delivery jobs visible to drivers (pool push + GET latest) this many minutes before `schedule_at`. */
+export const DRIVER_SCHEDULE_POOL_WINDOW_MINUTES = 45;
+
+export function passesDriverScheduleWindow(order: orders): boolean {
+  return passesScheduleWindow(order, DRIVER_SCHEDULE_POOL_WINDOW_MINUTES);
+}
+
+/** PHP Order::scopeOrderScheduledIn($interval) — scheduled within window or ASAP orders. */
 export function passesScheduleWindow(order: orders, intervalMinutes: number): boolean {
   if (!order.schedule_at || !order.created_at) return true;
 

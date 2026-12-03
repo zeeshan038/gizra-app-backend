@@ -39,6 +39,7 @@ import { createWalletTransaction } from '../../utils/consumer/walletTransactions
 import { emitOrderStatusRealtime } from '../../sockets/orderRealtime';
 import { notifyPosOfOrderChange } from '../../utils/pos/webhook/publisher';
 import { executePlaceOrder, placeOrderErrorToJsonBody, PlaceOrderError } from './placeOrderLogic';
+import { completePaidCheckoutSnapshot } from '../../utils/payment/completePaidCheckoutSnapshot';
 import { notPosWhere } from '../../utils/vendor/order/query';
 
 function resolveOrderUser(req: Request, payload: PlaceOrderInput): {
@@ -99,6 +100,8 @@ async function sendPlaceOrderCreatedResponse(
       order_type: orderResult.order_type,
       payment_method: orderResult.payment_method,
       order_amount: mappedOrder.order_amount,
+      scheduled: Boolean(orderResult.scheduled),
+      schedule_at: orderResult.schedule_at?.toISOString() ?? null,
     };
     void sendNewOrderNotification(notifyPayload);
   }
@@ -410,12 +413,35 @@ export const completeCheckoutPayment = async (req: Request, res: Response): Prom
     return res.status(403).json({ status: false, msg: 'Payment does not belong to this user' });
   }
 
+  if (!payment.is_paid) {
+    return res.status(402).json({
+      status: false,
+      msg: 'Payment not completed. Finish HyperPay checkout first.',
+    });
+  }
+
   if (payment.attribute === 'order' && payment.attribute_id && /^\d+$/.test(payment.attribute_id)) {
     const existingOrderId = BigInt(payment.attribute_id);
-    const existing = await prisma.orders.findFirst({
+    let existing = await prisma.orders.findFirst({
       where: { id: existingOrderId, user_id: userId },
     });
     if (existing) {
+      if (existing.order_status === 'pending_payment') {
+        const { recoverStuckPaidPendingPaymentOrder } = await import(
+          '../../utils/payment/confirmHyperPayPayment'
+        );
+        await recoverStuckPaidPendingPaymentOrder(paymentRequestId);
+        existing =
+          (await prisma.orders.findFirst({
+            where: { id: existingOrderId, user_id: userId },
+          })) ?? existing;
+      }
+      if (existing.payment_status !== 'paid') {
+        return res.status(402).json({
+          status: false,
+          msg: 'Payment verified but order activation is still processing',
+        });
+      }
       return res.status(200).json({
         status: true,
         msg: 'Order already created for this payment',
@@ -428,33 +454,12 @@ export const completeCheckoutPayment = async (req: Request, res: Response): Prom
       });
     }
   }
-
-  if (!payment.is_paid) {
-    return res.status(402).json({
-      status: false,
-      msg: 'Payment not completed. Finish HyperPay checkout first.',
-    });
-  }
   if (payment.attribute !== 'order_checkout') {
     return res.status(403).json({
       status: false,
       msg: 'Payment is not a checkout payment or was already used',
     });
   }
-
-  const stored = getStoredCheckoutPayload(payment);
-  if (!stored) {
-    return res.status(403).json({
-      status: false,
-      msg: 'Checkout snapshot missing on this payment. Call POST /consumer/order/place with the same checkout body and payment_request_id.',
-    });
-  }
-
-  const orderPayload: PlaceOrderInput = {
-    ...stored,
-    payment_method: 'digital_payment',
-    payment_request_id: paymentRequestId,
-  };
 
   const userProfile = await prisma.users.findUnique({
     where: { id: BigInt(userId) },
@@ -468,13 +473,40 @@ export const completeCheckoutPayment = async (req: Request, res: Response): Prom
   });
 
   try {
-    const placed = await executePlaceOrder({
-      payload: orderPayload,
+    const completed = await completePaidCheckoutSnapshot({
+      payment,
       userId,
-      isGuest: false,
-      user: userProfile ?? undefined,
+      userProfile: userProfile ?? undefined,
     });
-    return sendPlaceOrderCreatedResponse(res, placed, orderPayload);
+    const order = await prisma.orders.findUnique({ where: { id: completed.orderId } });
+    if (!order) {
+      return res.status(500).json({ status: false, msg: 'Order not found after completion' });
+    }
+    if (!completed.created) {
+      return res.status(200).json({
+        status: true,
+        msg: 'Order already created for this payment',
+        order_id: order.id.toString(),
+        data: {
+          id: order.id.toString(),
+          payment_status: order.payment_status,
+          order_status: order.order_status,
+        },
+      });
+    }
+    const { runFulfillmentOutboxOnce } = await import('../../utils/payment/orderFulfillmentOutbox');
+    await runFulfillmentOutboxOnce(order.id, paymentRequestId);
+    return res.status(201).json({
+      status: true,
+      msg: 'Order placed successfully',
+      order_id: order.id.toString(),
+      data: {
+        id: order.id.toString(),
+        payment_status: order.payment_status,
+        order_status: order.order_status,
+        payment_method: order.payment_method,
+      },
+    });
   } catch (e: unknown) {
     if (e instanceof PlaceOrderError) {
       return res.status(e.statusCode).json(placeOrderErrorToJsonBody(e));
@@ -512,6 +544,17 @@ export const attachCheckoutPayment = async (req: Request, res: Response): Promis
   }
 
   try {
+    const existing = await prisma.orders.findFirst({
+      where: { id: orderId, user_id: userId },
+    });
+    if (existing?.payment_status === 'paid') {
+      return res.status(200).json({
+        status: true,
+        msg: 'Order is already paid',
+        order_id: orderId.toString(),
+        payment_status: 'paid',
+      });
+    }
     await attachPaidCheckoutToExistingOrder({
       userId,
       orderId,
@@ -533,10 +576,25 @@ export const attachCheckoutPayment = async (req: Request, res: Response): Promis
 /**
  * @Description Track a single order (restaurant, driver, status timeline fields)
  * @Route GET /api/consumer/order/track
- * @Query order_id, guest_id + contact_number (guest)
+ * @Query order_id or payment_request_id (legacy alias: payment_id), guest_id + contact_number (guest)
  */
 export const trackOrder = async (req: Request, res: Response): Promise<any> => {
-  const validated = trackOrderQuerySchema.validate(req.query, { stripUnknown: true });
+  const { payment_id, ...query } = req.query;
+  if (payment_id !== undefined) {
+    const legacyPaymentId = typeof payment_id === 'string' ? payment_id.trim() : payment_id;
+    const paymentRequestId = query.payment_request_id;
+    if (paymentRequestId !== undefined && (
+      typeof paymentRequestId !== 'string' || paymentRequestId.trim() !== legacyPaymentId
+    )) {
+      return res.status(400).json({
+        status: false,
+        msg: 'payment_id and payment_request_id must match when both are provided',
+      });
+    }
+    query.payment_request_id = legacyPaymentId;
+  }
+
+  const validated = trackOrderQuerySchema.validate(query, { stripUnknown: true });
   if (validated.error) {
     return res.status(400).json({
       status: false,
@@ -544,8 +602,9 @@ export const trackOrder = async (req: Request, res: Response): Promise<any> => {
     });
   }
 
-  const { order_id, guest_id, contact_number } = validated.value as {
-    order_id: string | number;
+  const { order_id, payment_request_id, guest_id, contact_number } = validated.value as {
+    order_id?: string | number;
+    payment_request_id?: string;
     guest_id?: number;
     contact_number?: string;
   };
@@ -565,7 +624,29 @@ export const trackOrder = async (req: Request, res: Response): Promise<any> => {
   const identity = resolveConsumerOrderUser(req, res, guest_id);
   if (!identity) return;
 
-  const orderId = parseOrderIdParam(order_id);
+  let resolvedOrderParam = order_id;
+  if (payment_request_id) {
+    if (identity.isGuest) {
+      return res.status(401).json({ status: false, msg: 'Login required to track by payment' });
+    }
+    const payment = await findPaymentRequestById(payment_request_id);
+    if (!payment || payment.payer_id !== String(identity.userId)) {
+      return res.status(404).json({ status: false, msg: 'Payment not found' });
+    }
+    if (payment.attribute === 'order' && payment.attribute_id && /^\d+$/.test(payment.attribute_id)) {
+      resolvedOrderParam = payment.attribute_id;
+    } else {
+      return res.status(404).json({
+        status: false,
+        msg: 'No order linked to this payment yet',
+      });
+    }
+  }
+
+  if (resolvedOrderParam == null) {
+    return res.status(400).json({ status: false, msg: 'order_id is required' });
+  }
+  const orderId = parseOrderIdParam(resolvedOrderParam);
   if (!orderId) {
     return res.status(400).json({ status: false, msg: 'Invalid order_id' });
   }

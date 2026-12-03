@@ -1,27 +1,29 @@
 import { Request, Response } from 'express';
-import {
-  dispatchPaymentHook,
-} from '../../utils/payment/orderDigitalPaymentHooks';
 import { getPaymentPublicBaseUrl } from '../../utils/payment/hyperPayConfig';
-import {
-  hyperPayCreateSignedCheckoutUrl,
-  hyperPayVerifyCallback,
-  isHyperPaySuccessCCode,
-} from '../../utils/payment/hyperPayService';
+import { hyperPayCreateSignedCheckoutUrl } from '../../utils/payment/hyperPayService';
 import {
   findPaymentRequestById,
   findUnpaidPaymentRequest,
-  markPaymentRequestPaid,
   updatePaymentRequestGatewaySign,
 } from '../../utils/payment/paymentRequestRepository';
 import { hyperPayLog, sanitizeHypParams } from '../../utils/payment/hyperPayLogger';
+import { confirmAndCompleteHyperPayPayment } from '../../utils/payment/confirmHyperPayPayment';
+import { dispatchPaymentHook } from '../../utils/payment/orderDigitalPaymentHooks';
+import { isHyperPaySuccessCCode } from '../../utils/payment/hyperPayService';
+import { isHyperPayFinancialSuccessCCode } from '../../utils/payment/hypPaymentValidation';
 
 const STORED_METHOD = 'hypay';
 
-function buildFinalRedirect(payment: Awaited<ReturnType<typeof findPaymentRequestById>>, flag: 'success' | 'fail') {
+function buildFinalRedirect(
+  payment: Awaited<ReturnType<typeof findPaymentRequestById>>,
+  flag: 'success' | 'fail' | 'pending',
+  extras?: Record<string, string>
+) {
   if (!payment) return null;
 
-  const isPaymentFirst = payment.attribute === 'order_checkout';
+  const isPaymentFirst =
+    payment.attribute === 'order_checkout' ||
+    (payment.additional_data ?? '').includes('payment_first');
   const tokenString = isPaymentFirst
     ? `payment_method=${payment.payment_method ?? STORED_METHOD}&&payment_request_id=${payment.id}&&checkout_flow=payment_first&&transaction_reference=${payment.transaction_id ?? ''}`
     : `payment_method=${payment.payment_method ?? STORED_METHOD}&&order_id=${payment.attribute_id ?? ''}&&checkout_flow=order_first&&transaction_reference=${payment.transaction_id ?? ''}`;
@@ -37,15 +39,25 @@ function buildFinalRedirect(payment: Awaited<ReturnType<typeof findPaymentReques
         ? `&&payment_request_id=${encodeURIComponent(payment.id)}&&requires_place_order=1&&checkout_flow=payment_first`
         : flag === 'success' && payment.attribute === 'order' && payment.attribute_id
           ? `&&order_id=${encodeURIComponent(payment.attribute_id)}&&checkout_flow=order_first`
-          : '';
-    return `${payment.external_redirect_link}${sep}flag=${flag}&&token=${encodeURIComponent(token)}${extra}`;
+          : flag === 'pending'
+            ? `&&payment_request_id=${encodeURIComponent(payment.id)}&&payment_status=pending`
+            : '';
+    const more = extras
+      ? Object.entries(extras)
+          .map(([k, v]) => `&&${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+          .join('')
+      : '';
+    return `${payment.external_redirect_link}${sep}flag=${flag}&&token=${encodeURIComponent(token)}${extra}${more}`;
   }
   return null;
 }
 
-function htmlResultPage(flag: 'success' | 'fail'): string {
+function htmlResultPage(flag: 'success' | 'fail' | 'pending'): string {
   if (flag === 'success') {
     return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment Successful</title></head><body style="font-family:sans-serif;text-align:center;padding:2rem;background:#f8fff8"><h2 style="color:#2a7a2a">&#10003; Payment Successful</h2><p>Your order has been confirmed. You may close this window.</p></body></html>`;
+  }
+  if (flag === 'pending') {
+    return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment Processing</title></head><body style="font-family:sans-serif;text-align:center;padding:2rem;background:#fffef8"><h2>Payment processing</h2><p>We are confirming your payment. Please wait or return to the app.</p></body></html>`;
   }
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment Failed</title></head><body style="font-family:sans-serif;text-align:center;padding:2rem;background:#fff8f8"><h2 style="color:#b00020">&#10007; Payment Failed</h2><p>Your payment could not be processed. Please try again.</p></body></html>`;
 }
@@ -56,9 +68,14 @@ function htmlDeepLinkRedirect(deepLink: string): string {
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><script>window.location.replace("${safe}");</script></head><body></body></html>`;
 }
 
-async function sendFinalResponse(res: Response, paymentId: string, flag: 'success' | 'fail') {
+async function sendFinalResponse(
+  res: Response,
+  paymentId: string,
+  flag: 'success' | 'fail' | 'pending',
+  extras?: Record<string, string>
+) {
   const payment = await findPaymentRequestById(paymentId);
-  const redirect = buildFinalRedirect(payment, flag);
+  const redirect = buildFinalRedirect(payment, flag, extras);
   hyperPayLog('final_response', {
     payment_id: paymentId,
     flag,
@@ -79,14 +96,16 @@ async function sendFinalResponse(res: Response, paymentId: string, flag: 'succes
       redirectHost = null;
     }
     if (redirectHost === ourHost) {
-      return res.status(flag === 'success' ? 200 : 402).type('html').send(htmlResultPage(flag));
+      const code = flag === 'success' ? 200 : flag === 'pending' ? 202 : 402;
+      return res.status(code).type('html').send(htmlResultPage(flag));
     }
     if (scheme && scheme !== 'http' && scheme !== 'https') {
       return res.status(200).type('html').send(htmlDeepLinkRedirect(redirect));
     }
     return res.redirect(302, redirect);
   }
-  return res.status(flag === 'success' ? 200 : 402).type('html').send(htmlResultPage(flag));
+  const code = flag === 'success' ? 200 : flag === 'pending' ? 202 : 402;
+  return res.status(code).type('html').send(htmlResultPage(flag));
 }
 
 /**
@@ -157,13 +176,16 @@ export const hyperPaySuccess = async (req: Request, res: Response): Promise<any>
   const missingHypFields =
     Object.keys(hypParams).length === 0 || hypParams.Order == null || hypParams.Order === '';
 
-  // HyP portal connectivity probe: empty request, no payment_id.
   if (!paymentId && missingHypFields) {
     hyperPayLog('success_skip', { reason: 'connectivity_test' });
     return res.status(200).type('html').send('<html><body><p>OK</p></body></html>');
   }
 
-  // Browser hit SuccessUrl with only our payment_id (no Order/CCode/Sign) — common in WebView.
+  const resolvedId = paymentId || String(hypParams.Order ?? '');
+  if (!resolvedId) {
+    return res.status(402).type('html').send(htmlResultPage('fail'));
+  }
+
   if (paymentId && missingHypFields) {
     const payment = await findPaymentRequestById(paymentId);
     hyperPayLog('success_incomplete_redirect', {
@@ -173,15 +195,16 @@ export const hyperPaySuccess = async (req: Request, res: Response): Promise<any>
       method: req.method,
     });
     if (payment?.is_paid) {
-      return sendFinalResponse(res, payment.id, 'success');
+      return sendFinalResponse(res, payment.id, 'success', {
+        order_id: payment.attribute_id ?? '',
+      });
     }
     if (payment && !payment.is_paid) {
-      return sendFinalResponse(res, payment.id, 'fail');
+      return sendFinalResponse(res, payment.id, 'pending');
     }
-    return res.status(402).type('html').send(htmlResultPage('fail'));
+    return res.status(202).type('html').send(htmlResultPage('pending'));
   }
 
-  const resolvedId = paymentId || String(hypParams.Order ?? '');
   const payment = await findPaymentRequestById(resolvedId);
   if (!payment) {
     hyperPayLog('success_payment_not_found', { resolved_id: resolvedId });
@@ -192,44 +215,31 @@ export const hyperPaySuccess = async (req: Request, res: Response): Promise<any>
     await updatePaymentRequestGatewaySign(payment.id, String(hypParams.Sign));
   }
 
-  const verified = await hyperPayVerifyCallback(hypParams);
-  if (!verified) {
-    hyperPayLog('success_verify_failed', {
-      payment_id: payment.id,
-      order_id: payment.attribute_id,
-      ccode: hypParams.CCode ?? null,
-    });
+  if (!isHyperPayFinancialSuccessCCode(hypParams.CCode)) {
+    if (!payment.is_paid) {
+      await dispatchPaymentHook(payment.failure_hook, payment);
+    }
     return sendFinalResponse(res, payment.id, 'fail');
   }
 
-  if (isHyperPaySuccessCCode(hypParams.CCode)) {
-    if (!payment.is_paid) {
-      await markPaymentRequestPaid({
-        id: payment.id,
-        payment_method: STORED_METHOD,
-        transaction_id: hypParams.Id != null ? String(hypParams.Id) : null,
-        gateway_callback_url: hypParams.Sign != null ? String(hypParams.Sign) : null,
-      });
-      const fresh = await findPaymentRequestById(payment.id);
-      if (fresh) await dispatchPaymentHook(fresh.success_hook, fresh);
-    }
-    hyperPayLog('success_paid', {
-      payment_id: payment.id,
-      order_id: payment.attribute_id,
-      ccode: hypParams.CCode ?? null,
-    });
-    return sendFinalResponse(res, payment.id, 'success');
-  }
-
-  hyperPayLog('success_declined_ccode', {
-    payment_id: payment.id,
-    order_id: payment.attribute_id,
-    ccode: hypParams.CCode ?? null,
+  const result = await confirmAndCompleteHyperPayPayment({
+    paymentRequestId: payment.id,
+    hypParams,
+    source: 'success',
   });
-  if (!payment.is_paid) {
-    await dispatchPaymentHook(payment.failure_hook, payment);
+
+  if (!result.ok) {
+    return sendFinalResponse(res, payment.id, 'pending');
   }
-  return sendFinalResponse(res, payment.id, 'fail');
+  if (result.status === 'pending') {
+    return sendFinalResponse(res, payment.id, 'pending');
+  }
+  if (result.status === 'failed') {
+    return sendFinalResponse(res, payment.id, 'fail');
+  }
+  return sendFinalResponse(res, payment.id, 'success', {
+    order_id: result.orderId ?? '',
+  });
 };
 
 /**
@@ -271,6 +281,12 @@ export const hyperPayFailed = async (req: Request, res: Response): Promise<any> 
     already_paid: payment.is_paid,
   });
 
+  if (payment.is_paid) {
+    return sendFinalResponse(res, payment.id, 'success', {
+      order_id: payment.attribute_id ?? '',
+    });
+  }
+
   if (!payment.is_paid) {
     await dispatchPaymentHook(payment.failure_hook, payment);
   }
@@ -307,39 +323,35 @@ export const hyperPayWebhook = async (req: Request, res: Response): Promise<any>
     await updatePaymentRequestGatewaySign(payment.id, String(responseData.Sign));
   }
 
-  const ccode = responseData.CCode;
-  const isSuccess = isHyperPaySuccessCCode(ccode);
-  const verified = await hyperPayVerifyCallback(responseData);
+  const isSuccess = isHyperPayFinancialSuccessCCode(responseData.CCode);
 
-  if (!verified) {
-    hyperPayLog('notify_verify_failed', {
-      payment_id: payment.id,
-      ccode,
-      is_success_ccode: isSuccess,
-    });
-    if (isSuccess) return res.status(400).send('Invalid signature');
+  if (!isSuccess) {
+    if (!payment.is_paid) {
+      await dispatchPaymentHook(payment.failure_hook, payment);
+    }
+    const accept = String(req.headers.accept ?? '');
+    if (accept.includes('text/html')) {
+      return sendFinalResponse(res, payment.id, 'fail');
+    }
+    return res.status(200).send('OK');
   }
 
-  if (isSuccess) {
-    if (!payment.is_paid) {
-      await markPaymentRequestPaid({
-        id: payment.id,
-        payment_method: STORED_METHOD,
-        transaction_id: responseData.Id != null ? String(responseData.Id) : null,
-        gateway_callback_url: responseData.Sign != null ? String(responseData.Sign) : null,
-      });
-      const fresh = await findPaymentRequestById(payment.id);
-      if (fresh) await dispatchPaymentHook(fresh.success_hook, fresh);
-    }
-    hyperPayLog('notify_success', { payment_id: payment.id, order_id: payment.attribute_id, ccode });
-  } else if (!payment.is_paid) {
-    hyperPayLog('notify_declined', { payment_id: payment.id, order_id: payment.attribute_id, ccode });
-    await dispatchPaymentHook(payment.failure_hook, payment);
+  const result = await confirmAndCompleteHyperPayPayment({
+    paymentRequestId: payment.id,
+    hypParams: responseData,
+    source: 'notify',
+  });
+
+  if (!result.ok) {
+    return res.status(400).send(result.message);
   }
 
   const accept = String(req.headers.accept ?? '');
   if (accept.includes('text/html')) {
-    return sendFinalResponse(res, payment.id, isSuccess ? 'success' : 'fail');
+    const flag = result.status === 'paid' ? 'success' : result.status === 'pending' ? 'pending' : 'fail';
+    return sendFinalResponse(res, payment.id, flag, {
+      order_id: result.status === 'paid' ? result.orderId ?? '' : '',
+    });
   }
   return res.status(200).send('OK');
 };

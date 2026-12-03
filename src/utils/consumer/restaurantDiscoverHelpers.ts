@@ -7,6 +7,7 @@ import {
   restaurantAvailabilityResponseFields,
   type RestaurantAvailability,
 } from './restaurantAvailability';
+import type { ConsumerScheduleOrderFields } from './scheduleOrder';
 
 export {
   availabilityMapForRestaurants,
@@ -162,6 +163,7 @@ export const DISCOVER_RESTAURANT_SELECT = {
   paused_until: true,
   pause_message: true,
   pause_type: true,
+  schedule_order: true,
 } as const;
 
 export type DiscoverRestaurantRow = {
@@ -181,6 +183,7 @@ export type DiscoverRestaurantRow = {
   paused_until: Date | null;
   pause_message: string | null;
   pause_type: string | null;
+  schedule_order: boolean;
 };
 
 /** Home / discover cards (Popular, Latest, etc.). */
@@ -190,6 +193,7 @@ export function formatDiscoverRestaurant(
     distanceKm?: number | null;
     open?: boolean;
     availability?: RestaurantAvailability;
+    scheduleFields?: ConsumerScheduleOrderFields;
   }
 ) {
   const distance =
@@ -224,6 +228,7 @@ export function formatDiscoverRestaurant(
     longitude: r.longitude ?? null,
     order_count: Number(r.order_count),
     ...availability,
+  ...(options?.scheduleFields ?? {}),
     distance,
     distance_text: distance != null ? `${distance} km` : null,
   };
@@ -349,6 +354,7 @@ export function formatMapRestaurant(
     distanceKm?: number | null;
     open?: boolean;
     availability?: RestaurantAvailability;
+    scheduleFields?: ConsumerScheduleOrderFields;
   }
 ) {
   const position = parseRestaurantCoordinates(r.latitude, r.longitude);
@@ -378,6 +384,7 @@ export function formatMapRestaurant(
     latitude: position?.latitude ?? null,
     longitude: position?.longitude ?? null,
     ...availability,
+    ...(options?.scheduleFields ?? {}),
     distance,
     distance_text: distance != null ? `${distance} km` : null,
   };

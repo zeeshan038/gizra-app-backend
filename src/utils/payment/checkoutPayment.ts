@@ -1,6 +1,4 @@
-import { Prisma } from '@prisma/client';
 import prisma from '../../config/database';
-import { sendNewOrderNotification } from '../notifications/sendNewOrderNotification';
 import { findPaymentRequestById, type PaymentRequestRow } from './paymentRequestRepository';
 import type { PlaceOrderInput } from '../../schemas/consumer/Order';
 
@@ -41,6 +39,29 @@ export async function assertPaidCheckoutPayment(params: {
   userId: number;
   orderAmount: number;
 }) {
+  const { resolvePlacePaymentContext } = await import('./hypPlaceOrderPayment');
+  const ctx = await resolvePlacePaymentContext({
+    paymentRequestId: params.paymentRequestId,
+    userId: params.userId,
+    orderAmount: params.orderAmount,
+  });
+  if (ctx.mode === 'order_checkout') {
+    return ctx.payment;
+  }
+  if (ctx.mode === 'linked_order') {
+    throw new CheckoutPaymentError(
+      'Payment is already linked to an order; wait for backend confirmation or use payment-status'
+    );
+  }
+  throw new CheckoutPaymentError(ctx.message);
+}
+
+export async function assertPaidPaymentForAttach(params: {
+  paymentRequestId: string;
+  userId: number;
+  orderId: bigint;
+  orderAmount: number;
+}) {
   const payment = await findPaymentRequestById(params.paymentRequestId.trim());
   if (!payment) {
     throw new CheckoutPaymentError('Payment not found');
@@ -48,16 +69,25 @@ export async function assertPaidCheckoutPayment(params: {
   if (!payment.is_paid) {
     throw new CheckoutPaymentError('Payment not completed');
   }
-  if (payment.attribute !== 'order_checkout') {
-    throw new CheckoutPaymentError('Payment already used or invalid for checkout');
-  }
   if (payment.payer_id !== String(params.userId)) {
     throw new CheckoutPaymentError('Payment does not belong to this user');
   }
   if (Math.abs(payment.payment_amount - params.orderAmount) > AMOUNT_TOLERANCE) {
     throw new CheckoutPaymentError('Order total does not match paid amount');
   }
-  return payment;
+  if (payment.attribute === 'order_checkout') {
+    return payment;
+  }
+  if (payment.attribute === 'order') {
+    if (!payment.attribute_id) {
+      throw new CheckoutPaymentError('Payment already used or invalid for checkout');
+    }
+    if (payment.attribute_id !== params.orderId.toString()) {
+      throw new CheckoutPaymentError('Payment is linked to a different order');
+    }
+    return payment;
+  }
+  throw new CheckoutPaymentError('Payment already used or invalid for checkout');
 }
 
 /** Latest paid checkout not yet linked to an order (payment-first flow). */
@@ -98,20 +128,6 @@ export async function attachCheckoutPaymentToOrder(
   `;
 }
 
-async function updateUnpaidOrderPayment(orderId: bigint, paymentMethod: string) {
-  await prisma.order_payments.updateMany({
-    where: {
-      order_id: new Prisma.Decimal(orderId.toString()),
-      payment_status: 'unpaid',
-    },
-    data: {
-      payment_status: 'paid',
-      payment_method: paymentMethod,
-      updated_at: new Date(),
-    },
-  });
-}
-
 /**
  * Recovery when HyperPay succeeded but place order ran without payment_request_id.
  */
@@ -131,49 +147,46 @@ export async function attachPaidCheckoutToExistingOrder(params: {
     throw new CheckoutPaymentError('Order not found');
   }
   if (order.payment_status === 'paid') {
-    throw new CheckoutPaymentError('Order is already paid');
+    return;
   }
   if (order.order_status === 'canceled' || order.order_status === 'failed') {
     throw new CheckoutPaymentError('Order cannot be paid');
   }
 
-  const payment = await assertPaidCheckoutPayment({
+  const payment = await assertPaidPaymentForAttach({
     paymentRequestId: params.paymentRequestId,
     userId: params.userId,
+    orderId: params.orderId,
     orderAmount: Number(order.order_amount) || 0,
   });
 
-  const payMethod = payment.payment_method ?? STORED_PAYMENT_METHOD;
+  if (payment.attribute === 'order' && order.order_status === 'pending_payment') {
+    const { activateVerifiedPaidOrderPayment } = await import('./hypOrderPaymentActivation');
+    const ok = await activateVerifiedPaidOrderPayment(payment, { allowInternalRecovery: true });
+    if (!ok) {
+      throw new CheckoutPaymentError('Payment verified but order activation is still processing');
+    }
+    return;
+  }
 
-  await prisma.orders.update({
-    where: { id: params.orderId },
-    data: {
-      payment_status: 'paid',
-      payment_method:
-        order.payment_method === 'partial_payment' ? order.payment_method : payMethod,
-      checked: false,
-      updated_at: new Date(),
-    },
+  const { finalizePaidCheckoutOrderLink } = await import('./hypAtomicLegacyCheckoutLink');
+  await finalizePaidCheckoutOrderLink({
+    paymentRequestId: params.paymentRequestId,
+    orderId: params.orderId,
+    userId: params.userId,
   });
 
-  await attachCheckoutPaymentToOrder(params.paymentRequestId, params.orderId);
-  await updateUnpaidOrderPayment(params.orderId, payMethod);
+  const linked = await findPaymentRequestById(params.paymentRequestId);
+  if (!linked) {
+    throw new CheckoutPaymentError('Payment not found after link');
+  }
 
-  const restaurant = await prisma.restaurants.findUnique({
-    where: { id: BigInt(Number(order.restaurant_id)) },
-    select: { vendor_id: true },
-  });
-  if (restaurant?.vendor_id) {
-    void sendNewOrderNotification(
-      {
-        order_id: params.orderId.toString(),
-        restaurant_id: Number(order.restaurant_id),
-        vendor_id: Number(restaurant.vendor_id),
-        order_type: order.order_type ?? 'delivery',
-        payment_method: payMethod,
-        order_amount: Number(order.order_amount) || 0,
-      },
-      { skipVendorSocket: false }
-    );
+  const { activateVerifiedPaidOrderPayment } = await import('./hypOrderPaymentActivation');
+  const ok = await activateVerifiedPaidOrderPayment(
+    { ...linked, attribute: 'order', attribute_id: params.orderId.toString() },
+    { allowInternalRecovery: true }
+  );
+  if (!ok) {
+    throw new CheckoutPaymentError('Payment verified but order activation is still processing');
   }
 }

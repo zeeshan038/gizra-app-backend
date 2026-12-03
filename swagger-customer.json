@@ -3138,7 +3138,15 @@
               },
               {
                 "type": "object",
+                "required": [
+                  "isCompleted"
+                ],
                 "properties": {
+                  "isCompleted": {
+                    "type": "boolean",
+                    "description": "True when the customer has a non-blank phone number on their profile.",
+                    "example": true
+                  },
                   "userinfo": {
                     "type": "object",
                     "nullable": true
@@ -11443,7 +11451,7 @@
       "ConsumerOrderTrackOrderId": {
         "name": "order_id",
         "in": "query",
-        "required": true,
+        "required": false,
         "schema": {
           "type": "string",
           "example": "100072"
@@ -21324,8 +21332,46 @@
           }
         },
         "tags": [
+          "Consumer Digital Payment (HyperPay)",
           "Consumer Orders"
-        ]
+        ],
+        "summary": "Attach verified paid checkout to existing unpaid order",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "order_id",
+                  "payment_request_id"
+                ],
+                "properties": {
+                  "order_id": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^\\d+$"
+                      }
+                    ]
+                  },
+                  "payment_request_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/consumer/order/complete-checkout-payment": {
@@ -21476,13 +21522,39 @@
           }
         },
         "tags": [
+          "Consumer Digital Payment (HyperPay)",
           "Consumer Orders"
-        ]
+        ],
+        "summary": "Complete legacy payment-first checkout after HYP success",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "payment_request_id"
+                ],
+                "properties": {
+                  "payment_request_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/consumer/order/generate-payment-link": {
       "post": {
-        "description": "Requires a logged-in **registered** customer (guest JWT is rejected).\n\nCreates or reuses a row in `payment_requests` and returns a URL on **this backend** (`/payment/hyperpay/pay?payment_id=…`). Opening that URL redirects the browser to HyperPay.\n\nTypical `payment_method` value from the PHP app: `hyper_pay`.\n\n`callback` is your app deep link or web URL; after payment the user is sent back with `flag=success|fail` and a base64 `token` (same idea as legacy PHP).",
+        "description": "Requires a logged-in **registered** customer (guest JWT is rejected).\n\nCreates or reuses a row in `payment_requests` and returns a URL on **this backend** (`/payment/hyperpay/pay?payment_id=…`). Opening that URL redirects the browser to HyperPay.\n\nTypical `payment_method` value from the PHP app: `hyper_pay`.\n\n`callback` is your app deep link or web URL; after payment the user is sent back with `flag=success|fail` and a base64 `token` (same idea as legacy PHP).\n\n**Payment-first (no order_id):** full checkout body + hyper_pay; may return order_id when pending-order checkout is enabled server-side.\n**B2:** pass order_id for unpaid order.",
         "responses": {
           "200": {
             "description": "Open `redirect_link` in WebView or browser.",
@@ -21583,6 +21655,15 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Customer-scoped checkout idempotency (payment-first flow)."
           }
         ],
         "requestBody": {
@@ -21605,7 +21686,7 @@
     },
     "/consumer/order/track": {
       "get": {
-        "description": "Track order screen — single order with restaurant, driver, status timestamps, and delivery address. Legacy PHP: GET customer/order/track. Guest: query is_guest=true, guest_id, contact_number (must match delivery_address.contact_person_number).",
+        "description": "Track order screen — single order with restaurant, driver, status timestamps, and delivery address. Legacy PHP: GET customer/order/track. Guest: query is_guest=true, guest_id, contact_number (must match delivery_address.contact_person_number).\n\nUse order_id or track by payment. The payment_request_id parameter accepts the legacy alias payment_id. If both payment parameters are supplied, they must match. Payment tracking requires the authenticated owner.",
         "responses": {
           "200": {
             "description": "Order tracking payload",
@@ -21744,6 +21825,7 @@
           }
         },
         "tags": [
+          "Consumer Digital Payment (HyperPay)",
           "Consumer Orders"
         ],
         "security": [
@@ -21766,6 +21848,26 @@
           },
           {
             "$ref": "#/components/parameters/ConsumerOrderTrackContactNumber"
+          },
+          {
+            "name": "payment_request_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Payment request UUID. Requires the authenticated owner. Use without order_id."
+          },
+          {
+            "name": "payment_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Legacy alias for payment_request_id. If both are supplied, their values must match."
           }
         ]
       }
@@ -29145,6 +29247,7 @@
                     "f_name": "John",
                     "l_name": "Doe",
                     "phone": "+1234567890",
+                    "isCompleted": true,
                     "email": "john@example.com",
                     "image": null,
                     "is_phone_verified": 1,
@@ -31024,6 +31127,67 @@
           },
           "400": {
             "description": "Invalid signature"
+          }
+        }
+      }
+    },
+    "/consumer/order/payment-status": {
+      "get": {
+        "tags": [
+          "Consumer Digital Payment (HyperPay)"
+        ],
+        "summary": "Checkout payment lifecycle status",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "payment_request_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean"
+                    },
+                    "payment_request_id": {
+                      "type": "string"
+                    },
+                    "payment_status": {
+                      "type": "string",
+                      "enum": [
+                        "awaiting_payment",
+                        "unresolved",
+                        "failed",
+                        "paid_processing",
+                        "confirmed"
+                      ]
+                    },
+                    "order_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

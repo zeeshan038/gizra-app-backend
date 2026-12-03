@@ -19,6 +19,7 @@ export async function generateOrderPaymentLink(params: {
   if (!route) {
     throw new Error(`Payment method ${params.paymentMethod} is not supported`);
   }
+  const base = getPaymentPublicBaseUrl();
 
   const order = await prisma.orders.findFirst({
     where: {
@@ -67,7 +68,6 @@ export async function generateOrderPaymentLink(params: {
     payment_platform: params.paymentPlatform,
   });
 
-  const base = getPaymentPublicBaseUrl();
   const redirect_link = `${base}${route}?payment_id=${paymentId}`;
   return { redirect_link, payment_id: paymentId };
 }
@@ -83,6 +83,8 @@ export async function generateCheckoutPaymentLink(params: {
   payer: { name: string; email: string; phone: string };
   /** Saved on payment_requests.additional_data for POST /complete-checkout-payment. */
   checkoutPayload?: Record<string, unknown>;
+  /** When set, payment is linked to an existing pending_payment order. */
+  pendingOrderId?: string;
 }) {
   const route = GATEWAY_ROUTE[params.paymentMethod];
   if (!route) {
@@ -91,6 +93,7 @@ export async function generateCheckoutPaymentLink(params: {
   if (params.orderAmount <= 0) {
     throw new Error('Payment amount can not be 0');
   }
+  const base = getPaymentPublicBaseUrl();
 
   const [businessName, logoSetting, currencyCode] = await Promise.all([
     getBusinessSetting('business_name'),
@@ -98,6 +101,7 @@ export async function generateCheckoutPaymentLink(params: {
     getBusinessSetting('currency'),
   ]);
 
+  const usePendingOrder = Boolean(params.pendingOrderId);
   const paymentId = await createPaymentRequest({
     payer_id: String(params.userId),
     receiver_id: String(params.restaurantId),
@@ -109,7 +113,7 @@ export async function generateCheckoutPaymentLink(params: {
     additional_data: {
       business_name: businessName,
       business_logo: logoSetting,
-      checkout_flow: 'payment_first',
+      checkout_flow: usePendingOrder ? 'payment_first_pending_order' : 'payment_first',
       ...(params.checkoutPayload ? { checkout_payload: params.checkoutPayload } : {}),
     },
     payer_information: {
@@ -119,11 +123,11 @@ export async function generateCheckoutPaymentLink(params: {
     },
     receiver_information: { name: 'receiver_name', image: 'example.png' },
     external_redirect_link: params.callback,
-    attribute: 'order_checkout',
+    attribute: usePendingOrder ? 'order' : 'order_checkout',
+    attribute_id: usePendingOrder ? params.pendingOrderId : undefined,
     payment_platform: params.paymentPlatform,
   });
 
-  const base = getPaymentPublicBaseUrl();
   const redirect_link = `${base}${route}?payment_id=${paymentId}`;
   return { redirect_link, payment_id: paymentId };
 }
@@ -144,6 +148,7 @@ export async function generateWalletAddFundLink(params: {
   if (params.amount <= 0) {
     throw new Error('Payment amount can not be 0');
   }
+  const base = getPaymentPublicBaseUrl();
 
   const now = new Date();
   const walletPayment = await prisma.wallet_payments.create({
@@ -187,7 +192,6 @@ export async function generateWalletAddFundLink(params: {
     payment_platform: params.paymentPlatform,
   });
 
-  const base = getPaymentPublicBaseUrl();
   const redirect_link = `${base}${route}?payment_id=${paymentId}`;
   return { redirect_link, payment_id: paymentId };
 }

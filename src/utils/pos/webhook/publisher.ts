@@ -3,6 +3,7 @@ import { orders, Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
 import { connectionSupportsEvent, findActivePosConnection } from '../connections/repository';
 import { buildPosOrderWebhookPayload, PosWebhookEvent } from './payload';
+import { stablePosEventId } from '../../payment/orderFulfillmentOutbox';
 
 const MAX_ATTEMPTS = 8;
 
@@ -19,9 +20,28 @@ export async function enqueuePosOrderWebhook(input: {
     return { enqueued: false, reason: 'event_not_subscribed' };
   }
 
-  const eventId = `evt_${crypto.randomBytes(16).toString('hex')}`;
+  const orderIdStr = String(input.orderId);
+  const eventId =
+    input.event === 'order.created'
+      ? `evt_${stablePosEventId(orderIdStr, orderIdStr)}`
+      : `evt_${crypto.randomBytes(16).toString('hex')}`;
   const deliveryId = crypto.randomUUID();
   const now = new Date();
+
+  const existing = await prisma.partner_webhook_deliveries.findFirst({
+    where: {
+      order_id: new Prisma.Decimal(orderIdStr),
+      event: input.event,
+    },
+    select: { id: true, delivery_id: true },
+  });
+  if (existing) {
+    return {
+      enqueued: true,
+      deliveryId: existing.delivery_id ?? String(existing.id),
+      reason: 'already_enqueued',
+    };
+  }
 
   try {
     await prisma.partner_webhook_deliveries.create({
@@ -29,7 +49,7 @@ export async function enqueuePosOrderWebhook(input: {
         partner_webhook_id: new Prisma.Decimal(connection.id.toString()),
         delivery_id: deliveryId,
         event: input.event,
-        order_id: new Prisma.Decimal(String(input.orderId)),
+        order_id: new Prisma.Decimal(orderIdStr),
         event_id: eventId,
         attempts: 0,
         next_attempt_at: now,
@@ -37,9 +57,12 @@ export async function enqueuePosOrderWebhook(input: {
         updated_at: now,
       },
     });
-  } catch (e: any) {
-    // Unique event_id collision should be rare; treat as already enqueued.
-    console.error('[pos-webhook] enqueue failed', e?.message || e);
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : String(e);
+  if (msg.includes('unique') || msg.includes('duplicate')) {
+      return { enqueued: true, deliveryId, reason: 'already_enqueued' };
+    }
+    console.error('[pos-webhook] enqueue failed', msg);
     return { enqueued: false, reason: 'enqueue_failed' };
   }
 

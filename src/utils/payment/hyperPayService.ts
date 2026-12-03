@@ -1,4 +1,4 @@
-import { getHyperPayConfig, HYP_SUCCESS_CCODES } from './hyperPayConfig';
+import { getHyperPayConfig, HYP_CHECKOUT_COIN, HYP_SUCCESS_CCODES } from './hyperPayConfig';
 import { hyperPayLog } from './hyperPayLogger';
 import type { PaymentRequestRow } from './paymentRequestRepository';
 
@@ -36,7 +36,7 @@ export async function hyperPayCreateSignedCheckoutUrl(payment: PaymentRequestRow
     UserId: payment.payer_id ?? 'guest',
     email: String(payer.email ?? 'test@test.com'),
     phone: String(payer.phone ?? '9999999999'),
-    Coin: '1',
+    Coin: HYP_CHECKOUT_COIN,
     UTF8: 'True',
     UTF8out: 'True',
     Sign: 'True',
@@ -76,34 +76,27 @@ export async function hyperPayCreateSignedCheckoutUrl(payment: PaymentRequestRow
 }
 
 export async function hyperPayVerifyCallback(responseData: Record<string, unknown>): Promise<boolean> {
+  if (typeof responseData.Sign !== 'string' || !responseData.Sign.trim()) return false;
+
   const { baseUrl, masof, passP, apiKey } = getHyperPayConfig();
+  const credentials = { action: 'APISign', What: 'VERIFY', Masof: masof, KEY: apiKey, PassP: passP };
+  const params = new URLSearchParams(credentials);
+  for (const [key, value] of Object.entries(responseData)) {
+    // Keep terminal credentials and VERIFY mode server-controlled.
+    if (Object.hasOwn(credentials, key)) continue;
+    if (typeof value !== 'string' && typeof value !== 'number') return false;
+    params.append(key, String(value));
+  }
 
-  const params: Record<string, string> = {
-    action: 'APISign',
-    What: 'VERIFY',
-    Masof: masof,
-    KEY: apiKey,
-    PassP: passP,
-    Fild1: '',
-    Fild2: '',
-    Fild3: '',
-  };
-
-  const normalized = Object.fromEntries(
-    Object.entries(responseData).map(([k, v]) => [k, v === null || v === undefined ? '' : String(v)])
-  ) as Record<string, string>;
-
-  Object.assign(params, normalized);
-
-  const verifyUrl = `${baseUrl}?${new URLSearchParams(params).toString()}`;
+  const verifyUrl = `${baseUrl}?${params.toString()}`;
   const response = await fetch(verifyUrl, { method: 'GET', signal: AbortSignal.timeout(15_000) });
   const text = await response.text();
   const result = parseQueryBody(text);
   const ccode = (result.CCode ?? '').trim();
-  const ok = isHyperPaySuccessCCode(ccode);
+  const ok = response.ok && ccode === '0';
   hyperPayLog('verify_callback', {
-    order: normalized.Order ?? null,
-    hyp_ccode: normalized.CCode ?? null,
+    order: responseData.Order ?? null,
+    hyp_ccode: responseData.CCode ?? null,
     verify_ccode: ccode || (result.CCode ?? null),
     verified: ok,
   });

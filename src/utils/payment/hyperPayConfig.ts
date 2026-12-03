@@ -1,5 +1,7 @@
 export const HYP_SUCCESS_CCODES = ['0', '600', '700', '800'] as const;
 
+export const HYP_CHECKOUT_COIN = '1'; // ILS, set by the backend when signing every checkout.
+
 export function getHyperPayConfig() {
   const baseUrl = (process.env.HYP_BASE_URL ?? 'https://pay.hyp.co.il/p/').replace(/\/?$/, '/');
   const masof = process.env.HYP_MASOF ?? '';
@@ -15,10 +17,15 @@ export function getHyperPayConfig() {
 
 /** Public origin for SuccessUrl / ErrorUrl / redirect_link (no trailing slash). */
 export function getPaymentPublicBaseUrl(): string {
-  const raw =
-    process.env.API_PUBLIC_URL ??
-    process.env.APP_URL ??
-    process.env.PUBLIC_API_URL ??
-    'http://localhost:3000';
-  return raw.replace(/\/$/, '');
+  const errorMessage = 'Set API_PUBLIC_URL to the public HTTP(S) origin of this backend for HyperPay';
+  let url: URL;
+  try {
+    url = new URL(process.env.API_PUBLIC_URL?.trim() ?? '');
+  } catch {
+    throw new Error(errorMessage);
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw new Error(errorMessage);
+  }
+  return url.origin;
 }

@@ -13,8 +13,8 @@ import {
   shouldEmitDriverOrderRequest,
 } from '../utils/deliveryman/pushTopics';
 import {
+  passesDriverScheduleWindow,
   passesNotDigitalPending,
-  passesScheduleWindow,
 } from '../utils/deliveryman/orderHelpers';
 import { sendOrderNotification } from '../utils/notifications/sendOrderNotification';
 import { customerTrackingCopy } from '../utils/notifications/orderStatusMessage';
@@ -34,21 +34,23 @@ export function emitNewOrderRealtime(payload: {
   order_type: string;
   payment_method: string | null;
   vendor_id?: number;
+  scheduled?: boolean;
+  schedule_at?: string | null;
 }): void {
-  publishNewOrderToRestaurant(payload.restaurant_id, {
+  const socketPayload = {
     order_id: payload.order_id,
     order_amount: payload.order_amount,
     order_type: payload.order_type,
     payment_method: payload.payment_method,
-  });
+    scheduled: payload.scheduled,
+    schedule_at: payload.schedule_at,
+  };
+  publishNewOrderToRestaurant(payload.restaurant_id, socketPayload);
 
   publishOrderNew(
     {
-      order_id: payload.order_id,
       restaurant_id: payload.restaurant_id,
-      order_amount: payload.order_amount,
-      order_type: payload.order_type,
-      payment_method: payload.payment_method,
+      ...socketPayload,
     },
     payload.vendor_id
   );
@@ -88,7 +90,7 @@ export async function emitManualDispatchOrderRequest(order: orders): Promise<voi
 /** `order_request` for drivers when a delivery job is in the unassigned pool. */
 export async function emitDriverOrderRequestIfEligible(order: orders): Promise<void> {
   if (
-    !passesScheduleWindow(order, 30) ||
+    !passesDriverScheduleWindow(order) ||
     !passesNotDigitalPending(order)
   ) {
     return;

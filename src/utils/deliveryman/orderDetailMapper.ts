@@ -19,8 +19,8 @@ import {
   deliveryManAtConcurrentOrderLimit,
   getBusinessSetting,
   getEligibleRestaurantIdsForDm,
+  passesDriverScheduleWindow,
   passesNotDigitalPending,
-  passesScheduleWindow,
   passesVehicleFilter,
 } from './orderHelpers';
 import { isOrderIgnoredByDeliveryMan } from './ignoredPoolOrders';
@@ -110,7 +110,7 @@ export async function deliveryManCanViewOrder(
 
   const dmVehicleId = dm.vehicle_id != null ? Number(dm.vehicle_id) : null;
   const poolEligible =
-    passesScheduleWindow(order, 30) &&
+    passesDriverScheduleWindow(order) &&
     passesVehicleFilter(order, dmVehicleId, dm.type) &&
     passesNotDigitalPending(order);
   if (!poolEligible) return false;

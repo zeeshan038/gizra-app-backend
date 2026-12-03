@@ -59,6 +59,7 @@ export function mapOrderSummary(
     payment_method: order.payment_method,
     order_type: order.order_type,
     scheduled: order.scheduled,
+    schedule_at: order.schedule_at?.toISOString?.() ?? null,
     checked: order.checked,
     created_at: order.created_at,
     customer_name: (() => {

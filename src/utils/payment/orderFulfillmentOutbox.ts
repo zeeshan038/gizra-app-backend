@@ -1,0 +1,180 @@
+import { createHash, randomUUID } from 'crypto';
+import prisma from '../../config/database';
+import {
+  dispatchIncompleteFulfillmentChannels,
+  type FulfillmentChannelTimestamps,
+} from './fulfillmentChannelDispatch';
+
+const CLAIM_LEASE_MS = 120_000;
+
+function claimOwner(): string {
+  const host = process.env.HOSTNAME ?? 'local';
+  return `${host}:${process.pid}:${randomUUID()}`;
+}
+
+export async function ensureFulfillmentOutboxRow(
+  orderId: bigint,
+  paymentRequestId: string
+): Promise<void> {
+  const now = new Date();
+  await prisma.$executeRaw`
+    INSERT INTO order_fulfillment_outbox (order_id, payment_request_id, status, created_at, updated_at)
+    VALUES (CAST(${orderId.toString()} AS numeric), ${paymentRequestId}, 'pending', ${now}, ${now})
+    ON CONFLICT (order_id) DO NOTHING
+  `;
+}
+
+export async function runFulfillmentOutboxOnce(orderId: bigint, paymentRequestId: string): Promise<void> {
+  await processSingleOutboxRow(orderId.toString(), paymentRequestId);
+}
+
+async function loadChannelState(orderId: string): Promise<
+  (FulfillmentChannelTimestamps & { status: string; completed_at: Date | null }) | null
+> {
+  const rows = await prisma.$queryRaw<
+    Array<{
+      status: string;
+      completed_at: Date | null;
+      notify_socket_at: Date | null;
+      notify_fcm_at: Date | null;
+      notify_whatsapp_at: Date | null;
+      pos_enqueued_at: Date | null;
+    }>
+  >`
+    SELECT status, completed_at, notify_socket_at, notify_fcm_at, notify_whatsapp_at, pos_enqueued_at
+    FROM order_fulfillment_outbox
+    WHERE order_id = CAST(${orderId} AS numeric)
+    LIMIT 1
+  `;
+  return rows[0] ?? null;
+}
+
+async function processSingleOutboxRow(orderId: string, paymentRequestId: string): Promise<void> {
+  const order = await prisma.orders.findUnique({ where: { id: BigInt(orderId) } });
+  if (!order || order.order_status === 'pending_payment' || order.payment_status !== 'paid') {
+    return;
+  }
+
+  const outboxRow = await loadChannelState(orderId);
+  if (outboxRow?.status === 'completed' && outboxRow.completed_at) {
+    return;
+  }
+
+  const restaurant = await prisma.restaurants.findUnique({
+    where: { id: BigInt(Number(order.restaurant_id)) },
+    select: { vendor_id: true },
+  });
+  if (!restaurant?.vendor_id) {
+    return;
+  }
+
+  const channels: FulfillmentChannelTimestamps = {
+    notify_socket_at: outboxRow?.notify_socket_at ?? null,
+    notify_fcm_at: outboxRow?.notify_fcm_at ?? null,
+    notify_whatsapp_at: outboxRow?.notify_whatsapp_at ?? null,
+    pos_enqueued_at: outboxRow?.pos_enqueued_at ?? null,
+  };
+
+  const now = new Date();
+  const { errors, allComplete } = await dispatchIncompleteFulfillmentChannels(orderId, {
+    order_id: orderId,
+    restaurant_id: Number(order.restaurant_id),
+    vendor_id: Number(restaurant.vendor_id),
+    order_type: order.order_type ?? 'delivery',
+    payment_method: order.payment_method,
+    order_amount: Number(order.order_amount) || 0,
+    scheduled: Boolean(order.scheduled),
+    schedule_at: order.schedule_at?.toISOString() ?? null,
+  }, channels);
+
+  if (allComplete) {
+    await prisma.$executeRaw`
+      UPDATE order_fulfillment_outbox
+      SET status = 'completed',
+          completed_at = ${now},
+          claim_owner = NULL,
+          claim_until = NULL,
+          last_error = NULL,
+          updated_at = ${now}
+      WHERE order_id = CAST(${orderId} AS numeric)
+    `;
+    return;
+  }
+
+  const errSummary = errors.map((e) => `${e.channel}:${e.error}`).join('; ').slice(0, 2000);
+  const attemptRows = await prisma.$queryRaw<Array<{ attempts: number }>>`
+    SELECT COALESCE(attempts, 0) AS attempts FROM order_fulfillment_outbox WHERE order_id = CAST(${orderId} AS numeric) LIMIT 1
+  `;
+  const attempts = attemptRows[0]?.attempts ?? 1;
+  const backoffSec = Math.min(attempts * 30, 300);
+  const nextAttempt = new Date(Date.now() + backoffSec * 1000);
+
+  await prisma.$executeRaw`
+    UPDATE order_fulfillment_outbox
+    SET claim_owner = NULL,
+        claim_until = NULL,
+        last_error = ${errSummary || 'channel_dispatch_incomplete'},
+        next_attempt_at = ${nextAttempt},
+        updated_at = ${now}
+    WHERE order_id = CAST(${orderId} AS numeric) AND status = 'pending'
+  `;
+
+  if (errors.length) {
+    throw new Error(errSummary);
+  }
+}
+
+/** Claim pending rows with SKIP LOCKED — safe across multiple app instances. */
+export async function processDueFulfillmentOutbox(limit = 10): Promise<number> {
+  const owner = claimOwner();
+  const leaseUntil = new Date(Date.now() + CLAIM_LEASE_MS);
+  let processed = 0;
+
+  for (let i = 0; i < limit; i += 1) {
+    const claimed = await prisma.$transaction(async (tx) => {
+      const picked = await tx.$queryRaw<
+        Array<{ order_id: string; payment_request_id: string }>
+      >`
+        SELECT f.order_id::text AS order_id, f.payment_request_id::text AS payment_request_id
+        FROM order_fulfillment_outbox f
+        INNER JOIN orders ord ON ord.id::numeric = f.order_id
+        WHERE f.status = 'pending'
+          AND (f.claim_until IS NULL OR f.claim_until < NOW())
+          AND (f.next_attempt_at IS NULL OR f.next_attempt_at <= NOW())
+          AND ord.payment_status = 'paid'
+          AND ord.order_status <> 'pending_payment'
+        ORDER BY f.id ASC
+        FOR UPDATE OF f SKIP LOCKED
+        LIMIT 1
+      `;
+      if (!picked.length) return null;
+      const row = picked[0];
+      await tx.$executeRaw`
+        UPDATE order_fulfillment_outbox
+        SET claim_owner = ${owner},
+            claim_until = ${leaseUntil},
+            attempts = COALESCE(attempts, 0) + 1,
+            processing_started_at = COALESCE(processing_started_at, NOW()),
+            updated_at = NOW()
+        WHERE order_id = CAST(${row.order_id} AS numeric)
+      `;
+      return row;
+    });
+
+    if (!claimed) break;
+
+    const { order_id: orderId, payment_request_id: paymentRequestId } = claimed;
+    try {
+      await processSingleOutboxRow(orderId, paymentRequestId);
+      processed += 1;
+    } catch {
+      /* last_error + next_attempt_at set in processSingleOutboxRow */
+    }
+  }
+
+  return processed;
+}
+
+export function stablePosEventId(orderId: string, paymentRequestId: string): string {
+  return createHash('sha256').update(`${orderId}:${paymentRequestId}:order.created`).digest('hex').slice(0, 32);
+}

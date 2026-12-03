@@ -29,6 +29,10 @@ export type OrderNewPayload = {
   order_amount: number;
   order_type: string;
   payment_method: string | null;
+  scheduled?: boolean;
+  schedule_at?: string | null;
+  /** true when fired by schedule prep reminder worker (not initial place). */
+  reminder?: boolean;
 };
 
 /** Driver pool — unassigned delivery job (refetch GET /delivery-man/orders/latest). */

@@ -62,6 +62,7 @@ import adminEmergencyServicePauseRoutes from './admin/emergency-service-pause';
 import adminPosRoutes from './admin/pos';
 import adminAnalyticsRoutes from './admin/analytics';
 import adminWhatsappRoutes from './admin/whatsapp';
+import adminPaymentReliabilityRoutes from './admin/payment-reliability';
 import twilioWebhookRoutes from './webhooks/twilio';
 import posRoutes from './pos';
 import consumerAnalyticsRoutes from './consumer/analytics';
@@ -167,6 +168,7 @@ router.use('/admin/emergency-service-pause', adminEmergencyServicePauseRoutes);
 router.use('/admin/pos', adminPosRoutes);
 router.use('/admin/analytics', adminAnalyticsRoutes);
 router.use('/admin/whatsapp', adminWhatsappRoutes);
+router.use('/admin/payment-reliability', adminPaymentReliabilityRoutes);
 
 /** Twilio WhatsApp status + inbound (STOP / הסרה) — no admin auth */
 router.use('/webhooks/twilio', twilioWebhookRoutes);

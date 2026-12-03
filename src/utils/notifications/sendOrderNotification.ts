@@ -5,8 +5,8 @@ import {
   shouldEmitDriverOrderRequest,
 } from '../deliveryman/pushTopics';
 import {
+  passesDriverScheduleWindow,
   passesNotDigitalPending,
-  passesScheduleWindow,
 } from '../deliveryman/orderHelpers';
 import { sendFcmToDevice, sendFcmToTopic, type FcmPushData } from './fcm';
 import {
@@ -124,16 +124,25 @@ function shouldNotifyCustomerOrderStatus(order: orders): boolean {
   return !silent.has(order.order_status);
 }
 
-function driverPoolPushForStatus(order: orders, orderId: string): FcmPushData | null {
+export function buildDriverOrderRequestFcm(order: orders): FcmPushData | null {
+  const orderId = order.id.toString();
   const notifyStatuses = ['confirmed', 'processing', 'accepted', 'handover'];
   if (!notifyStatuses.includes(order.order_status)) {
     return null;
   }
 
-  const description =
+  let description =
     order.order_status === 'handover'
       ? 'Your order is ready for pickup'
       : 'You have received an order';
+
+  if (order.scheduled && order.schedule_at) {
+    const when = order.schedule_at.toISOString();
+    description =
+      order.order_status === 'handover'
+        ? `Scheduled pickup ready — ${when}`
+        : `Scheduled delivery — ${when}`;
+  }
 
   return {
     title: ORDER_PUSH_TITLE,
@@ -488,11 +497,21 @@ export async function sendOrderNotification(orderInput: orders | bigint): Promis
     );
   }
 
-  if (passesScheduleWindow(order, 30) && passesNotDigitalPending(order)) {
+  if (passesDriverScheduleWindow(order) && passesNotDigitalPending(order)) {
     const poolEligible = await shouldEmitDriverOrderRequest(order);
-    const poolPush = poolEligible ? driverPoolPushForStatus(order, orderId) : null;
+    const poolPush = poolEligible ? buildDriverOrderRequestFcm(order) : null;
     if (poolPush) {
-      await persistOrderRequestForZoneDrivers(order, poolPush);
+      const alreadyPoolPushedScheduled =
+        order.scheduled && order.driver_broadcast_sent_at != null;
+      if (!alreadyPoolPushedScheduled) {
+        await persistOrderRequestForZoneDrivers(order, poolPush);
+        if (order.scheduled) {
+          await prisma.orders.update({
+            where: { id: order.id },
+            data: { driver_broadcast_sent_at: new Date(), updated_at: new Date() },
+          });
+        }
+      }
     }
   }
 
@@ -545,17 +564,28 @@ export async function persistAndPushVendorNewOrder(input: {
   vendor_id: number;
   restaurant_id: number;
   order_type: string;
+  scheduled?: boolean;
+  schedule_at?: string | null;
+  reminder_description?: string;
   vendorTokens?: VendorPushTargets;
   recipientPushOn?: boolean;
 }): Promise<void> {
   await ensureRestaurantOrderPushSetup(input.restaurant_id);
+  const scheduleSuffix =
+    input.scheduled && input.schedule_at
+      ? ` (scheduled ${input.schedule_at})`
+      : input.scheduled
+        ? ' (scheduled)'
+        : '';
   const data: FcmPushData = {
-    title: 'New order',
-    description: `New order received — Order ID: ${input.order_id}`,
+    title: input.reminder_description ? 'Scheduled order soon' : 'New order',
+    description:
+      input.reminder_description ??
+      `New order received — Order ID: ${input.order_id}${scheduleSuffix}`,
     order_id: input.order_id,
     restaurant_id: input.restaurant_id,
     image: '',
-    type: 'new_order',
+    type: input.scheduled ? 'scheduled_order' : 'new_order',
     order_type: input.order_type,
   };
 

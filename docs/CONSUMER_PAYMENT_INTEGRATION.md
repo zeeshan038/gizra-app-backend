@@ -347,7 +347,16 @@ These are used by HyperPay and browsers; document for DevOps / debugging only:
 | ALL | `/payment/hyperpay/failed` | Failure return |
 | ALL | `/payment/hyperpay/notify` | Server notify/webhook |
 
-Registered with HyperPay using **`API_PUBLIC_URL`** on the server (e.g. `https://backend-prod.gizra.app`).
+Set **`API_PUBLIC_URL`** in each deployment's `.env` to the backend origin without `/api`. Docker Compose passes it to the backend container. The checkout link and the `SuccessUrl` and `ErrorUrl` sent to HYP use this origin.
+
+| Environment | `API_PUBLIC_URL` | HYP terminal notification URL |
+|---|---|---|
+| Dev | `https://backend-dev.gizra.app` | `https://backend-dev.gizra.app/payment/hyperpay/notify` |
+| Production | `https://backend-prod.gizra.app` | `https://backend-prod.gizra.app/payment/hyperpay/notify` |
+
+Configure the notification URL on the matching HYP terminal. Use the same origin for the terminal's success and error defaults, with `/payment/hyperpay/success` and `/payment/hyperpay/failed` respectively.
+
+On dev, set `HYP_PENDING_ORDER_CHECKOUT=1` in `.env` and recreate the backend container. A fresh payment-first request without `order_id` should return `pending_order: true` and the new `order_id`. Use a fresh `Idempotency-Key` when checking the flag so the request exercises the current checkout configuration.
 
 ---
 

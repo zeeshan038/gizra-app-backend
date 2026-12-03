@@ -1163,6 +1163,8 @@ model orders {
   cash_back_id               Decimal?  @db.Decimal
   extra_packaging_amount     Float     @default(0)
   ref_bonus_amount           Float     @default(0)
+  /// Vendor FCM/socket prep alert sent shortly before schedule_at (scheduled orders).
+  vendor_schedule_alert_at   DateTime? @db.Timestamptz(6)
 }
 
 model partner_api_keys {
@@ -1276,6 +1278,7 @@ model payment_requests {
   attribute_id           String?   @db.VarChar(64)
   attribute              String?   @db.VarChar(255)
   payment_platform       String?   @db.VarChar(255)
+  superseded_at          DateTime? @db.Timestamptz(6)
 
   @@ignore
 }
