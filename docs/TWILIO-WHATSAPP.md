@@ -54,8 +54,12 @@ Idempotent: one send per `order:{id}:{message_type}`.
 
 | Event | Templates | Flag | Trigger |
 |-------|-----------|------|---------|
-| New order request | `gizra_new_order_request_he/en` | `WHATSAPP_RESTAURANT_NEW_ORDER_ENABLED=1` | On `sendNewOrderNotification` (valid new order) |
+| New order request | `gizra_new_order_request_v2_he/en` | `WHATSAPP_RESTAURANT_NEW_ORDER_ENABLED=1` | On `sendNewOrderNotification` (valid new order) |
 | Daily sales report | `gizra_daily_sales_report_he/en` | `WHATSAPP_RESTAURANT_DAILY_SALES_ENABLED=1` | Worker: after `closeing_time` (default) or midnight Israel |
+
+**New order v2 variables:** `1` name · `2` order # · `3` amount · `4` **order id only**  
+Twilio button URL: `https://restaurant.gizra.app/orders/detail/{{4}}`  
+Restaurant Panel: unauthenticated deep links go to `/login?redirect=/orders/detail/{id}`, then back after login. Vendor API still scopes orders to the logged-in restaurant.
 
 Phone: `restaurants.phone`, fallback `vendors.phone`.  
 Language: `WHATSAPP_RESTAURANT_DEFAULT_LANG` (default `he`) — restaurants have no language column yet.  

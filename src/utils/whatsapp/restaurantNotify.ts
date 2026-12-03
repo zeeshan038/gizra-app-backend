@@ -135,6 +135,8 @@ export async function notifyRestaurantNewOrderWhatsapp(input: {
   if (!phone) return { sent: false, reason: 'restaurant_phone_missing' };
 
   const orderNo = String(input.orderId);
+  // v2 templates: {{4}} = order id only (Twilio button:
+  // https://restaurant.gizra.app/orders/detail/{{4}})
   const result = await enqueueWhatsappMessage({
     messageType: 'restaurant_new_order',
     locale,
@@ -143,6 +145,7 @@ export async function notifyRestaurantNewOrderWhatsapp(input: {
       '1': name,
       '2': orderNo,
       '3': formatIls(Number(input.orderAmount) || 0),
+      '4': orderNo,
     },
     idempotencyKey: `restaurant_new_order:${orderNo}`,
     orderId: typeof input.orderId === 'bigint' ? input.orderId : BigInt(String(input.orderId)),
