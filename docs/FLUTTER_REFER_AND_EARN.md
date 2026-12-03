@@ -5,6 +5,8 @@
 
 **OpenAPI (regenerate Dart client from this):** `gizra_customer.openapi.json` → schema `AppConfigurationResponse`, `ConsumerRegisterBody.ref_code`, `ConsumerProfileUser.ref_code`
 
+**Wallet UI / pay-with-wallet at checkout:** see **[FLUTTER_WALLET.md](./FLUTTER_WALLET.md)** (referral credits use the same customer wallet).
+
 Backend already handles codes, signup linking, friend’s first-order discount, and referrer wallet credit when the friend’s first order is **delivered**. Flutter only needs UI + wiring to existing APIs.
 
 ---

@@ -15,6 +15,25 @@ export function businessSettingFlagOn(raw: string | null): boolean {
   return raw == null || raw === '1' || raw === 'true';
 }
 
+/**
+ * Accepts plain `1`/`true` and legacy PHP JSON `{"status":"1"}` (cash_on_delivery / digital_payment).
+ */
+export function parseBusinessSettingFlagValue(raw: string | null | undefined): boolean {
+  if (raw == null || raw === '') return false;
+  if (raw === '1' || raw === 'true' || raw === 'TRUE') return true;
+  if (raw === '0' || raw === 'false' || raw === 'FALSE') return false;
+  const trimmed = String(raw).trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as { status?: unknown };
+      return Number(parsed?.status) === 1;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 export function clearBusinessSettingsCache(): void {
   cache.clear();
 }
@@ -41,7 +60,7 @@ export async function getBusinessSettingFlag(key: string): Promise<boolean> {
   if (DEFAULT_ON_WHEN_MISSING.has(key)) {
     return businessSettingFlagOn(raw);
   }
-  return raw === '1' || raw === 'true';
+  return parseBusinessSettingFlagValue(raw);
 }
 
 export function parseJsonSetting<T>(raw: string | null, fallback: T): T {
