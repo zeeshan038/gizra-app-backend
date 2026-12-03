@@ -11,6 +11,15 @@ export const ONGOING_ORDER_STATUSES = [
   'picked_up',
 ] as const;
 
+/** MVP update-profile has no OTP — a stored phone is treated as verified in API responses. */
+export function consumerIsPhoneVerifiedForApi(user: {
+  is_phone_verified: boolean;
+  phone?: string | null;
+}): number {
+  if (user.is_phone_verified) return 1;
+  return user.phone?.trim() ? 1 : 0;
+}
+
 export function formatProfileUser(user: ProfileUserRow) {
   return {
     id: user.id.toString(),
@@ -19,7 +28,7 @@ export function formatProfileUser(user: ProfileUserRow) {
     phone: user.phone,
     email: user.email,
     image: publicConsumerProfileMediaUrl(user.image),
-    is_phone_verified: user.is_phone_verified ? 1 : 0,
+    is_phone_verified: consumerIsPhoneVerifiedForApi(user),
     is_email_verified: user.is_email_verified ? 1 : 0,
     ref_code: user.ref_code,
     zone_id: user.zone_id != null ? Number(user.zone_id) : null,

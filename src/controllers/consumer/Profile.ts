@@ -171,8 +171,10 @@ export const updateProfile = async (req: Request, res: Response): Promise<any> =
     if (body.email && body.email !== user.email) {
       data.is_email_verified = false;
     }
-    if (body.phone && body.phone !== user.phone) {
-      data.is_phone_verified = false;
+    if (body.phone !== undefined) {
+      const newPhone = body.phone?.trim() || null;
+      // MVP without OTP: saving a phone marks it verified (legacy PHP reset-on-change not used here).
+      data.is_phone_verified = Boolean(newPhone);
     }
 
     const updated = await prisma.users.update({
