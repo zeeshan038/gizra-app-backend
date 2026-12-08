@@ -105,6 +105,7 @@ import consumerCampaignRoutes from './consumer/campaign';
 import consumerCuisineRoutes from './consumer/cuisine';
 import consumerAdvertisementRoutes from './consumer/advertisement';
 import consumerAppFeedbackRoutes from './consumer/app-feedback';
+import consumerAppReviewAliasRoutes from './consumer/app-review-alias';
 import sharedConfigRoutes from './config';
 import legalPagesRoutes from './pages';
 import publicLandingRoutes from './public/landing';
@@ -134,6 +135,7 @@ router.use('/consumer/campaigns', consumerCampaignRoutes);
 router.use('/consumer/cuisines', consumerCuisineRoutes);
 router.use('/consumer/advertisements', consumerAdvertisementRoutes);
 router.use('/consumer/app-feedback', consumerAppFeedbackRoutes);
+router.use('/consumer/app-review', consumerAppReviewAliasRoutes);
 router.use('/consumer', consumerUserRoutes);
 
 //general upload

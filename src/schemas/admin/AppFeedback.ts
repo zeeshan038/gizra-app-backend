@@ -9,6 +9,7 @@ export const listAppFeedbackQuerySchema = Joi.object({
   status: Joi.string().valid('pending', 'resolved').optional(),
   date_from: Joi.string().isoDate().optional(),
   date_to: Joi.string().isoDate().optional(),
+  search: Joi.string().trim().max(100).optional(),
 });
 
 export const updateFeedbackStatusSchema = Joi.object({

@@ -27,14 +27,19 @@ export const submitAppFeedback = async (req: Request, res: Response): Promise<an
   const { rating, comment, platform, app_version } = validated.value;
 
   try {
-    const row = await upsertAppFeedback({
+    const result = await upsertAppFeedback({
       userId: Number(req.user.id),
       rating,
       comment,
       platform,
       app_version,
     });
-    return res.status(200).json({ status: true, msg: 'Feedback submitted', data: row });
+    const msg = result.unchanged
+      ? 'Feedback already recorded'
+      : result.created
+        ? 'Feedback submitted'
+        : 'Feedback updated';
+    return res.status(200).json({ status: true, msg, data: result.row });
   } catch (e: unknown) {
     return sendApiError(res, 500, errorMessageFromUnknown(e));
   }
@@ -43,7 +48,7 @@ export const submitAppFeedback = async (req: Request, res: Response): Promise<an
 /**
  * @Description Check whether the customer is eligible to be shown the native store review prompt.
  *   Eligibility is never gated on internal star ratings.
- * @Route GET /api/consumer/app-review/eligibility
+ * @Route GET /api/consumer/app-feedback/eligibility (alias: /api/consumer/app-review/eligibility)
  * @Access Consumer JWT (non-guest)
  */
 export const getAppReviewEligibility = async (req: Request, res: Response): Promise<any> => {
@@ -62,7 +67,7 @@ export const getAppReviewEligibility = async (req: Request, res: Response): Prom
 /**
  * @Description Record that the native store review prompt was shown.
  *   The Flutter app calls this after InAppReview.requestReview() is triggered.
- * @Route POST /api/consumer/app-review/prompted
+ * @Route POST /api/consumer/app-feedback/prompted (alias: /api/consumer/app-review/prompted)
  * @Access Consumer JWT (non-guest)
  */
 export const recordAppReviewPrompted = async (req: Request, res: Response): Promise<any> => {
@@ -76,11 +81,15 @@ export const recordAppReviewPrompted = async (req: Request, res: Response): Prom
   }
 
   try {
-    const id = await recordReviewPrompt({
+    const { id, deduplicated } = await recordReviewPrompt({
       userId: Number(req.user.id),
       platform: validated.value.platform,
     });
-    return res.status(200).json({ status: true, msg: 'Prompt recorded', data: { id } });
+    return res.status(200).json({
+      status: true,
+      msg: deduplicated ? 'Prompt already recorded recently' : 'Prompt recorded',
+      data: { id, deduplicated },
+    });
   } catch (e: unknown) {
     return sendApiError(res, 500, errorMessageFromUnknown(e));
   }

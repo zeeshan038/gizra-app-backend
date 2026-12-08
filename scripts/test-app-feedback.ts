@@ -124,6 +124,13 @@ section('Admin listAppFeedbackQuerySchema — validation');
 }
 
 {
+  const { error, value } = validate(listAppFeedbackQuerySchema, { search: 'Jane' });
+  assert.ok(!error);
+  assert.strictEqual(value.search, 'Jane');
+  ok('search filter passes');
+}
+
+{
   const { error } = validate(listAppFeedbackQuerySchema, { date_from: 'not-a-date' });
   assert.ok(error);
   ok('invalid date_from rejected');

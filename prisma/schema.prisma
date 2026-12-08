@@ -1781,6 +1781,8 @@ model users {
   whatsapp_marketing_opt_in        Boolean   @default(false)
   whatsapp_marketing_opt_in_at     DateTime? @db.Timestamptz(6)
   whatsapp_marketing_opt_in_source String?   @db.VarChar(64)
+  app_feedback                     app_feedback?
+  app_review_prompts               app_review_prompts[]
 
   @@index([zone_id], map: "idx_17697_users_zone_id_index")
 }
@@ -2160,6 +2162,7 @@ model app_feedback {
   resolved_by   BigInt?
   created_at    DateTime  @default(now()) @db.Timestamptz(6)
   updated_at    DateTime  @updatedAt @db.Timestamptz(6)
+  user          users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
   @@unique([user_id])
   @@index([rating, created_at(sort: Desc)], map: "app_feedback_rating_created_idx")
@@ -2172,6 +2175,7 @@ model app_review_prompts {
   user_id     BigInt
   platform    String   @db.VarChar(16)
   prompted_at DateTime @default(now()) @db.Timestamptz(6)
+  user        users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
   @@index([user_id, prompted_at(sort: Desc)], map: "app_review_prompts_user_prompted_idx")
 }

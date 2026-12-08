@@ -2,19 +2,32 @@ import prisma from '../../../config/database';
 import type { AppFeedbackRow } from '../../consumer/appFeedbackService';
 import { LOW_RATING_THRESHOLD } from '../../consumer/appFeedbackService';
 
-function mapRow(row: {
-  id: bigint;
-  user_id: bigint;
-  rating: number;
-  comment: string | null;
-  platform: string;
-  app_version: string | null;
-  status: string;
-  resolved_at: Date | null;
-  resolved_by: bigint | null;
-  created_at: Date;
-  updated_at: Date;
-}): AppFeedbackRow {
+export type AdminAppFeedbackRow = AppFeedbackRow & {
+  customer_name: string;
+  customer_phone: string | null;
+};
+
+function formatCustomerName(fName: string | null, lName: string | null): string {
+  const parts = [fName, lName].map((s) => s?.trim()).filter(Boolean);
+  return parts.length ? parts.join(' ') : '—';
+}
+
+function mapRow(
+  row: {
+    id: bigint;
+    user_id: bigint;
+    rating: number;
+    comment: string | null;
+    platform: string;
+    app_version: string | null;
+    status: string;
+    resolved_at: Date | null;
+    resolved_by: bigint | null;
+    created_at: Date;
+    updated_at: Date;
+    user: { f_name: string | null; l_name: string | null; phone: string | null };
+  }
+): AdminAppFeedbackRow {
   return {
     id: Number(row.id),
     user_id: Number(row.user_id),
@@ -27,6 +40,8 @@ function mapRow(row: {
     resolved_by: row.resolved_by !== null ? Number(row.resolved_by) : null,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
+    customer_name: formatCustomerName(row.user.f_name, row.user.l_name),
+    customer_phone: row.user.phone,
   };
 }
 
@@ -39,10 +54,11 @@ export type ListAppFeedbackParams = {
   status?: string;
   date_from?: string;
   date_to?: string;
+  search?: string;
 };
 
 export async function listAppFeedback(params: ListAppFeedbackParams): Promise<{
-  data: AppFeedbackRow[];
+  data: AdminAppFeedbackRow[];
   total: number;
   page: number;
   limit: number;
@@ -69,9 +85,21 @@ export async function listAppFeedback(params: ListAppFeedbackParams): Promise<{
     where['created_at'] = createdAt;
   }
 
+  const search = params.search?.trim();
+  if (search) {
+    where['user'] = {
+      OR: [
+        { f_name: { contains: search, mode: 'insensitive' } },
+        { l_name: { contains: search, mode: 'insensitive' } },
+        { phone: { contains: search, mode: 'insensitive' } },
+      ],
+    };
+  }
+
   const [rows, total] = await Promise.all([
     prisma.app_feedback.findMany({
       where,
+      include: { user: { select: { f_name: true, l_name: true, phone: true } } },
       orderBy: { created_at: 'desc' },
       skip,
       take: limit,
@@ -85,15 +113,19 @@ export async function listAppFeedback(params: ListAppFeedbackParams): Promise<{
 export type AppFeedbackStats = {
   total: number;
   average_rating: number;
+  positive_feedback: number;
   distribution: Record<string, number>;
   unresolved_negative: number;
 };
 
 export async function getAppFeedbackStats(): Promise<AppFeedbackStats> {
-  const [rows, unresolvedNegative] = await Promise.all([
+  const [rows, unresolvedNegative, positiveFeedback] = await Promise.all([
     prisma.app_feedback.findMany({ select: { rating: true } }),
     prisma.app_feedback.count({
       where: { rating: { lte: LOW_RATING_THRESHOLD }, status: 'pending' },
+    }),
+    prisma.app_feedback.count({
+      where: { rating: { gte: 4 } },
     }),
   ]);
 
@@ -110,6 +142,7 @@ export async function getAppFeedbackStats(): Promise<AppFeedbackStats> {
   return {
     total,
     average_rating: total > 0 ? Math.round((sum / total) * 100) / 100 : 0,
+    positive_feedback: positiveFeedback,
     distribution,
     unresolved_negative: unresolvedNegative,
   };
@@ -119,7 +152,7 @@ export async function updateFeedbackStatus(
   id: number,
   status: 'pending' | 'resolved',
   adminId: number
-): Promise<AppFeedbackRow | null> {
+): Promise<AdminAppFeedbackRow | null> {
   const existing = await prisma.app_feedback.findUnique({ where: { id: BigInt(id) } });
   if (!existing) return null;
 
@@ -130,6 +163,7 @@ export async function updateFeedbackStatus(
       resolved_at: status === 'resolved' ? new Date() : null,
       resolved_by: status === 'resolved' ? BigInt(adminId) : null,
     },
+    include: { user: { select: { f_name: true, l_name: true, phone: true } } },
   });
   return mapRow(row);
 }
