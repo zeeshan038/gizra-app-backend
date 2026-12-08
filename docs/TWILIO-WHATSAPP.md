@@ -73,7 +73,7 @@ Idempotency: `restaurant_new_order:{orderId}` (V2), `restaurant_new_order_v3:{or
 Admin APIs (Bearer admin JWT):
 
 - `GET|PUT /api/admin/whatsapp/order-notify/restaurants/:restaurant_id` — up to 2 phones + locales
-- `GET|PUT /api/admin/whatsapp/order-notify/super-admin` — `{ enabled, recipients: [{ phone, locale, enabled }] }`
+- `GET|PUT /api/admin/whatsapp/order-notify/super-admin` — super-admin recipients, stuck-order, driver global, and **`restaurant_whatsapp_notifications_enabled`** (global restaurant WhatsApp on/off without redeploy; env flags still required per message type)
 
 Fulfillment outbox tracks `notify_whatsapp_restaurant_at` and `notify_whatsapp_admin_at` independently (legacy `notify_whatsapp_at` when both complete).
 

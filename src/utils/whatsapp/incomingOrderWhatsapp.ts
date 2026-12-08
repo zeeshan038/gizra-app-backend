@@ -6,6 +6,7 @@ import {
 } from './config';
 import { localizedOrderTypeLabel } from './orderTypeLabels';
 import {
+  isRestaurantWhatsappPanelGloballyEnabled,
   loadRestaurantWhatsappOrderNotifySettings,
   loadSuperAdminWhatsappOrderNotifySettings,
 } from './incomingOrderWhatsappSettings';
@@ -198,7 +199,9 @@ export async function dispatchIncomingOrderWhatsappFulfillment(input: {
   restaurant: RestaurantNewOrderWhatsappDispatch;
   admin: RestaurantNewOrderWhatsappDispatch;
 }> {
-  const restaurantMasterOff = !isWhatsappRestaurantNewOrderEnabled();
+  const restaurantPanelOff = !(await isRestaurantWhatsappPanelGloballyEnabled());
+  const restaurantMasterOff =
+    !isWhatsappRestaurantNewOrderEnabled() || restaurantPanelOff;
 
   const order = await prisma.orders.findUnique({
     where: { id: BigInt(input.orderId) },
@@ -244,7 +247,9 @@ export async function dispatchIncomingOrderWhatsappFulfillment(input: {
     restaurantLeg = interpretRestaurantNewOrderWhatsappEnqueue({
       id: '0',
       status: 'skipped',
-      skipped: 'restaurant_new_order_disabled',
+      skipped: restaurantPanelOff
+        ? 'restaurant_whatsapp_admin_disabled'
+        : 'restaurant_new_order_disabled',
     });
   } else if (isWhatsappRestaurantNewOrderV3Enabled()) {
     restaurantLeg = await dispatchRestaurantV3({

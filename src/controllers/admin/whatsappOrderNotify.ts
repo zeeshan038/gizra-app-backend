@@ -128,6 +128,7 @@ export const putSuperAdminWhatsappOrderNotify = async (
     restaurant_confirm_pending_minutes: v.restaurant_confirm_pending_minutes,
     driver_unassigned_minutes: v.driver_unassigned_minutes,
     driver_whatsapp_notifications_enabled: v.driver_whatsapp_notifications_enabled,
+    restaurant_whatsapp_notifications_enabled: v.restaurant_whatsapp_notifications_enabled,
   });
   return res.status(200).json({
     status: true,

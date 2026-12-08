@@ -5,6 +5,7 @@ import {
   isWhatsappSuperAdminOrderCancelledEnabled,
 } from './config';
 import {
+  isRestaurantWhatsappPanelGloballyEnabled,
   loadRestaurantWhatsappOrderNotifySettings,
   loadSuperAdminWhatsappOrderNotifySettings,
 } from './incomingOrderWhatsappSettings';
@@ -139,7 +140,13 @@ export async function dispatchOrderCancellationWhatsapp(
   const orderAmount = Number(orderRow.order_amount);
 
   let restaurantLeg: RestaurantNewOrderWhatsappDispatch;
-  if (!isWhatsappRestaurantOrderCancelledEnabled()) {
+  if (!(await isRestaurantWhatsappPanelGloballyEnabled())) {
+    restaurantLeg = interpretRestaurantNewOrderWhatsappEnqueue({
+      id: '0',
+      status: 'skipped',
+      skipped: 'restaurant_whatsapp_admin_disabled',
+    });
+  } else if (!isWhatsappRestaurantOrderCancelledEnabled()) {
     restaurantLeg = interpretRestaurantNewOrderWhatsappEnqueue({
       id: '0',
       status: 'skipped',

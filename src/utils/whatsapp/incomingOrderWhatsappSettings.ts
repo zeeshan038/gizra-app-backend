@@ -2,6 +2,9 @@ import { Prisma } from '@prisma/client';
 import prisma from '../../config/database';
 import {
   isWhatsappDriverNewOrderEnabled,
+  isWhatsappRestaurantDailySalesEnabled,
+  isWhatsappRestaurantNewOrderEnabled,
+  isWhatsappRestaurantOrderCancelledEnabled,
   isWhatsappSuperAdminNewOrderEnabled,
   isWhatsappSuperAdminStuckOrderEnabled,
 } from './config';
@@ -37,12 +40,21 @@ export type SuperAdminDriverWhatsappNotifySettings = {
   notificationsStartedAt: Date | null;
 };
 
+export type SuperAdminRestaurantWhatsappNotifySettings = {
+  envNewOrderEnabled: boolean;
+  envOrderCancelledEnabled: boolean;
+  envDailySalesEnabled: boolean;
+  /** Stored panel toggle (default true when unset). */
+  panelEnabled: boolean;
+};
+
 export type SuperAdminWhatsappOrderNotifySettings = {
   enabled: boolean;
   envEnabled: boolean;
   recipients: SuperAdminWhatsappRecipient[];
   stuckOrder: SuperAdminStuckOrderNotifySettings;
   driverWhatsapp: SuperAdminDriverWhatsappNotifySettings;
+  restaurantWhatsapp: SuperAdminRestaurantWhatsappNotifySettings;
 };
 
 function parseLocale(raw: string | null | undefined): WhatsappLocale {
@@ -143,6 +155,11 @@ export async function loadSuperAdminWhatsappOrderNotifySettings(
   const driverDb = Boolean(row?.driver_whatsapp_notifications_enabled);
   const driverStartedAt = row?.driver_whatsapp_notifications_started_at ?? null;
 
+  const restaurantPanelEnabled =
+    row?.restaurant_whatsapp_notifications_enabled !== undefined
+      ? Boolean(row.restaurant_whatsapp_notifications_enabled)
+      : true;
+
   return {
     envEnabled: envFlags.newOrderEnvEnabled,
     enabled: Boolean(row?.enabled) && envFlags.newOrderEnvEnabled,
@@ -164,7 +181,19 @@ export async function loadSuperAdminWhatsappOrderNotifySettings(
       notificationsEnabled: driverDb && driverEnv,
       notificationsStartedAt: driverStartedAt,
     },
+    restaurantWhatsapp: {
+      envNewOrderEnabled: isWhatsappRestaurantNewOrderEnabled(),
+      envOrderCancelledEnabled: isWhatsappRestaurantOrderCancelledEnabled(),
+      envDailySalesEnabled: isWhatsappRestaurantDailySalesEnabled(),
+      panelEnabled: restaurantPanelEnabled,
+    },
   };
+}
+
+/** Panel global kill switch for restaurant WhatsApp (new order, cancel, daily sales). */
+export async function isRestaurantWhatsappPanelGloballyEnabled(): Promise<boolean> {
+  const settings = await loadSuperAdminWhatsappOrderNotifySettings();
+  return settings.restaurantWhatsapp.panelEnabled;
 }
 
 export async function upsertRestaurantWhatsappOrderNotify(input: {
@@ -212,6 +241,7 @@ export async function upsertSuperAdminWhatsappOrderNotify(input: {
   restaurant_confirm_pending_minutes?: number;
   driver_unassigned_minutes?: number;
   driver_whatsapp_notifications_enabled?: boolean;
+  restaurant_whatsapp_notifications_enabled?: boolean;
 }): Promise<SuperAdminWhatsappOrderNotifySettings> {
   const now = new Date();
   const sanitized = input.recipients
@@ -266,6 +296,15 @@ export async function upsertSuperAdminWhatsappOrderNotify(input: {
     now,
   });
 
+  const prevRestaurantPanelEnabled =
+    existing?.restaurant_whatsapp_notifications_enabled !== undefined
+      ? Boolean(existing.restaurant_whatsapp_notifications_enabled)
+      : true;
+  const nextRestaurantPanelEnabled =
+    input.restaurant_whatsapp_notifications_enabled !== undefined
+      ? Boolean(input.restaurant_whatsapp_notifications_enabled)
+      : prevRestaurantPanelEnabled;
+
   await prisma.whatsapp_super_admin_order_notify.upsert({
     where: { id: 1 },
     create: {
@@ -278,6 +317,7 @@ export async function upsertSuperAdminWhatsappOrderNotify(input: {
       stuck_order_monitoring_started_at: monitoringStartedAt,
       driver_whatsapp_notifications_enabled: nextDriverWhatsappEnabled,
       driver_whatsapp_notifications_started_at: driverWhatsappStartedAt,
+      restaurant_whatsapp_notifications_enabled: nextRestaurantPanelEnabled,
       updated_at: now,
       updated_by_admin:
         input.updatedByAdmin != null ? new Prisma.Decimal(input.updatedByAdmin) : null,
@@ -291,6 +331,7 @@ export async function upsertSuperAdminWhatsappOrderNotify(input: {
       stuck_order_monitoring_started_at: monitoringStartedAt,
       driver_whatsapp_notifications_enabled: nextDriverWhatsappEnabled,
       driver_whatsapp_notifications_started_at: driverWhatsappStartedAt,
+      restaurant_whatsapp_notifications_enabled: nextRestaurantPanelEnabled,
       updated_at: now,
       updated_by_admin:
         input.updatedByAdmin != null ? new Prisma.Decimal(input.updatedByAdmin) : null,

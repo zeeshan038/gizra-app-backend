@@ -1867,6 +1867,7 @@ model whatsapp_super_admin_order_notify {
   stuck_order_monitoring_started_at DateTime? @db.Timestamptz(6)
   driver_whatsapp_notifications_enabled     Boolean   @default(false)
   driver_whatsapp_notifications_started_at  DateTime? @db.Timestamptz(6)
+  restaurant_whatsapp_notifications_enabled Boolean   @default(true)
   updated_at                        DateTime  @default(now()) @db.Timestamptz(6)
   updated_by_admin                  Decimal?  @db.Decimal
 }

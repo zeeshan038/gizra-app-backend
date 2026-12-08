@@ -4,6 +4,7 @@ import {
   isWhatsappRestaurantNewOrderEnabled,
   restaurantWhatsappDefaultLocale,
 } from './config';
+import { isRestaurantWhatsappPanelGloballyEnabled } from './incomingOrderWhatsappSettings';
 import { enqueueWhatsappMessage } from './messages';
 import type { WhatsappLocale } from './types';
 
@@ -132,6 +133,7 @@ export type RestaurantNewOrderWhatsappDispatch = {
 
 const INCOMING_ORDER_WHATSAPP_INTENTIONAL_SKIPS = new Set([
   'restaurant_new_order_disabled',
+  'restaurant_whatsapp_admin_disabled',
   'super_admin_new_order_disabled',
   'restaurant_order_cancelled_disabled',
   'super_admin_order_cancelled_disabled',
@@ -203,6 +205,13 @@ export async function notifyRestaurantNewOrderWhatsappV2(input: {
       skipped: 'restaurant_new_order_disabled',
     });
   }
+  if (!(await isRestaurantWhatsappPanelGloballyEnabled())) {
+    return interpretRestaurantNewOrderWhatsappEnqueue({
+      id: '0',
+      status: 'skipped',
+      skipped: 'restaurant_whatsapp_admin_disabled',
+    });
+  }
 
   const { phone, name, locale } = await resolveRestaurantPhoneForWhatsapp(input.restaurantId);
   if (!phone) {
@@ -252,6 +261,9 @@ export async function sendRestaurantDailySalesWhatsapp(input: {
 }): Promise<{ sent: boolean; reason?: string }> {
   if (!isWhatsappRestaurantDailySalesEnabled()) {
     return { sent: false, reason: 'daily_sales_disabled' };
+  }
+  if (!(await isRestaurantWhatsappPanelGloballyEnabled())) {
+    return { sent: false, reason: 'restaurant_whatsapp_admin_disabled' };
   }
 
   const restaurant = await prisma.restaurants.findUnique({

@@ -23,6 +23,7 @@ export const adminSuperAdminWhatsappOrderNotifySchema = Joi.object({
   restaurant_confirm_pending_minutes: Joi.number().integer().min(1).max(120).optional(),
   driver_unassigned_minutes: Joi.number().integer().min(1).max(180).optional(),
   driver_whatsapp_notifications_enabled: Joi.boolean().optional(),
+  restaurant_whatsapp_notifications_enabled: Joi.boolean().optional(),
 });
 
 export const adminWhatsappBroadcastPreviewSchema = Joi.object({
