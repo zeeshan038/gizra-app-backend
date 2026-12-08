@@ -54,6 +54,8 @@ Server validates:
 
 Instant orders (no `schedule_at`) require `instant_order` on restaurant + global.
 
+**Backend `scheduled` flag:** set only when `schedule_at` is a genuine pre-order slot (materially after placement). Do **not** send `schedule_at` on instant checkout — ETA-only timestamps incorrectly delay driver dispatch.
+
 ### HyperPay
 
 Payment-first flow stores checkout including `schedule_at`; `complete-checkout-payment` uses the same validation.

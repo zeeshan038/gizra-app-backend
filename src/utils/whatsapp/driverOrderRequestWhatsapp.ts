@@ -1,7 +1,7 @@
 import type { orders } from '@prisma/client';
 import prisma from '../../config/database';
 import { passesVehicleFilter } from '../deliveryman/orderHelpers';
-import { passesDriverScheduleWindow, passesNotDigitalPending } from '../deliveryman/orderHelpers';
+import { passesDriverPoolSchedulePolicy, passesNotDigitalPending } from '../deliveryman/orderHelpers';
 import { shouldEmitDriverOrderRequest } from '../deliveryman/pushTopics';
 import { isWhatsappDriverNewOrderEnabled } from './config';
 import { resolveDropOffTown } from './incomingOrderWhatsapp';
@@ -55,7 +55,7 @@ export function isOrderEligibleForDriverOrderRequestWhatsapp(order: orders): boo
   if (order.delivery_man_id != null) return false;
   if (isUnconfirmedDigitalMarketplaceOrder(order)) return false;
   if (!passesNotDigitalPending(order)) return false;
-  if (!passesDriverScheduleWindow(order)) return false;
+  if (!passesDriverPoolSchedulePolicy(order)) return false;
   return true;
 }
 

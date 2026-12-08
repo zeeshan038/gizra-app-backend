@@ -32,6 +32,7 @@ import {
   foodSellingTimeErrorMessage,
   resolveFoodSellingTime,
 } from '../../utils/consumer/foodSellingTime';
+import { isMarketplaceDeliveryPreorder } from '../../utils/order/marketplacePreorder';
 import {
   FoodStockInsufficientError,
   foodStockErrorMessage,
@@ -1232,8 +1233,15 @@ export async function executePlaceOrder(params: {
     }
   }
 
-  const scheduleAt = payload.schedule_at ? new Date(payload.schedule_at) : new Date();
-  const scheduled = Boolean(payload.schedule_at && payload.order_type !== 'dine_in');
+  const createdAtForOrder = new Date();
+  const scheduleAt = payload.schedule_at ? new Date(payload.schedule_at) : createdAtForOrder;
+  const scheduled =
+    payload.order_type !== 'dine_in' &&
+    isMarketplaceDeliveryPreorder({
+      scheduled: true,
+      schedule_at: payload.schedule_at ? scheduleAt : null,
+      created_at: createdAtForOrder,
+    });
 
   let distanceKmForOrder = payload.order_type === 'delivery' ? Number(payload.distance) || 0 : 0;
 
@@ -1517,8 +1525,8 @@ export async function executePlaceOrder(params: {
         otp: String(Math.floor(1000 + Math.random() * 9000)),
         pending: new Date(),
         confirmed: orderStatus === 'confirmed' ? new Date() : null,
-        created_at: new Date(),
-        updated_at: new Date(),
+        created_at: createdAtForOrder,
+        updated_at: createdAtForOrder,
       },
     });
 

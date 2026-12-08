@@ -1,13 +1,12 @@
 import { orders } from '@prisma/client';
 import prisma from '../../config/database';
+import { getOrderRequestBroadcastTopics } from '../deliveryman/pushTopics';
 import {
-  getOrderRequestBroadcastTopics,
-  shouldEmitDriverOrderRequest,
-} from '../deliveryman/pushTopics';
-import {
-  passesDriverScheduleWindow,
-  passesNotDigitalPending,
-} from '../deliveryman/orderHelpers';
+  evaluateDriverOrderRequestDispatch,
+  logDriverPoolDispatchRejection,
+  shouldDeduplicateDriverPoolBroadcast,
+} from '../deliveryman/driverPoolDispatch';
+import { isMarketplaceDeliveryPreorder } from '../order/marketplacePreorder';
 import {
   sendFcmToDevice,
   sendFcmToTopic,
@@ -148,7 +147,7 @@ export function buildDriverOrderRequestFcm(order: orders): FcmPushData | null {
       ? 'Your order is ready for pickup'
       : 'You have received an order';
 
-  if (order.scheduled && order.schedule_at) {
+  if (isMarketplaceDeliveryPreorder(order) && order.schedule_at) {
     const when = order.schedule_at.toISOString();
     description =
       order.order_status === 'handover'
@@ -546,15 +545,15 @@ export async function sendOrderNotification(orderInput: orders | bigint): Promis
     );
   }
 
-  if (passesDriverScheduleWindow(order) && passesNotDigitalPending(order)) {
-    const poolEligible = await shouldEmitDriverOrderRequest(order);
-    const poolPush = poolEligible ? buildDriverOrderRequestFcm(order) : null;
+  const poolEvaluation = await evaluateDriverOrderRequestDispatch(order);
+  if (!poolEvaluation.ok) {
+    logDriverPoolDispatchRejection(order, poolEvaluation.reason, poolEvaluation.detail);
+  } else {
+    const poolPush = buildDriverOrderRequestFcm(order);
     if (poolPush) {
-      const alreadyPoolPushedScheduled =
-        order.scheduled && order.driver_broadcast_sent_at != null;
-      if (!alreadyPoolPushedScheduled) {
+      if (!shouldDeduplicateDriverPoolBroadcast(order)) {
         await persistOrderRequestForZoneDrivers(order, poolPush);
-        if (order.scheduled) {
+        if (isMarketplaceDeliveryPreorder(order)) {
           await prisma.orders.update({
             where: { id: order.id },
             data: { driver_broadcast_sent_at: new Date(), updated_at: new Date() },

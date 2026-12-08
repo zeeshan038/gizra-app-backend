@@ -10,12 +10,11 @@ import { publishNewOrderToRestaurant } from '../utils/vendor/order/sseHub';
 import {
   getManualDispatchBroadcastTopics,
   getOrderRequestBroadcastTopics,
-  shouldEmitDriverOrderRequest,
 } from '../utils/deliveryman/pushTopics';
 import {
-  passesDriverScheduleWindow,
-  passesNotDigitalPending,
-} from '../utils/deliveryman/orderHelpers';
+  evaluateDriverOrderRequestDispatch,
+  logDriverPoolDispatchRejection,
+} from '../utils/deliveryman/driverPoolDispatch';
 import { sendOrderNotification } from '../utils/notifications/sendOrderNotification';
 import { customerTrackingCopy } from '../utils/notifications/orderStatusMessage';
 import { mapOrderCookingTimeForApi } from '../utils/vendor/order/cookingTime';
@@ -100,18 +99,15 @@ export async function emitManualDispatchOrderRequest(order: orders): Promise<voi
 
 /** `order_request` for drivers when a delivery job is in the unassigned pool. */
 export async function emitDriverOrderRequestIfEligible(order: orders): Promise<void> {
-  if (
-    !passesDriverScheduleWindow(order) ||
-    !passesNotDigitalPending(order)
-  ) {
+  const evaluation = await evaluateDriverOrderRequestDispatch(order);
+  if (!evaluation.ok) {
+    logDriverPoolDispatchRejection(order, evaluation.reason, evaluation.detail);
     return;
   }
-  const eligible = await shouldEmitDriverOrderRequest(order);
-  if (!eligible) return;
 
   const topics = await getOrderRequestBroadcastTopics(order);
   if (topics.length === 0) {
-    console.warn(`[socket] order_request skipped — no topics order=${order.id}`);
+    logDriverPoolDispatchRejection(order, 'no_broadcast_topics');
     return;
   }
   publishOrderRequest(topics, buildOrderRequestPayload(order));

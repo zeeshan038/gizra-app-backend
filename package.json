@@ -81,6 +81,7 @@
     "test:order-cancellation-whatsapp": "node ./node_modules/ts-node/dist/bin.js scripts/test-order-cancellation-whatsapp.ts",
     "test:super-admin-stuck-order-whatsapp": "node ./node_modules/ts-node/dist/bin.js scripts/test-super-admin-stuck-order-whatsapp.ts",
     "test:driver-order-request-whatsapp": "node ./node_modules/ts-node/dist/bin.js scripts/test-driver-order-request-whatsapp.ts",
+    "test:driver-pool-dispatch": "node ./node_modules/ts-node/dist/bin.js scripts/test-driver-pool-dispatch.ts",
     "test:whatsapp-order-lifecycle-revalidation": "node ./node_modules/ts-node/dist/bin.js scripts/test-whatsapp-order-lifecycle-revalidation.ts",
     "test:super-admin-whatsapp-monitoring-timestamps": "node ./node_modules/ts-node/dist/bin.js scripts/test-super-admin-whatsapp-monitoring-timestamps.ts",
     "test:hyp-payment-reliability": "node ./node_modules/ts-node/dist/bin.js scripts/test-hyp-payment-reliability.ts",

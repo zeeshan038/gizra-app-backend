@@ -11,6 +11,7 @@ import {
 } from '../order/orderListImages';
 import { mapOrderCookingTimeForApi } from '../vendor/order/cookingTime';
 import { driverOrderListCardIdentity } from '../order/orderIdentity';
+import { isMarketplaceDeliveryPreorder } from '../order/marketplacePreorder';
 
 export const DM_ACTIVE_ORDER_STATUSES = [
   'accepted',
@@ -419,7 +420,14 @@ export function buildLatestOrderStatusFilter(
 /** Scheduled delivery jobs visible to drivers (pool push + GET latest) this many minutes before `schedule_at`. */
 export const DRIVER_SCHEDULE_POOL_WINDOW_MINUTES = 45;
 
+/** @deprecated Prefer {@link passesDriverPoolSchedulePolicy} for driver pool paths. */
 export function passesDriverScheduleWindow(order: orders): boolean {
+  return passesDriverPoolSchedulePolicy(order);
+}
+
+/** 45-minute window applies only to genuine pre-orders; ASAP orders are not delayed by `schedule_at` alone. */
+export function passesDriverPoolSchedulePolicy(order: orders): boolean {
+  if (!isMarketplaceDeliveryPreorder(order)) return true;
   return passesScheduleWindow(order, DRIVER_SCHEDULE_POOL_WINDOW_MINUTES);
 }
 

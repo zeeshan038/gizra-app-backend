@@ -1,5 +1,6 @@
 import type { orders } from '@prisma/client';
 import { DRIVER_SCHEDULE_POOL_WINDOW_MINUTES, passesScheduleWindow } from '../deliveryman/orderHelpers';
+import { isMarketplaceDeliveryPreorder } from '../order/marketplacePreorder';
 import { isUnconfirmedDigitalMarketplaceOrder } from './orderCancellationWhatsappEligibility';
 import type { WhatsappLocale } from './types';
 
@@ -34,7 +35,9 @@ export function isScheduledOrderEligibleForStuckAlerts(order: {
   schedule_at: Date | null;
   created_at: Date | null;
 }): boolean {
-  if (!order.scheduled || !order.schedule_at || !order.created_at) return true;
+  if (!isMarketplaceDeliveryPreorder(order) || !order.schedule_at || !order.created_at) {
+    return true;
+  }
   return passesScheduleWindow(
     {
       schedule_at: order.schedule_at,

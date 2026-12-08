@@ -19,7 +19,7 @@ import {
   deliveryManAtConcurrentOrderLimit,
   getBusinessSetting,
   getEligibleRestaurantIdsForDm,
-  passesDriverScheduleWindow,
+  passesDriverPoolSchedulePolicy,
   passesNotDigitalPending,
   passesVehicleFilter,
 } from './orderHelpers';
@@ -110,7 +110,7 @@ export async function deliveryManCanViewOrder(
 
   const dmVehicleId = dm.vehicle_id != null ? Number(dm.vehicle_id) : null;
   const poolEligible =
-    passesDriverScheduleWindow(order) &&
+    passesDriverPoolSchedulePolicy(order) &&
     passesVehicleFilter(order, dmVehicleId, dm.type) &&
     passesNotDigitalPending(order);
   if (!poolEligible) return false;
