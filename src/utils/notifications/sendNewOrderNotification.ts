@@ -7,6 +7,8 @@ export type NewOrderPushPayload = {
   order_amount: number;
   scheduled?: boolean;
   schedule_at?: string | null;
+  /** Schedule prep reminder (worker), not initial place. */
+  reminder?: boolean;
 };
 
 /**
@@ -26,7 +28,10 @@ export async function sendNewOrderNotification(
   const empty = {
     notify_socket_at: options?.skipVendorSocket ? new Date() : null,
     notify_fcm_at: null,
+    notify_customer_order_at: null,
     notify_whatsapp_at: null,
+    notify_whatsapp_restaurant_at: null,
+    notify_whatsapp_admin_at: null,
     pos_enqueued_at: null,
   };
   await dispatchIncompleteFulfillmentChannels(payload.order_id, payload, empty);

@@ -48,6 +48,7 @@ import {
   evaluateEmergencyServicePause,
 } from '../../utils/delivery/emergencyServicePause';
 import { resolveDeliveryDistanceKm } from '../../utils/delivery/deliveryDistanceKm';
+import { getZoneDeliveryDistanceConfig } from '../../utils/delivery/zoneDeliveryDistanceConfig';
 import { isDeliveryDistanceUnavailableError } from '../../utils/delivery/deliveryDistanceError';
 import { parseRestaurantCoordinates } from '../../utils/consumer/restaurantDiscoverHelpers';
 import {
@@ -1248,11 +1249,15 @@ export async function executePlaceOrder(params: {
       throw new PlaceOrderError('Restaurant location is not configured', 403, 'restaurant');
     }
     try {
+      const distanceConfig = await getZoneDeliveryDistanceConfig(
+        restaurant.zone_id != null ? Number(restaurant.zone_id) : null
+      );
       const resolved = await resolveDeliveryDistanceKm({
         originLat: origin.latitude,
         originLng: origin.longitude,
         destinationLat: dest.lat,
         destinationLng: dest.lng,
+        distanceConfig,
       });
       distanceKmForOrder = resolved.distance_km;
     } catch (err) {
@@ -1271,6 +1276,7 @@ export async function executePlaceOrder(params: {
       restaurantLng: restaurant.longitude,
       destinationLat: dest.lat,
       destinationLng: dest.lng,
+      restaurantZoneId: restaurant.zone_id != null ? Number(restaurant.zone_id) : null,
       evaluationTime: scheduleAt,
       precomputedDistanceKm: distanceKmForOrder,
     });
@@ -1559,6 +1565,19 @@ export async function executePlaceOrder(params: {
       });
     }
 
+    const { shouldEnqueueMarketplaceFulfillmentOutbox, ensureMarketplaceFulfillmentOutboxInTx } =
+      await import('../../utils/payment/marketplaceFulfillmentOutbox');
+    if (
+      shouldEnqueueMarketplaceFulfillmentOutbox({
+        fulfillmentHold,
+        paymentMethod: storedPaymentMethod,
+        prepaidCheckout: !!prepaidCheckout,
+        orderStatus,
+      })
+    ) {
+      await ensureMarketplaceFulfillmentOutboxInTx(tx, created.id);
+    }
+
     return created;
   };
 
@@ -1572,6 +1591,14 @@ export async function executePlaceOrder(params: {
   };
 
   if (!deferPostCommitSideEffects) {
+    const {
+      shouldEnqueueMarketplaceFulfillmentOutbox,
+      triggerMarketplaceFulfillmentDispatchSafe,
+    } = await import('../../utils/payment/marketplaceFulfillmentOutbox');
+    const { triggerFulfillmentOutboxDispatchSafe } = await import(
+      '../../utils/payment/orderFulfillmentOutbox'
+    );
+
     if (prepaidCheckout) {
       const { finalizePaidCheckoutOrderLink } = await import(
         '../../utils/payment/hypAtomicLegacyCheckoutLink'
@@ -1581,8 +1608,16 @@ export async function executePlaceOrder(params: {
         orderId: order.id,
         userId,
       });
-      const { runFulfillmentOutboxOnce } = await import('../../utils/payment/orderFulfillmentOutbox');
-      await runFulfillmentOutboxOnce(order.id, prepaidCheckout.paymentRequestId);
+      triggerFulfillmentOutboxDispatchSafe(order.id, prepaidCheckout.paymentRequestId);
+    } else if (
+      shouldEnqueueMarketplaceFulfillmentOutbox({
+        fulfillmentHold,
+        paymentMethod: storedPaymentMethod,
+        prepaidCheckout: false,
+        orderStatus,
+      })
+    ) {
+      triggerMarketplaceFulfillmentDispatchSafe(order.id);
     }
 
     await clearCartAfterOrder(postCommitCart);

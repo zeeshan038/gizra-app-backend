@@ -3105,7 +3105,15 @@
               },
               {
                 "type": "object",
+                "required": [
+                  "isCompleted"
+                ],
                 "properties": {
+                  "isCompleted": {
+                    "type": "boolean",
+                    "description": "True when the customer has a non-blank phone number on their profile.",
+                    "example": true
+                  },
                   "userinfo": {
                     "type": "object",
                     "nullable": true
@@ -8008,6 +8016,20 @@
             "type": "string",
             "nullable": true
           },
+          "whatsapp_order_notify_opt_in": {
+            "type": "boolean",
+            "description": "Opt in to new-order WhatsApp alerts (default false)",
+            "example": false
+          },
+          "whatsapp_locale": {
+            "type": "string",
+            "enum": [
+              "he",
+              "en"
+            ],
+            "description": "WhatsApp template language for driver order-request messages",
+            "example": "he"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -8418,6 +8440,17 @@
             "type": "integer",
             "nullable": true,
             "description": "Set null to clear vehicle assignment"
+          },
+          "whatsapp_order_notify_opt_in": {
+            "type": "boolean",
+            "description": "Enable/disable new-order WhatsApp (requires Super Admin + env flags)"
+          },
+          "whatsapp_locale": {
+            "type": "string",
+            "enum": [
+              "he",
+              "en"
+            ]
           }
         },
         "additionalProperties": false
@@ -11410,7 +11443,7 @@
       "ConsumerOrderTrackOrderId": {
         "name": "order_id",
         "in": "query",
-        "required": true,
+        "required": false,
         "schema": {
           "type": "string",
           "example": "100072"

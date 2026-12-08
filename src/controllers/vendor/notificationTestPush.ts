@@ -1,21 +1,17 @@
 import { Request, Response } from 'express';
 import prisma from '../../config/database';
-import { isFirebaseReady } from '../../config/firebase';
-import { sendFcmToDevice, sendFcmToTopic } from '../../utils/notifications/fcm';
+import { maskFcmToken } from '../../utils/notifications/fcm';
 import {
   isVendorNewOrderPushEnabled,
   isVendorPushEnabled,
 } from '../../utils/notifications/notificationSettings';
 import { isRecipientPushOn } from '../../utils/notifications/pushNotificationPreference';
-import { getVendorFcmSubscribeTopics, vendorRestaurantMessageTopic } from '../../utils/vendor/pushTopics';
+import {
+  runVendorTestPushFcm,
+  vendorTestPushMeta,
+} from '../../utils/notifications/vendorTestPushFcm';
+import { getVendorFcmSubscribeTopics } from '../../utils/vendor/pushTopics';
 import { getVendorContext } from '../../utils/vendor/context';
-
-function maskToken(token: string | null | undefined): string | null {
-  if (!token?.trim()) return null;
-  const t = token.trim();
-  if (t.length <= 12) return '***';
-  return `${t.slice(0, 8)}…${t.slice(-6)} (${t.length} chars)`;
-}
 
 /**
  * @Description Send a test new-order FCM to this vendor (device + restaurant topic) and return diagnostics.
@@ -52,75 +48,99 @@ export const testVendorPush = async (req: Request, res: Response): Promise<any> 
       : null;
   const recipientOn = isRecipientPushOn(vendor.is_notification_on);
   const fcmTopics = getVendorFcmSubscribeTopics(ctx.restaurantId);
-  const topic = vendorRestaurantMessageTopic(ctx.restaurantId);
+  const meta = vendorTestPushMeta();
 
-  const data = {
-    title: 'Test order',
-    description: 'Gizra test — if you see this, POS push is working',
-    order_id: '0',
-    restaurant_id: ctx.restaurantId,
-    image: '',
-    type: 'new_order',
-    order_type: 'delivery',
+  const baseData = {
+    firebase_ready: meta.firebase_ready,
+    fcm_configured: meta.fcm_configured,
+    firebase_acceptance_note: meta.firebase_acceptance_note,
+    push_enabled: true,
+    recipient_notification_on: recipientOn,
+    block_reason: blockReason,
+    firebase_token: maskFcmToken(vendor.firebase_token),
+    fcm_token_web: maskFcmToken(vendor.fcm_token_web),
+    fcm_topics: fcmTopics,
   };
-
-  const delivery: { device: string; topic: string } = { device: 'skipped', topic: 'skipped' };
 
   if (!recipientOn) {
     return res.status(200).json({
       status: true,
       msg: 'Vendor push toggle off — enable notifications on the POS profile',
       data: {
-        firebase_ready: isFirebaseReady,
-        push_enabled: true,
-        recipient_notification_on: recipientOn,
-        block_reason: blockReason,
-        firebase_token: maskToken(vendor.firebase_token),
-        fcm_token_web: maskToken(vendor.fcm_token_web),
-        fcm_topics: fcmTopics,
-        delivery,
+        ...baseData,
+        delivery: { device: 'skipped', topic: 'skipped' },
+        fcm_test: {
+          firebase_accepted: false,
+          delivery_via: 'intentional_skip',
+          reason: 'vendor_push_disabled',
+        },
       },
     });
   }
 
-  const token = vendor.firebase_token?.trim() || vendor.fcm_token_web?.trim();
   try {
-    if (token) {
-      await sendFcmToDevice(token, data);
-      delivery.device = 'sent';
-    } else {
-      delivery.device = 'no_token — call PUT /api/vendor/fcm-token';
+    const result = await runVendorTestPushFcm({
+      restaurantId: ctx.restaurantId,
+      recipientPushOn: recipientOn,
+      targets: {
+        firebase_token: vendor.firebase_token,
+        fcm_token_web: vendor.fcm_token_web,
+      },
+    });
+
+    console.log(
+      `[vendor-test-push] restaurant=${ctx.restaurantId} vendor=${ctx.vendorId} ` +
+        `topic=${result.topic} firebase_accepted=${result.firebaseAccepted} ` +
+        `delivery_via=${result.diagnostics.deliveryVia} ` +
+        `devices=${result.diagnostics.deviceAcceptedCount}/${result.diagnostics.deviceAttemptedCount} ` +
+        `topic_ok=${result.diagnostics.topicAccepted} ` +
+        `tokens=${result.devices.map((d) => `${d.slot}:${d.token_masked}`).join(',') || 'none'}`
+    );
+
+    const fcmTest = {
+      firebase_accepted: result.firebaseAccepted,
+      delivery_via: result.diagnostics.deliveryVia,
+      topic: result.topicResult,
+      devices: result.devices,
+      topic_reason: result.diagnostics.topicReason,
+      dispatch_reason: result.dispatchReason,
+    };
+
+    if (!result.firebaseAccepted) {
+      const reason =
+        result.dispatchReason ??
+        (meta.fcm_configured ? 'fcm_not_accepted' : 'fcm_not_configured');
+      return res.status(503).json({
+        status: false,
+        msg: meta.fcm_configured
+          ? `Firebase did not accept the test push (${reason}) — check tokens and FCM subscription`
+          : 'FCM is not configured on the server',
+        data: {
+          ...baseData,
+          delivery: result.legacyDelivery,
+          fcm_test: fcmTest,
+        },
+      });
     }
-    await sendFcmToTopic(topic, data);
-    delivery.topic = `sent:${topic}`;
+
+    return res.status(200).json({
+      status: true,
+      msg: 'Firebase accepted the test push — check the device notification tray (delivery not guaranteed)',
+      data: {
+        ...baseData,
+        delivery: result.legacyDelivery,
+        fcm_test: fcmTest,
+      },
+    });
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'FCM send failed';
     return res.status(503).json({
       status: false,
       msg,
       data: {
-        firebase_ready: isFirebaseReady,
-        push_enabled: true,
-        block_reason: blockReason,
-        firebase_token: maskToken(vendor.firebase_token),
-        fcm_topics: fcmTopics,
-        delivery,
+        ...baseData,
+        delivery: { device: 'error', topic: 'error' },
       },
     });
   }
-
-  return res.status(200).json({
-    status: true,
-    msg: 'Test push sent — check device notification tray',
-    data: {
-      firebase_ready: isFirebaseReady,
-      push_enabled: true,
-      recipient_notification_on: recipientOn,
-      block_reason: blockReason,
-      firebase_token: maskToken(vendor.firebase_token),
-      fcm_token_web: maskToken(vendor.fcm_token_web),
-      fcm_topics: fcmTopics,
-      delivery,
-    },
-  });
 };

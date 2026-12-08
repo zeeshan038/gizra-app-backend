@@ -5,8 +5,14 @@ import { resolveDriverOrderHistoryImage } from '../order/orderListImages';
 import { endOfDay, startOfDay, startOfMonth, startOfWeek } from './periodBounds';
 import { computeDeliveryManWithdrawableBalance } from './walletHelpers';
 
+import {
+  deliveryEarningFromOrder as deliveryEarningFromOrderPure,
+  deliveryEarningFromTxn as deliveryEarningFromTxnPure,
+  roundDeliveryEarningMoney,
+} from './deliveryEarningAmount';
+
 function roundMoney(n: number): number {
-  return Math.round(n * 100) / 100;
+  return roundDeliveryEarningMoney(n);
 }
 
 export function deliveryEarningFromTxn(row: {
@@ -14,16 +20,11 @@ export function deliveryEarningFromTxn(row: {
   dm_tips: unknown;
   delivery_fee_comission?: unknown;
 }): number {
-  const fee = Number(row.original_delivery_charge) || 0;
-  const tips = Number(row.dm_tips) || 0;
-  return roundMoney(fee + tips);
+  return deliveryEarningFromTxnPure(row);
 }
 
 export function deliveryEarningFromOrder(order: orders): number {
-  const fee =
-    Number(order.original_delivery_charge) || Number(order.delivery_charge) || 0;
-  const tips = Number(order.dm_tips) || 0;
-  return roundMoney(fee + tips);
+  return deliveryEarningFromOrderPure(order);
 }
 
 async function sumEarningsInRange(

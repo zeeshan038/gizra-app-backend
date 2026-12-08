@@ -2,7 +2,6 @@ import prisma from '../../config/database';
 
 const cache = new Map<string, string | null>();
 
-/** Order-mode toggles: enabled unless admin explicitly set 0/false (matches vendor setup UI). */
 const DEFAULT_ON_WHEN_MISSING = new Set([
   'home_delivery',
   'take_away',
@@ -15,9 +14,6 @@ export function businessSettingFlagOn(raw: string | null): boolean {
   return raw == null || raw === '1' || raw === 'true';
 }
 
-/**
- * Accepts plain `1`/`true` and legacy PHP JSON `{"status":"1"}` (cash_on_delivery / digital_payment).
- */
 export function parseBusinessSettingFlagValue(raw: string | null | undefined): boolean {
   if (raw == null || raw === '') return false;
   if (raw === '1' || raw === 'true' || raw === 'TRUE') return true;

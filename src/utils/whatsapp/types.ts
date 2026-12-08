@@ -8,6 +8,12 @@ export type WhatsappMessageType =
   | 'coupon_winner'
   | 'marketing_broadcast'
   | 'restaurant_new_order'
+  | 'restaurant_new_order_v3'
+  | 'super_admin_new_order'
+  | 'restaurant_order_cancelled'
+  | 'super_admin_order_cancelled'
+  | 'super_admin_stuck_order'
+  | 'driver_order_request'
   | 'restaurant_daily_sales';
 
 export type WhatsappLocale = 'he' | 'en';
@@ -35,5 +41,11 @@ export const TRANSACTIONAL_MESSAGE_TYPES: ReadonlySet<WhatsappMessageType> = new
   'order_delivered',
   'order_cancelled',
   'restaurant_new_order',
+  'restaurant_new_order_v3',
+  'super_admin_new_order',
+  'restaurant_order_cancelled',
+  'super_admin_order_cancelled',
+  'super_admin_stuck_order',
+  'driver_order_request',
   'restaurant_daily_sales',
 ]);

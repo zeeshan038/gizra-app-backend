@@ -19,6 +19,8 @@ export type ZoneSummaryRow = {
   increased_delivery_fee: number;
   increased_delivery_fee_status: boolean;
   increase_delivery_charge_message: string | null;
+  delivery_distance_calculation_method: string | null;
+  road_distance_multiplier: number | null;
   restaurant_wise_topic: string | null;
   customer_wise_topic: string | null;
   deliveryman_wise_topic: string | null;
@@ -57,6 +59,7 @@ export async function findZonesContainingPoint(
       per_km_shipping_charge, minimum_shipping_charge, base_distance_km, maximum_shipping_charge,
       max_cod_order_amount, increased_delivery_fee, increased_delivery_fee_status,
       increase_delivery_charge_message,
+      delivery_distance_calculation_method, road_distance_multiplier,
       restaurant_wise_topic, customer_wise_topic, deliveryman_wise_topic,
       created_at, updated_at
     FROM zones
@@ -93,6 +96,7 @@ export async function listZonesWithGeo(): Promise<ZoneWithGeoJson[]> {
       per_km_shipping_charge, minimum_shipping_charge, base_distance_km, maximum_shipping_charge,
       max_cod_order_amount, increased_delivery_fee, increased_delivery_fee_status,
       increase_delivery_charge_message,
+      delivery_distance_calculation_method, road_distance_multiplier,
       restaurant_wise_topic, customer_wise_topic, deliveryman_wise_topic,
       created_at, updated_at,
       ST_AsGeoJSON(coordinates::geometry)::text AS geojson
@@ -108,6 +112,7 @@ export async function getZoneWithGeoById(id: number): Promise<ZoneWithGeoJson | 
       per_km_shipping_charge, minimum_shipping_charge, base_distance_km, maximum_shipping_charge,
       max_cod_order_amount, increased_delivery_fee, increased_delivery_fee_status,
       increase_delivery_charge_message,
+      delivery_distance_calculation_method, road_distance_multiplier,
       restaurant_wise_topic, customer_wise_topic, deliveryman_wise_topic,
       created_at, updated_at,
       ST_AsGeoJSON(coordinates::geometry)::text AS geojson

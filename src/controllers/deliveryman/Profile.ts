@@ -7,7 +7,7 @@ import { normalizeStoredMedia } from '../../utils/mediaStorage';
 import { formatDeliveryManPublic, requireDeliveryManId } from './User';
 
 /**
- * @Description Get Delivery Man Profile
+ * @Description Get Delivery Man Profile (includes `whatsapp_order_notify_opt_in`, `whatsapp_locale`)
  * @Route GET /api/delivery-man/profile
  * @Access Private (Delivery Man)
  */
@@ -41,7 +41,7 @@ export const getProfile = async (req: Request, res: Response): Promise<any> => {
 };
 
 /**
- * @Description Update delivery man profile
+ * @Description Update delivery man profile (`whatsapp_order_notify_opt_in`, `whatsapp_locale` optional)
  * @Route PUT /api/delivery-man/profile
  * @Route PUT /api/delivery-man/update-profile
  * @Access Private (Delivery Man)
@@ -65,6 +65,8 @@ export const updateProfile = async (req: Request, res: Response): Promise<any> =
     password?: string | null;
     image?: string | null;
     vehicle_id?: number | null;
+    whatsapp_order_notify_opt_in?: boolean;
+    whatsapp_locale?: 'he' | 'en';
   };
 
   try {
@@ -101,6 +103,14 @@ export const updateProfile = async (req: Request, res: Response): Promise<any> =
     if (body.vehicle_id !== undefined) {
       data.vehicle_id =
         body.vehicle_id != null ? body.vehicle_id : null;
+    }
+
+    if (body.whatsapp_order_notify_opt_in !== undefined) {
+      data.whatsapp_order_notify_opt_in = Boolean(body.whatsapp_order_notify_opt_in);
+    }
+    if (body.whatsapp_locale !== undefined) {
+      const loc = String(body.whatsapp_locale).trim().toLowerCase();
+      data.whatsapp_locale = loc.startsWith('en') ? 'en' : 'he';
     }
 
     const password = body.password?.trim();

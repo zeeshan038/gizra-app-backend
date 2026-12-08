@@ -20,6 +20,7 @@ import { sendOrderNotification } from '../utils/notifications/sendOrderNotificat
 import { customerTrackingCopy } from '../utils/notifications/orderStatusMessage';
 import { mapOrderCookingTimeForApi } from '../utils/vendor/order/cookingTime';
 import { mapOrderIdentityFields } from '../utils/order/orderIdentity';
+import { posVendorIncomingOrderEventId } from '../utils/notifications/posVendorFcm';
 
 function plainId(value: { toString(): string } | null | undefined): string | null {
   if (value == null) return null;
@@ -36,7 +37,15 @@ export function emitNewOrderRealtime(payload: {
   vendor_id?: number;
   scheduled?: boolean;
   schedule_at?: string | null;
+  reminder?: boolean;
 }): void {
+  const fcmType = payload.scheduled ? 'scheduled_order' : 'new_order';
+  const event_id = posVendorIncomingOrderEventId({
+    restaurant_id: payload.restaurant_id,
+    order_id: payload.order_id,
+    fcm_type: fcmType,
+    reminder: Boolean(payload.reminder),
+  });
   const socketPayload = {
     order_id: payload.order_id,
     order_amount: payload.order_amount,
@@ -44,6 +53,8 @@ export function emitNewOrderRealtime(payload: {
     payment_method: payload.payment_method,
     scheduled: payload.scheduled,
     schedule_at: payload.schedule_at,
+    reminder: payload.reminder,
+    event_id,
   };
   publishNewOrderToRestaurant(payload.restaurant_id, socketPayload);
 

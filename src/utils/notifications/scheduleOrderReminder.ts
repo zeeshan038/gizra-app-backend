@@ -1,6 +1,7 @@
 import prisma from '../../config/database';
 import { publishOrderNew } from '../../sockets/publish';
 import { persistAndPushVendorNewOrder } from './sendOrderNotification';
+import { posVendorIncomingOrderEventId } from './posVendorFcm';
 
 const REMINDER_LEAD_MINUTES = 45;
 const REMINDER_WINDOW_MINUTES = 6;
@@ -52,6 +53,12 @@ export async function tickScheduledOrderVendorReminders(): Promise<void> {
         scheduled: true,
         schedule_at: scheduleLabel,
         reminder: true,
+        event_id: posVendorIncomingOrderEventId({
+          restaurant_id: restaurantId,
+          order_id: orderId,
+          fcm_type: 'scheduled_order',
+          reminder: true,
+        }),
       },
       vendorId
     );

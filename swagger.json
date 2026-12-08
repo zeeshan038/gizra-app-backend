@@ -1570,16 +1570,10 @@
               "application/json": {
                 "example": {
                   "status": true,
-                  "msg": "Test push sent — check device notification tray",
+                  "msg": "Firebase accepted the test push — check the device notification tray (delivery not guaranteed)",
                   "data": {
-                    "firebase_ready": "…",
-                    "push_enabled": true,
-                    "recipient_notification_on": "…",
-                    "block_reason": "…",
-                    "firebase_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
-                    "fcm_token_web": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
-                    "fcm_topics": "…",
-                    "delivery": "…"
+                    "delivery": "…",
+                    "fcm_test": "…"
                   }
                 },
                 "schema": {
@@ -1591,68 +1585,32 @@
                     },
                     "msg": {
                       "type": "string",
-                      "example": "Test push sent — check device notification tray"
+                      "example": "Firebase accepted the test push — check the device notification tray (delivery not guaranteed)"
                     },
                     "data": {
                       "type": "object",
                       "properties": {
-                        "firebase_ready": {
-                          "type": "string",
-                          "example": "…"
-                        },
-                        "push_enabled": {
-                          "type": "boolean",
-                          "example": true
-                        },
-                        "recipient_notification_on": {
-                          "type": "string",
-                          "example": "…"
-                        },
-                        "block_reason": {
-                          "type": "string",
-                          "example": "…"
-                        },
-                        "firebase_token": {
-                          "type": "string",
-                          "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…"
-                        },
-                        "fcm_token_web": {
-                          "type": "string",
-                          "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…"
-                        },
-                        "fcm_topics": {
-                          "type": "string",
-                          "example": "…"
-                        },
                         "delivery": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "fcm_test": {
                           "type": "string",
                           "example": "…"
                         }
                       },
                       "example": {
-                        "firebase_ready": "…",
-                        "push_enabled": true,
-                        "recipient_notification_on": "…",
-                        "block_reason": "…",
-                        "firebase_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
-                        "fcm_token_web": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
-                        "fcm_topics": "…",
-                        "delivery": "…"
+                        "delivery": "…",
+                        "fcm_test": "…"
                       }
                     }
                   },
                   "example": {
                     "status": true,
-                    "msg": "Test push sent — check device notification tray",
+                    "msg": "Firebase accepted the test push — check the device notification tray (delivery not guaranteed)",
                     "data": {
-                      "firebase_ready": "…",
-                      "push_enabled": true,
-                      "recipient_notification_on": "…",
-                      "block_reason": "…",
-                      "firebase_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
-                      "fcm_token_web": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
-                      "fcm_topics": "…",
-                      "delivery": "…"
+                      "delivery": "…",
+                      "fcm_test": "…"
                     }
                   }
                 }
@@ -22612,12 +22570,13 @@
               "application/json": {
                 "example": {
                   "status": true,
-                  "msg": "Order already created for this payment",
+                  "msg": "Order placed successfully",
                   "order_id": "1",
                   "data": {
                     "id": "1",
                     "payment_status": "…",
-                    "order_status": "…"
+                    "order_status": "…",
+                    "payment_method": "…"
                   }
                 },
                 "schema": {
@@ -22629,7 +22588,7 @@
                     },
                     "msg": {
                       "type": "string",
-                      "example": "Order already created for this payment"
+                      "example": "Order placed successfully"
                     },
                     "order_id": {
                       "type": "string",
@@ -22649,23 +22608,102 @@
                         "order_status": {
                           "type": "string",
                           "example": "…"
+                        },
+                        "payment_method": {
+                          "type": "string",
+                          "example": "…"
                         }
                       },
                       "example": {
                         "id": "1",
                         "payment_status": "…",
-                        "order_status": "…"
+                        "order_status": "…",
+                        "payment_method": "…"
                       }
                     }
                   },
                   "example": {
                     "status": true,
-                    "msg": "Order already created for this payment",
+                    "msg": "Order placed successfully",
                     "order_id": "1",
                     "data": {
                       "id": "1",
                       "payment_status": "…",
-                      "order_status": "…"
+                      "order_status": "…",
+                      "payment_method": "…"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Order placed successfully",
+                  "order_id": "1",
+                  "data": {
+                    "id": "1",
+                    "payment_status": "…",
+                    "order_status": "…",
+                    "payment_method": "…"
+                  }
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "msg": {
+                      "type": "string",
+                      "example": "Order placed successfully"
+                    },
+                    "order_id": {
+                      "type": "string",
+                      "example": "1"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "example": "1"
+                        },
+                        "payment_status": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "order_status": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "payment_method": {
+                          "type": "string",
+                          "example": "…"
+                        }
+                      },
+                      "example": {
+                        "id": "1",
+                        "payment_status": "…",
+                        "order_status": "…",
+                        "payment_method": "…"
+                      }
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "msg": "Order placed successfully",
+                    "order_id": "1",
+                    "data": {
+                      "id": "1",
+                      "payment_status": "…",
+                      "order_status": "…",
+                      "payment_method": "…"
                     }
                   }
                 }
@@ -22757,6 +22795,11 @@
     "/consumer/order/generate-payment-link": {
       "post": {
         "description": "Requires a logged-in **registered** customer (guest JWT is rejected).\n\nCreates or reuses a row in `payment_requests` and returns a URL on **this backend** (`/payment/hyperpay/pay?payment_id=…`). Opening that URL redirects the browser to HyperPay.\n\nTypical `payment_method` value from the PHP app: `hyper_pay`.\n\n`callback` is your app deep link or web URL; after payment the user is sent back with `flag=success|fail` and a base64 `token` (same idea as legacy PHP).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Open `redirect_link` in WebView or browser.",
@@ -22854,11 +22897,6 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -22875,6 +22913,103 @@
             }
           }
         }
+      }
+    },
+    "/consumer/order/payment-status": {
+      "get": {
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Consumer Orders"
+        ]
       }
     },
     "/consumer/order/track": {
@@ -24291,6 +24426,234 @@
               }
             }
           },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Success",
+                  "data": {
+                    "total_size": 2,
+                    "limit": 10,
+                    "offset": 1,
+                    "page": 1,
+                    "orders": [
+                      {
+                        "id": "100072",
+                        "order_id": "100072",
+                        "order_number": "100072",
+                        "restaurant_id": "3",
+                        "restaurant_name": "Pizza House",
+                        "restaurant_logo": "logo.png",
+                        "image": "food-thumb.jpg",
+                        "order_amount": 45.5,
+                        "order_status": "confirmed",
+                        "status_label": "Confirmed",
+                        "payment_status": "unpaid",
+                        "created_at": "2026-01-15T10:30:00.000Z",
+                        "order_date": "15 Jan 2026",
+                        "order_time": "10:30",
+                        "track_order": true
+                      }
+                    ]
+                  }
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "msg": {
+                      "type": "string",
+                      "example": "Success"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "total_size": {
+                          "type": "number",
+                          "example": 2
+                        },
+                        "limit": {
+                          "type": "number",
+                          "example": 10
+                        },
+                        "offset": {
+                          "type": "number",
+                          "example": 1
+                        },
+                        "page": {
+                          "type": "number",
+                          "example": 1
+                        },
+                        "orders": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "example": "100072"
+                              },
+                              "order_id": {
+                                "type": "string",
+                                "example": "100072"
+                              },
+                              "order_number": {
+                                "type": "string",
+                                "example": "100072"
+                              },
+                              "restaurant_id": {
+                                "type": "string",
+                                "example": "3"
+                              },
+                              "restaurant_name": {
+                                "type": "string",
+                                "example": "Pizza House"
+                              },
+                              "restaurant_logo": {
+                                "type": "string",
+                                "example": "logo.png"
+                              },
+                              "image": {
+                                "type": "string",
+                                "example": "food-thumb.jpg"
+                              },
+                              "order_amount": {
+                                "type": "number",
+                                "example": 45.5
+                              },
+                              "order_status": {
+                                "type": "string",
+                                "example": "confirmed"
+                              },
+                              "status_label": {
+                                "type": "string",
+                                "example": "Confirmed"
+                              },
+                              "payment_status": {
+                                "type": "string",
+                                "example": "unpaid"
+                              },
+                              "created_at": {
+                                "type": "string",
+                                "example": "2026-01-15T10:30:00.000Z"
+                              },
+                              "order_date": {
+                                "type": "string",
+                                "example": "15 Jan 2026"
+                              },
+                              "order_time": {
+                                "type": "string",
+                                "example": "10:30"
+                              },
+                              "track_order": {
+                                "type": "boolean",
+                                "example": true
+                              }
+                            },
+                            "example": {
+                              "id": "100072",
+                              "order_id": "100072",
+                              "order_number": "100072",
+                              "restaurant_id": "3",
+                              "restaurant_name": "Pizza House",
+                              "restaurant_logo": "logo.png",
+                              "image": "food-thumb.jpg",
+                              "order_amount": 45.5,
+                              "order_status": "confirmed",
+                              "status_label": "Confirmed",
+                              "payment_status": "unpaid",
+                              "created_at": "2026-01-15T10:30:00.000Z",
+                              "order_date": "15 Jan 2026",
+                              "order_time": "10:30",
+                              "track_order": true
+                            }
+                          },
+                          "example": [
+                            {
+                              "id": "100072",
+                              "order_id": "100072",
+                              "order_number": "100072",
+                              "restaurant_id": "3",
+                              "restaurant_name": "Pizza House",
+                              "restaurant_logo": "logo.png",
+                              "image": "food-thumb.jpg",
+                              "order_amount": 45.5,
+                              "order_status": "confirmed",
+                              "status_label": "Confirmed",
+                              "payment_status": "unpaid",
+                              "created_at": "2026-01-15T10:30:00.000Z",
+                              "order_date": "15 Jan 2026",
+                              "order_time": "10:30",
+                              "track_order": true
+                            }
+                          ]
+                        }
+                      },
+                      "example": {
+                        "total_size": 2,
+                        "limit": 10,
+                        "offset": 1,
+                        "page": 1,
+                        "orders": [
+                          {
+                            "id": "100072",
+                            "order_id": "100072",
+                            "order_number": "100072",
+                            "restaurant_id": "3",
+                            "restaurant_name": "Pizza House",
+                            "restaurant_logo": "logo.png",
+                            "image": "food-thumb.jpg",
+                            "order_amount": 45.5,
+                            "order_status": "confirmed",
+                            "status_label": "Confirmed",
+                            "payment_status": "unpaid",
+                            "created_at": "2026-01-15T10:30:00.000Z",
+                            "order_date": "15 Jan 2026",
+                            "order_time": "10:30",
+                            "track_order": true
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "msg": "Success",
+                    "data": {
+                      "total_size": 2,
+                      "limit": 10,
+                      "offset": 1,
+                      "page": 1,
+                      "orders": [
+                        {
+                          "id": "100072",
+                          "order_id": "100072",
+                          "order_number": "100072",
+                          "restaurant_id": "3",
+                          "restaurant_name": "Pizza House",
+                          "restaurant_logo": "logo.png",
+                          "image": "food-thumb.jpg",
+                          "order_amount": 45.5,
+                          "order_status": "confirmed",
+                          "status_label": "Confirmed",
+                          "payment_status": "unpaid",
+                          "created_at": "2026-01-15T10:30:00.000Z",
+                          "order_date": "15 Jan 2026",
+                          "order_time": "10:30",
+                          "track_order": true
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
           "400": {
             "description": "Validation error",
             "content": {
@@ -24428,6 +24791,234 @@
               }
             }
           },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Success",
+                  "data": {
+                    "total_size": 10,
+                    "limit": 10,
+                    "offset": 1,
+                    "page": 1,
+                    "orders": [
+                      {
+                        "id": "100072",
+                        "order_id": "100072",
+                        "order_number": "100072",
+                        "restaurant_id": "3",
+                        "restaurant_name": "Pizza House",
+                        "restaurant_logo": "logo.png",
+                        "image": "food-thumb.jpg",
+                        "order_amount": 45.5,
+                        "order_status": "delivered",
+                        "status_label": "Completed",
+                        "payment_status": "unpaid",
+                        "created_at": "2026-01-15T10:30:00.000Z",
+                        "order_date": "15 Jan 2026",
+                        "order_time": "10:30",
+                        "track_order": false
+                      }
+                    ]
+                  }
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "msg": {
+                      "type": "string",
+                      "example": "Success"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "total_size": {
+                          "type": "number",
+                          "example": 10
+                        },
+                        "limit": {
+                          "type": "number",
+                          "example": 10
+                        },
+                        "offset": {
+                          "type": "number",
+                          "example": 1
+                        },
+                        "page": {
+                          "type": "number",
+                          "example": 1
+                        },
+                        "orders": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "example": "100072"
+                              },
+                              "order_id": {
+                                "type": "string",
+                                "example": "100072"
+                              },
+                              "order_number": {
+                                "type": "string",
+                                "example": "100072"
+                              },
+                              "restaurant_id": {
+                                "type": "string",
+                                "example": "3"
+                              },
+                              "restaurant_name": {
+                                "type": "string",
+                                "example": "Pizza House"
+                              },
+                              "restaurant_logo": {
+                                "type": "string",
+                                "example": "logo.png"
+                              },
+                              "image": {
+                                "type": "string",
+                                "example": "food-thumb.jpg"
+                              },
+                              "order_amount": {
+                                "type": "number",
+                                "example": 45.5
+                              },
+                              "order_status": {
+                                "type": "string",
+                                "example": "delivered"
+                              },
+                              "status_label": {
+                                "type": "string",
+                                "example": "Completed"
+                              },
+                              "payment_status": {
+                                "type": "string",
+                                "example": "unpaid"
+                              },
+                              "created_at": {
+                                "type": "string",
+                                "example": "2026-01-15T10:30:00.000Z"
+                              },
+                              "order_date": {
+                                "type": "string",
+                                "example": "15 Jan 2026"
+                              },
+                              "order_time": {
+                                "type": "string",
+                                "example": "10:30"
+                              },
+                              "track_order": {
+                                "type": "boolean",
+                                "example": false
+                              }
+                            },
+                            "example": {
+                              "id": "100072",
+                              "order_id": "100072",
+                              "order_number": "100072",
+                              "restaurant_id": "3",
+                              "restaurant_name": "Pizza House",
+                              "restaurant_logo": "logo.png",
+                              "image": "food-thumb.jpg",
+                              "order_amount": 45.5,
+                              "order_status": "delivered",
+                              "status_label": "Completed",
+                              "payment_status": "unpaid",
+                              "created_at": "2026-01-15T10:30:00.000Z",
+                              "order_date": "15 Jan 2026",
+                              "order_time": "10:30",
+                              "track_order": false
+                            }
+                          },
+                          "example": [
+                            {
+                              "id": "100072",
+                              "order_id": "100072",
+                              "order_number": "100072",
+                              "restaurant_id": "3",
+                              "restaurant_name": "Pizza House",
+                              "restaurant_logo": "logo.png",
+                              "image": "food-thumb.jpg",
+                              "order_amount": 45.5,
+                              "order_status": "delivered",
+                              "status_label": "Completed",
+                              "payment_status": "unpaid",
+                              "created_at": "2026-01-15T10:30:00.000Z",
+                              "order_date": "15 Jan 2026",
+                              "order_time": "10:30",
+                              "track_order": false
+                            }
+                          ]
+                        }
+                      },
+                      "example": {
+                        "total_size": 10,
+                        "limit": 10,
+                        "offset": 1,
+                        "page": 1,
+                        "orders": [
+                          {
+                            "id": "100072",
+                            "order_id": "100072",
+                            "order_number": "100072",
+                            "restaurant_id": "3",
+                            "restaurant_name": "Pizza House",
+                            "restaurant_logo": "logo.png",
+                            "image": "food-thumb.jpg",
+                            "order_amount": 45.5,
+                            "order_status": "delivered",
+                            "status_label": "Completed",
+                            "payment_status": "unpaid",
+                            "created_at": "2026-01-15T10:30:00.000Z",
+                            "order_date": "15 Jan 2026",
+                            "order_time": "10:30",
+                            "track_order": false
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "msg": "Success",
+                    "data": {
+                      "total_size": 10,
+                      "limit": 10,
+                      "offset": 1,
+                      "page": 1,
+                      "orders": [
+                        {
+                          "id": "100072",
+                          "order_id": "100072",
+                          "order_number": "100072",
+                          "restaurant_id": "3",
+                          "restaurant_name": "Pizza House",
+                          "restaurant_logo": "logo.png",
+                          "image": "food-thumb.jpg",
+                          "order_amount": 45.5,
+                          "order_status": "delivered",
+                          "status_label": "Completed",
+                          "payment_status": "unpaid",
+                          "created_at": "2026-01-15T10:30:00.000Z",
+                          "order_date": "15 Jan 2026",
+                          "order_time": "10:30",
+                          "track_order": false
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
           "400": {
             "description": "Validation error",
             "content": {
@@ -24546,6 +25137,81 @@
                     "offset": 1,
                     "page": 1,
                     "orders": []
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Success",
+                  "data": {
+                    "total_size": 0,
+                    "limit": 10,
+                    "offset": 1,
+                    "page": 1,
+                    "orders": []
+                  }
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "msg": {
+                      "type": "string",
+                      "example": "Success"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "total_size": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "limit": {
+                          "type": "number",
+                          "example": 10
+                        },
+                        "offset": {
+                          "type": "number",
+                          "example": 1
+                        },
+                        "page": {
+                          "type": "number",
+                          "example": 1
+                        },
+                        "orders": {
+                          "type": "array",
+                          "items": {},
+                          "example": []
+                        }
+                      },
+                      "example": {
+                        "total_size": 0,
+                        "limit": 10,
+                        "offset": 1,
+                        "page": 1,
+                        "orders": []
+                      }
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "msg": "Success",
+                    "data": {
+                      "total_size": 0,
+                      "limit": 10,
+                      "offset": 1,
+                      "page": 1,
+                      "orders": []
+                    }
                   }
                 }
               }
@@ -28309,6 +28975,407 @@
         ]
       }
     },
+    "/consumer/app-feedback/": {
+      "post": {
+        "description": "Submit a 1–5 star internal app rating. Ratings ≤ 3 are automatically flagged for super-admin attention. One record per customer — repeated calls update in place (idempotent on retry). Does not trigger nor interact with the native App Store / Google Play review prompt.",
+        "responses": {
+          "200": {
+            "description": "Feedback saved",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Feedback submitted",
+                  "data": {
+                    "id": 1,
+                    "user_id": 42,
+                    "rating": 4,
+                    "comment": "Great app!",
+                    "platform": "android",
+                    "app_version": "2.4.1",
+                    "status": "resolved",
+                    "resolved_at": null,
+                    "resolved_by": null,
+                    "created_at": "2026-12-08T10:00:00.000Z",
+                    "updated_at": "2026-12-08T10:00:00.000Z"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or guest user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error"
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Consumer App Feedback"
+        ],
+        "summary": "Submit or update app rating",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "rating",
+                  "platform"
+                ],
+                "properties": {
+                  "rating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5,
+                    "example": 4
+                  },
+                  "comment": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "example": "Great app!"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "android",
+                      "ios"
+                    ],
+                    "example": "android"
+                  },
+                  "app_version": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "example": "2.4.1"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/consumer/app-feedback/eligibility": {
+      "get": {
+        "description": "Returns whether the customer is eligible to be shown the native App Store / Google Play review prompt. Eligibility is never gated on internal star ratings — only on order count (≥ 3) and cooldown (90 days since last prompt).",
+        "responses": {
+          "200": {
+            "description": "Eligibility result",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Success",
+                  "data": {
+                    "eligible": true,
+                    "reason": "eligible",
+                    "last_prompted_at": null,
+                    "store_url_android": "https://play.google.com/store/apps/details?id=com.gizra.app",
+                    "store_url_ios": "https://apps.apple.com/app/gizra/id1234567890"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or guest user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Consumer App Feedback"
+        ],
+        "summary": "Check native review prompt eligibility",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/consumer/app-feedback/prompted": {
+      "post": {
+        "description": "Call this after InAppReview.requestReview() fires. Resets the 90-day cooldown clock for this customer.",
+        "responses": {
+          "200": {
+            "description": "Prompt recorded",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Prompt recorded",
+                  "data": {
+                    "id": 7
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated or guest user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error"
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Consumer App Feedback"
+        ],
+        "summary": "Record native review prompt shown",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "platform"
+                ],
+                "properties": {
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "android",
+                      "ios"
+                    ],
+                    "example": "ios"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/consumer/guest/request": {
       "post": {
         "description": "Call once on app launch when the user is not logged in.\n\n**Returns:** `guest_id` + **guest JWT** (`data.token`, JWT claim `role: guest`). Persist both locally.\n\n**No auth required** for home/discover: GET `/consumer/categories`, `/consumer/home-slider`, `/consumer/restaurants/*`, `/consumer/foods/search`, `/consumer/config/*`.\n\n**Cart:** send `Authorization: Bearer <guest token>` on `/consumer/cart/*`, **or** legacy query/body `is_guest=true` + `guest_id` (no Bearer).\n\n**After login / Google sign-in:** include `guest_id` in the auth body so the server merges the guest cart into the customer account.\n\n**Guest JWT cannot access:** `/consumer/whoami`, profile, favourites, saved addresses.",
@@ -30439,7 +31506,6 @@
                     "f_name": "John",
                     "l_name": "Doe",
                     "phone": "+1234567890",
-                    "isCompleted": true,
                     "email": "john@example.com",
                     "image": null,
                     "is_phone_verified": 1,
@@ -30450,6 +31516,7 @@
                     "loyalty_point": 100,
                     "order_count": 5,
                     "current_language_key": "en",
+                    "isCompleted": true,
                     "userinfo": {
                       "id": "1",
                       "f_name": "John",
@@ -56386,6 +57453,14 @@
                     "twilio_credentials_ready": "…",
                     "marketing_enabled": "…",
                     "coupon_enabled": "…",
+                    "restaurant_new_order_enabled": "…",
+                    "restaurant_new_order_v3_enabled": "…",
+                    "super_admin_new_order_enabled": "…",
+                    "restaurant_order_cancelled_enabled": "…",
+                    "super_admin_order_cancelled_enabled": "…",
+                    "super_admin_stuck_order_enabled": "…",
+                    "driver_new_order_enabled": "…",
+                    "restaurant_daily_sales_enabled": "…",
                     "content_sids": "…"
                   }
                 },
@@ -56415,6 +57490,38 @@
                           "type": "string",
                           "example": "…"
                         },
+                        "restaurant_new_order_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "restaurant_new_order_v3_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "super_admin_new_order_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "restaurant_order_cancelled_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "super_admin_order_cancelled_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "super_admin_stuck_order_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "driver_new_order_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "restaurant_daily_sales_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
                         "content_sids": {
                           "type": "string",
                           "example": "…"
@@ -56425,6 +57532,14 @@
                         "twilio_credentials_ready": "…",
                         "marketing_enabled": "…",
                         "coupon_enabled": "…",
+                        "restaurant_new_order_enabled": "…",
+                        "restaurant_new_order_v3_enabled": "…",
+                        "super_admin_new_order_enabled": "…",
+                        "restaurant_order_cancelled_enabled": "…",
+                        "super_admin_order_cancelled_enabled": "…",
+                        "super_admin_stuck_order_enabled": "…",
+                        "driver_new_order_enabled": "…",
+                        "restaurant_daily_sales_enabled": "…",
                         "content_sids": "…"
                       }
                     }
@@ -56436,6 +57551,14 @@
                       "twilio_credentials_ready": "…",
                       "marketing_enabled": "…",
                       "coupon_enabled": "…",
+                      "restaurant_new_order_enabled": "…",
+                      "restaurant_new_order_v3_enabled": "…",
+                      "super_admin_new_order_enabled": "…",
+                      "restaurant_order_cancelled_enabled": "…",
+                      "super_admin_order_cancelled_enabled": "…",
+                      "super_admin_stuck_order_enabled": "…",
+                      "driver_new_order_enabled": "…",
+                      "restaurant_daily_sales_enabled": "…",
                       "content_sids": "…"
                     }
                   }
@@ -57550,6 +58673,1942 @@
         },
         "tags": [
           "Admin"
+        ]
+      }
+    },
+    "/admin/whatsapp/order-notify/restaurants/{restaurant_id}": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "data": {
+                    "restaurant_id": 1,
+                    "v3_globally_enabled": "…",
+                    "settings": 0,
+                    "recipients": []
+                  }
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "restaurant_id": {
+                          "type": "number",
+                          "example": 1
+                        },
+                        "v3_globally_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "settings": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "recipients": {
+                          "type": "array",
+                          "items": {},
+                          "example": []
+                        }
+                      },
+                      "example": {
+                        "restaurant_id": 1,
+                        "v3_globally_enabled": "…",
+                        "settings": 0,
+                        "recipients": []
+                      }
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "data": {
+                      "restaurant_id": 1,
+                      "v3_globally_enabled": "…",
+                      "settings": 0,
+                      "recipients": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      },
+      "put": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Restaurant WhatsApp order notify settings saved",
+                  "data": {
+                    "restaurant_id": 1
+                  }
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "msg": {
+                      "type": "string",
+                      "example": "Restaurant WhatsApp order notify settings saved"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "restaurant_id": {
+                          "type": "number",
+                          "example": 1
+                        },
+                        "settings": {
+                          "type": "string"
+                        }
+                      },
+                      "example": {
+                        "restaurant_id": 1
+                      }
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "msg": "Restaurant WhatsApp order notify settings saved",
+                    "data": {
+                      "restaurant_id": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/whatsapp/order-notify/super-admin": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "data": {
+                    "env_new_order_enabled": "…",
+                    "env_stuck_order_enabled": "…",
+                    "env_driver_whatsapp_enabled": "…",
+                    "settings": "…"
+                  }
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "env_new_order_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "env_stuck_order_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "env_driver_whatsapp_enabled": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "settings": {
+                          "type": "string",
+                          "example": "…"
+                        }
+                      },
+                      "example": {
+                        "env_new_order_enabled": "…",
+                        "env_stuck_order_enabled": "…",
+                        "env_driver_whatsapp_enabled": "…",
+                        "settings": "…"
+                      }
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "data": {
+                      "env_new_order_enabled": "…",
+                      "env_stuck_order_enabled": "…",
+                      "env_driver_whatsapp_enabled": "…",
+                      "settings": "…"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      },
+      "put": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Super Admin WhatsApp order notify settings saved",
+                  "data": {}
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "msg": {
+                      "type": "string",
+                      "example": "Super Admin WhatsApp order notify settings saved"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "settings": {
+                          "type": "string"
+                        }
+                      },
+                      "example": {}
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "msg": "Super Admin WhatsApp order notify settings saved",
+                    "data": {}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/payment-reliability/dispatch-alerts": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/payment-reliability/dispatch-alerts/{alertId}/resolve": {
+      "post": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "alertId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/payment-reliability/orders/{orderId}/retry-fulfillment": {
+      "post": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/payment-reliability/financial-exceptions": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/payment-reliability/unresolved-payments": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/payment-reliability/audit-log": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/payment-reliability/recover-stuck-payment": {
+      "post": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/app-feedback/alert": {
+      "get": {
+        "description": "Returns the count of pending feedback entries with rating ≤ 3. Intended for the sidebar notification badge.",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alert data",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Success",
+                  "data": {
+                    "enabled": true,
+                    "unresolved_negative": 3,
+                    "play_sound": true,
+                    "type": "app_feedback"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Super admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin App Feedback"
+        ],
+        "summary": "Unresolved low-rating count (sidebar badge)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/admin/app-feedback/stats": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stats",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Success",
+                  "data": {
+                    "total": 120,
+                    "average_rating": 4.17,
+                    "distribution": {
+                      "1": 3,
+                      "2": 5,
+                      "3": 10,
+                      "4": 42,
+                      "5": 60
+                    },
+                    "unresolved_negative": 8
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Super admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin App Feedback"
+        ],
+        "summary": "Aggregate feedback statistics",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/admin/app-feedback/{id}/status": {
+      "patch": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status updated",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Status updated",
+                  "data": "…"
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "msg": {
+                      "type": "string",
+                      "example": "Status updated"
+                    },
+                    "data": {
+                      "type": "string",
+                      "example": "…"
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "msg": "Status updated",
+                    "data": "…"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id or status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Super admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Feedback not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin App Feedback"
+        ],
+        "summary": "Resolve or reopen a feedback entry",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "pending",
+                      "resolved"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/app-feedback/": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "rating",
+            "in": "query",
+            "description": "Exact star filter",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            }
+          },
+          {
+            "name": "rating_lte",
+            "in": "query",
+            "description": "Stars ≤ value (e.g. 3 for negative)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "android",
+                "ios"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "resolved"
+              ]
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated list",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Success",
+                  "data": {
+                    "data": [
+                      {
+                        "id": 1,
+                        "user_id": 42,
+                        "rating": 2,
+                        "comment": "Delivery was late",
+                        "platform": "ios",
+                        "app_version": "2.4.1",
+                        "status": "pending",
+                        "resolved_at": null,
+                        "resolved_by": null,
+                        "created_at": "2026-12-08T10:00:00.000Z",
+                        "updated_at": "2026-12-08T10:00:00.000Z"
+                      }
+                    ],
+                    "total": 1,
+                    "page": 1,
+                    "limit": 20
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Super admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin App Feedback"
+        ],
+        "summary": "Paginated feedback list",
+        "security": [
+          {
+            "bearerAuth": []
+          }
         ]
       }
     },
@@ -68814,6 +71873,20 @@
             "type": "string",
             "nullable": true
           },
+          "whatsapp_order_notify_opt_in": {
+            "type": "boolean",
+            "description": "Opt in to new-order WhatsApp alerts (default false)",
+            "example": false
+          },
+          "whatsapp_locale": {
+            "type": "string",
+            "enum": [
+              "he",
+              "en"
+            ],
+            "description": "WhatsApp template language for driver order-request messages",
+            "example": "he"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -69224,6 +72297,17 @@
             "type": "integer",
             "nullable": true,
             "description": "Set null to clear vehicle assignment"
+          },
+          "whatsapp_order_notify_opt_in": {
+            "type": "boolean",
+            "description": "Enable/disable new-order WhatsApp (requires Super Admin + env flags)"
+          },
+          "whatsapp_locale": {
+            "type": "string",
+            "enum": [
+              "he",
+              "en"
+            ]
           }
         },
         "additionalProperties": false

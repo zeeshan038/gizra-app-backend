@@ -32,7 +32,6 @@ import {
   getBusinessSettingFlag,
   parseJsonSetting,
 } from '../../utils/consumer/businessSettings';
-import { sendNewOrderNotification } from '../../utils/notifications/sendNewOrderNotification';
 import { emitOrderStatusRealtime } from '../../sockets/orderRealtime';
 import { getBusinessSetting } from '../../utils/consumer/businessSettings';
 
@@ -286,20 +285,10 @@ export const updatePaymentMethod = async (req: Request, res: Response): Promise<
     });
     emitOrderStatusRealtime(updated);
 
-    const restaurant = await prisma.restaurants.findUnique({
-      where: { id: BigInt(Number(order.restaurant_id)) },
-      select: { vendor_id: true },
-    });
-    if (restaurant?.vendor_id) {
-      void sendNewOrderNotification({
-        order_id: order.id.toString(),
-        restaurant_id: Number(order.restaurant_id),
-        vendor_id: Number(restaurant.vendor_id),
-        order_type: order.order_type ?? 'delivery',
-        payment_method: 'cash_on_delivery',
-        order_amount: Number(order.order_amount) || 0,
-      });
-    }
+    const { triggerOrderFulfillmentResendSafe } = await import(
+      '../../utils/payment/marketplaceFulfillmentOutbox'
+    );
+    await triggerOrderFulfillmentResendSafe(updated);
 
     return res.status(200).json({
       status: true,
@@ -700,20 +689,10 @@ export const sendOrderNotification = async (req: Request, res: Response): Promis
     const loaded = await loadOwnedOrder(req, res, Number(orderId));
     if (!loaded) return;
     const { order } = loaded;
-    const restaurant = await prisma.restaurants.findUnique({
-      where: { id: BigInt(Number(order.restaurant_id)) },
-      select: { vendor_id: true },
-    });
-    if (restaurant?.vendor_id) {
-      void sendNewOrderNotification({
-        order_id: order.id.toString(),
-        restaurant_id: Number(order.restaurant_id),
-        vendor_id: Number(restaurant.vendor_id),
-        order_type: order.order_type ?? 'delivery',
-        payment_method: order.payment_method,
-        order_amount: Number(order.order_amount) || 0,
-      });
-    }
+    const { triggerOrderFulfillmentResendSafe } = await import(
+      '../../utils/payment/marketplaceFulfillmentOutbox'
+    );
+    await triggerOrderFulfillmentResendSafe(order);
     return res.status(200).json({ status: true, reload_home: false });
   } catch (e: unknown) {
     return sendApiError(res, 500, errorMessageFromUnknown(e));

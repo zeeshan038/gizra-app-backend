@@ -1,5 +1,30 @@
 import Joi from 'joi';
 
+const whatsappLocale = Joi.string().valid('he', 'en').default('he');
+
+export const adminRestaurantWhatsappOrderNotifySchema = Joi.object({
+  enabled: Joi.boolean().default(true),
+  phone_primary: Joi.string().trim().allow('', null).max(32).optional(),
+  phone_secondary: Joi.string().trim().allow('', null).max(32).optional(),
+  locale_primary: whatsappLocale,
+  locale_secondary: whatsappLocale,
+});
+
+export const adminSuperAdminRecipientSchema = Joi.object({
+  phone: Joi.string().trim().min(9).max(32).required(),
+  locale: whatsappLocale,
+  enabled: Joi.boolean().default(true),
+});
+
+export const adminSuperAdminWhatsappOrderNotifySchema = Joi.object({
+  enabled: Joi.boolean().default(false),
+  recipients: Joi.array().items(adminSuperAdminRecipientSchema).max(10).default([]),
+  stuck_order_alerts_enabled: Joi.boolean().optional(),
+  restaurant_confirm_pending_minutes: Joi.number().integer().min(1).max(120).optional(),
+  driver_unassigned_minutes: Joi.number().integer().min(1).max(180).optional(),
+  driver_whatsapp_notifications_enabled: Joi.boolean().optional(),
+});
+
 export const adminWhatsappBroadcastPreviewSchema = Joi.object({
   audience: Joi.string().valid('all', 'specific').default('all'),
   zone_id: Joi.number().integer().positive().optional().allow(null),

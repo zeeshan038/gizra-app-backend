@@ -1,5 +1,6 @@
 import prisma from '../../config/database';
 import { resolveDeliveryDistanceKm } from './deliveryDistanceKm';
+import { getZoneDeliveryDistanceConfig } from './zoneDeliveryDistanceConfig';
 import { parseRestaurantCoordinates } from '../consumer/restaurantDiscoverHelpers';
 
 const FIXED_IANA_TIMEZONE = 'Asia/Jerusalem';
@@ -206,7 +207,7 @@ export async function getRestrictionEffectiveForRestaurant(
 }
 
 export type DistanceCheckResult =
-  | { ok: true; distance_km: number; source: 'google' | 'cache' }
+  | { ok: true; distance_km: number; source: 'google' | 'cache' | 'haversine' }
   | { ok: false; reason: 'origin' | 'destination' };
 
 /**
@@ -218,6 +219,7 @@ export async function computeAuthoritativeDeliveryKm(params: {
   restaurantLng: string | null;
   destinationLat: number;
   destinationLng: number;
+  restaurantZoneId?: number | null;
 }): Promise<DistanceCheckResult> {
   const origin = parseRestaurantCoordinates(params.restaurantLat, params.restaurantLng);
   if (!origin) {
@@ -227,11 +229,13 @@ export async function computeAuthoritativeDeliveryKm(params: {
     return { ok: false, reason: 'destination' };
   }
 
+  const distanceConfig = await getZoneDeliveryDistanceConfig(params.restaurantZoneId);
   const resolved = await resolveDeliveryDistanceKm({
     originLat: origin.latitude,
     originLng: origin.longitude,
     destinationLat: params.destinationLat,
     destinationLng: params.destinationLng,
+    distanceConfig,
   });
   return { ok: true, distance_km: resolved.distance_km, source: resolved.source };
 }
@@ -258,6 +262,7 @@ export async function evaluateDeliveryDistanceTimeRestriction(params: {
   restaurantLng: string | null;
   destinationLat: number;
   destinationLng: number;
+  restaurantZoneId?: number | null;
   /** Use schedule time for scheduled orders (restriction applies at scheduled delivery time). */
   evaluationTime?: Date;
   /** When set, skip second distance API call (same authoritative km as fees). */
@@ -298,6 +303,7 @@ export async function evaluateDeliveryDistanceTimeRestriction(params: {
       restaurantLng: params.restaurantLng,
       destinationLat: params.destinationLat,
       destinationLng: params.destinationLng,
+      restaurantZoneId: params.restaurantZoneId,
     });
 
     if (!dist.ok) {

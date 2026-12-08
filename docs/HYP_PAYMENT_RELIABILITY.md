@@ -17,6 +17,7 @@
 | Pending order before HYP | `HYP_PENDING_ORDER_CHECKOUT=1` | `hyp_pending_order_checkout` |
 | Auto-complete legacy B1 snapshots | `HYP_AUTO_COMPLETE_CHECKOUT=1` | `hyp_auto_complete_checkout` |
 | Reconciliation worker | default on; `HYP_PAYMENT_RECONCILIATION=0` disables | — |
+| Notification outbox rollout cutoff | `NOTIFICATION_OUTBOX_ROLLOUT_CUTOFF_AT` (env) or `business_settings.notification_outbox_rollout_cutoff_at` | set at migration deploy time |
 
 **Recommended production rollout**
 
