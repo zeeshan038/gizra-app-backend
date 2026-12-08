@@ -1,14 +1,20 @@
 import { orders } from '@prisma/client';
 import prisma from '../../config/database';
+import { getOrderRequestBroadcastTopics } from '../deliveryman/pushTopics';
 import {
-  getOrderRequestBroadcastTopics,
-  shouldEmitDriverOrderRequest,
-} from '../deliveryman/pushTopics';
+  evaluateDriverOrderRequestDispatch,
+  logDriverPoolDispatchRejection,
+  shouldDeduplicateDriverPoolBroadcast,
+} from '../deliveryman/driverPoolDispatch';
+import { isMarketplaceDeliveryPreorder } from '../order/marketplacePreorder';
 import {
-  passesDriverScheduleWindow,
-  passesNotDigitalPending,
-} from '../deliveryman/orderHelpers';
-import { sendFcmToDevice, sendFcmToTopic, type FcmPushData } from './fcm';
+  sendFcmToDevice,
+  sendFcmToTopic,
+  trySendFcmToDevice,
+  trySendFcmToTopic,
+  type FcmAcceptanceResult,
+  type FcmPushData,
+} from './fcm';
 import {
   ensureRestaurantOrderPushSetup,
   isPushNotificationEnabled,
@@ -16,6 +22,7 @@ import {
   vendorPushBlockReason,
 } from './notificationSettings';
 import { buildOrderStatusDescription } from './orderStatusMessage';
+import { resolveFulfillmentCustomerPlacementStatus } from '../payment/notificationOutboxRollout';
 import { sendOrderDeliveredSmsIfEnabled } from './sendOrderStatusSms';
 import { persistUserNotification } from './persistUserNotification';
 import { isRecipientPushOn } from './pushNotificationPreference';
@@ -26,6 +33,10 @@ import {
 } from '../vendor/order/cookingTime';
 import { vendorRestaurantMessageTopic } from '../vendor/pushTopics';
 import { orderIdentityFcmFields } from '../order/orderIdentity';
+import {
+  fcmSendOptionsForPosVendorNewOrder,
+  posVendorIncomingOrderEventId,
+} from './posVendorFcm';
 
 const ORDER_PUSH_TITLE = 'Order notification';
 
@@ -136,7 +147,7 @@ export function buildDriverOrderRequestFcm(order: orders): FcmPushData | null {
       ? 'Your order is ready for pickup'
       : 'You have received an order';
 
-  if (order.scheduled && order.schedule_at) {
+  if (isMarketplaceDeliveryPreorder(order) && order.schedule_at) {
     const when = order.schedule_at.toISOString();
     description =
       order.order_status === 'handover'
@@ -250,6 +261,38 @@ async function notifyCustomerOrderStatus(
   }
 
   await pushToDeviceIfEnabled(true, token, data);
+}
+
+/**
+ * Fulfillment outbox only — initial incoming-order customer push (placement copy).
+ * Does not run driver pool, vendor status legs, or lifecycle WhatsApp; status changes still use `sendOrderNotification`.
+ */
+export async function sendFulfillmentIncomingOrderCustomerNotification(
+  orderInput: orders | bigint
+): Promise<void> {
+  const order =
+    typeof orderInput === 'bigint'
+      ? await prisma.orders.findUnique({ where: { id: orderInput } })
+      : orderInput;
+  if (!order) return;
+
+  const ctx = await loadOrderContext(order);
+  const orderId = order.id.toString();
+  const placementStatus = resolveFulfillmentCustomerPlacementStatus(order);
+
+  const userName = ctx.customer
+    ? `${ctx.customer.f_name ?? ''} ${ctx.customer.l_name ?? ''}`.trim()
+    : '';
+
+  const description = await buildOrderStatusDescription({
+    status: placementStatus,
+    lang: ctx.customer?.current_language_key,
+    user_name: userName || undefined,
+    restaurant_name: ctx.restaurant?.name ?? undefined,
+    order_id: orderId,
+  });
+
+  await notifyCustomerOrderStatus(order, ctx, description);
 }
 
 async function notifyVendor(
@@ -393,6 +436,11 @@ export async function persistOrderRequestForZoneDrivers(
     seen.add(id);
     await notifyDeliveryMan(Number(dm.id), dm.fcm_token, data, dm.is_notification_on);
   }
+
+  const { triggerDriverOrderRequestWhatsappForPoolSafe } = await import(
+    '../whatsapp/driverOrderRequestWhatsapp'
+  );
+  triggerDriverOrderRequestWhatsappForPoolSafe(order);
 }
 
 /**
@@ -497,15 +545,15 @@ export async function sendOrderNotification(orderInput: orders | bigint): Promis
     );
   }
 
-  if (passesDriverScheduleWindow(order) && passesNotDigitalPending(order)) {
-    const poolEligible = await shouldEmitDriverOrderRequest(order);
-    const poolPush = poolEligible ? buildDriverOrderRequestFcm(order) : null;
+  const poolEvaluation = await evaluateDriverOrderRequestDispatch(order);
+  if (!poolEvaluation.ok) {
+    logDriverPoolDispatchRejection(order, poolEvaluation.reason, poolEvaluation.detail);
+  } else {
+    const poolPush = buildDriverOrderRequestFcm(order);
     if (poolPush) {
-      const alreadyPoolPushedScheduled =
-        order.scheduled && order.driver_broadcast_sent_at != null;
-      if (!alreadyPoolPushedScheduled) {
+      if (!shouldDeduplicateDriverPoolBroadcast(order)) {
         await persistOrderRequestForZoneDrivers(order, poolPush);
-        if (order.scheduled) {
+        if (isMarketplaceDeliveryPreorder(order)) {
           await prisma.orders.update({
             where: { id: order.id },
             data: { driver_broadcast_sent_at: new Date(), updated_at: new Date() },
@@ -558,6 +606,119 @@ export async function sendOrderNotification(orderInput: orders | bigint): Promis
   }
 }
 
+export type VendorNewOrderFcmDeliveryVia =
+  | 'intentional_skip'
+  | 'firebase_topic'
+  | 'firebase_device'
+  | 'firebase_topic_and_device'
+  | 'none';
+
+export type VendorNewOrderFcmDiagnostics = {
+  topicAccepted: boolean;
+  topicReason?: string;
+  deviceAcceptedCount: number;
+  deviceAttemptedCount: number;
+  /**
+   * Firebase API acceptance — topic success does not guarantee device UI without subscription.
+   */
+  deliveryVia: VendorNewOrderFcmDeliveryVia;
+};
+
+export type VendorNewOrderFcmDispatch = {
+  stampChannel: boolean;
+  reason?: string;
+  diagnostics?: VendorNewOrderFcmDiagnostics;
+};
+
+export function buildVendorNewOrderFcmDiagnostics(input: {
+  pushAllowed: boolean;
+  topicAttempt: FcmAcceptanceResult | null;
+  deviceAttempts: FcmAcceptanceResult[];
+}): VendorNewOrderFcmDiagnostics {
+  const topicAccepted = input.topicAttempt?.accepted === true;
+  const deviceAcceptedCount = input.deviceAttempts.filter((a) => a.accepted).length;
+  const deviceAttemptedCount = input.deviceAttempts.length;
+
+  if (!input.pushAllowed) {
+    return {
+      topicAccepted: false,
+      deviceAcceptedCount: 0,
+      deviceAttemptedCount: 0,
+      deliveryVia: 'intentional_skip',
+    };
+  }
+
+  let deliveryVia: VendorNewOrderFcmDeliveryVia = 'none';
+  if (topicAccepted && deviceAcceptedCount > 0) {
+    deliveryVia = 'firebase_topic_and_device';
+  } else if (topicAccepted) {
+    deliveryVia = 'firebase_topic';
+  } else if (deviceAcceptedCount > 0) {
+    deliveryVia = 'firebase_device';
+  }
+
+  return {
+    topicAccepted,
+    topicReason: input.topicAttempt?.reason,
+    deviceAcceptedCount,
+    deviceAttemptedCount,
+    deliveryVia,
+  };
+}
+
+export async function vendorNewOrderInboxExists(
+  vendorId: number,
+  orderId: string,
+  inboxType: 'new_order' | 'scheduled_order'
+): Promise<boolean> {
+  const rows = await prisma.$queryRaw<Array<{ one: number }>>`
+    SELECT 1 AS one FROM user_notifications
+    WHERE vendor_id = CAST(${vendorId} AS numeric)
+      AND data IS NOT NULL
+      AND (data::jsonb->>'order_id') = ${orderId}
+      AND (data::jsonb->>'type') = ${inboxType}
+    LIMIT 1
+  `;
+  return rows.length > 0;
+}
+
+/** Operational new-order FCM — topic and/or device must be accepted by Firebase. */
+export function interpretVendorNewOrderFcmAttempts(input: {
+  pushAllowed: boolean;
+  topicAttempt: FcmAcceptanceResult | null;
+  deviceAttempts: FcmAcceptanceResult[];
+  hadDeviceTokens: boolean;
+}): VendorNewOrderFcmDispatch {
+  if (!input.pushAllowed) {
+    return { stampChannel: true, reason: 'vendor_push_disabled' };
+  }
+
+  const topicOk = input.topicAttempt?.accepted === true;
+  const anyDeviceOk = input.deviceAttempts.some((a) => a.accepted);
+  if (topicOk || anyDeviceOk) {
+    return { stampChannel: true };
+  }
+
+  const reasons = [
+    input.topicAttempt?.reason,
+    ...input.deviceAttempts.map((a) => a.reason),
+  ].filter(Boolean) as string[];
+
+  if (reasons.includes('fcm_not_configured')) {
+    return { stampChannel: false, reason: 'fcm_not_configured' };
+  }
+
+  if (!input.hadDeviceTokens && input.topicAttempt && !input.topicAttempt.accepted) {
+    return { stampChannel: false, reason: 'fcm_topic_not_accepted_no_device_tokens' };
+  }
+
+  if (input.hadDeviceTokens) {
+    return { stampChannel: false, reason: 'fcm_all_targets_rejected' };
+  }
+
+  return { stampChannel: false, reason: 'fcm_not_delivered' };
+}
+
 /** Vendor new-order row (place order) — kept for explicit new_order type in inbox. */
 export async function persistAndPushVendorNewOrder(input: {
   order_id: string;
@@ -569,7 +730,7 @@ export async function persistAndPushVendorNewOrder(input: {
   reminder_description?: string;
   vendorTokens?: VendorPushTargets;
   recipientPushOn?: boolean;
-}): Promise<void> {
+}): Promise<VendorNewOrderFcmDispatch> {
   await ensureRestaurantOrderPushSetup(input.restaurant_id);
   const scheduleSuffix =
     input.scheduled && input.schedule_at
@@ -577,6 +738,13 @@ export async function persistAndPushVendorNewOrder(input: {
       : input.scheduled
         ? ' (scheduled)'
         : '';
+  const fcmType = input.scheduled ? 'scheduled_order' : 'new_order';
+  const event_id = posVendorIncomingOrderEventId({
+    restaurant_id: input.restaurant_id,
+    order_id: input.order_id,
+    fcm_type: fcmType,
+    reminder: Boolean(input.reminder_description),
+  });
   const data: FcmPushData = {
     title: input.reminder_description ? 'Scheduled order soon' : 'New order',
     description:
@@ -585,12 +753,22 @@ export async function persistAndPushVendorNewOrder(input: {
     order_id: input.order_id,
     restaurant_id: input.restaurant_id,
     image: '',
-    type: input.scheduled ? 'scheduled_order' : 'new_order',
+    type: fcmType,
     order_type: input.order_type,
+    event_id,
   };
+  const posFcmOptions = fcmSendOptionsForPosVendorNewOrder(fcmType);
 
+  const inboxType = data.type === 'scheduled_order' ? 'scheduled_order' : 'new_order';
   try {
-    await persistUserNotification({ vendor_id: input.vendor_id }, data);
+    const inboxExists = await vendorNewOrderInboxExists(
+      input.vendor_id,
+      input.order_id,
+      inboxType
+    );
+    if (!inboxExists) {
+      await persistUserNotification({ vendor_id: input.vendor_id }, data);
+    }
   } catch (e) {
     console.error('[notify] failed to save vendor user_notifications', e);
   }
@@ -618,5 +796,47 @@ export async function persistAndPushVendorNewOrder(input: {
     `[notify] vendor new_order FCM order=${input.order_id} restaurant=${input.restaurant_id} tokens=${tokens.length} push=${pushAllowed}`
   );
 
-  await pushVendorFcmDevices(pushAllowed, input.restaurant_id, targets, data);
+  const payload: FcmPushData = {
+    ...data,
+    restaurant_id: input.restaurant_id,
+  };
+
+  let topicAttempt: FcmAcceptanceResult | null = null;
+  const deviceAttempts: FcmAcceptanceResult[] = [];
+
+  if (pushAllowed) {
+    if (input.restaurant_id != null) {
+      const topic = vendorRestaurantMessageTopic(input.restaurant_id);
+      topicAttempt = await trySendFcmToTopic(topic, payload, posFcmOptions);
+      if (tokens.length === 0) {
+        console.warn(
+          `[notify] vendor POS has no device token — subscribe to FCM topic ${topic} (login data.fcm_topics) or PUT /api/vendor/fcm-token`
+        );
+      }
+    }
+    for (const token of tokens) {
+      deviceAttempts.push(await trySendFcmToDevice(token, payload, posFcmOptions));
+    }
+  }
+
+  const dispatch = interpretVendorNewOrderFcmAttempts({
+    pushAllowed,
+    topicAttempt,
+    deviceAttempts,
+    hadDeviceTokens: tokens.length > 0,
+  });
+
+  const diagnostics = buildVendorNewOrderFcmDiagnostics({
+    pushAllowed,
+    topicAttempt,
+    deviceAttempts,
+  });
+
+  if (!dispatch.stampChannel) {
+    console.error(
+      `[notify] vendor new_order FCM not accepted order=${input.order_id} reason=${dispatch.reason ?? 'unknown'} delivery_via=${diagnostics.deliveryVia} topic=${diagnostics.topicAccepted} devices=${diagnostics.deviceAcceptedCount}/${diagnostics.deviceAttemptedCount}`
+    );
+  }
+
+  return { ...dispatch, diagnostics };
 }

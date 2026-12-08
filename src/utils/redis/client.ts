@@ -84,6 +84,26 @@ export async function redisSetEx(key: string, ttlSeconds: number, value: string)
   }
 }
 
+/** Delete keys with prefix (Redis SCAN + in-memory fallback). */
+export async function redisDeleteByPrefix(prefix: string): Promise<void> {
+  for (const key of [...memoryStore.keys()]) {
+    if (key.startsWith(prefix)) {
+      memoryStore.delete(key);
+    }
+  }
+
+  const client = await connectRedis();
+  if (!client) return;
+
+  try {
+    for await (const key of client.scanIterator({ MATCH: `${prefix}*`, COUNT: 200 })) {
+      await client.del(key);
+    }
+  } catch (err) {
+    console.warn('[redis] deleteByPrefix failed', err instanceof Error ? err.message : err);
+  }
+}
+
 /** Test helper — clear in-memory fallback only. */
 export function resetRedisMemoryStoreForTests(): void {
   memoryStore.clear();

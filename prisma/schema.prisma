@@ -547,6 +547,8 @@ model delivery_men {
   additional_data      String?
   additional_documents String?
   cloudflareId         String?                         @unique
+  whatsapp_order_notify_opt_in Boolean                 @default(false)
+  whatsapp_locale              String                  @default("he") @db.VarChar(8)
 }
 
 model disbursement_details {
@@ -1779,6 +1781,8 @@ model users {
   whatsapp_marketing_opt_in        Boolean   @default(false)
   whatsapp_marketing_opt_in_at     DateTime? @db.Timestamptz(6)
   whatsapp_marketing_opt_in_source String?   @db.VarChar(64)
+  app_feedback                     app_feedback?
+  app_review_prompts               app_review_prompts[]
 
   @@index([zone_id], map: "idx_17697_users_zone_id_index")
 }
@@ -1841,6 +1845,31 @@ model whatsapp_broadcasts {
   completed_at     DateTime? @db.Timestamptz(6)
 
   @@index([status, created_at], map: "whatsapp_broadcasts_status_created_idx")
+}
+
+model restaurant_whatsapp_order_notify {
+  restaurant_id    Decimal  @id @db.Decimal
+  enabled          Boolean  @default(true)
+  phone_primary    String?  @db.VarChar(32)
+  phone_secondary  String?  @db.VarChar(32)
+  locale_primary   String   @default("he") @db.VarChar(8)
+  locale_secondary String   @default("he") @db.VarChar(8)
+  updated_at       DateTime @default(now()) @db.Timestamptz(6)
+}
+
+model whatsapp_super_admin_order_notify {
+  id                                Int       @id @default(1)
+  enabled                           Boolean   @default(false)
+  recipients_json                   String    @default("[]")
+  stuck_order_alerts_enabled        Boolean   @default(false)
+  restaurant_confirm_pending_minutes Int      @default(5)
+  driver_unassigned_minutes         Int       @default(10)
+  stuck_order_monitoring_started_at DateTime? @db.Timestamptz(6)
+  driver_whatsapp_notifications_enabled     Boolean   @default(false)
+  driver_whatsapp_notifications_started_at  DateTime? @db.Timestamptz(6)
+  restaurant_whatsapp_notifications_enabled Boolean   @default(true)
+  updated_at                        DateTime  @default(now()) @db.Timestamptz(6)
+  updated_by_admin                  Decimal?  @db.Decimal
 }
 
 model variation_options {
@@ -2094,8 +2123,10 @@ model zones {
   max_cod_order_amount             Float?
   increased_delivery_fee           Float                  @default(0)
   increased_delivery_fee_status    Boolean                @default(false)
-  increase_delivery_charge_message String?                @db.VarChar(255)
-  display_name                     String?                @db.VarChar(255)
+  increase_delivery_charge_message       String?                @db.VarChar(255)
+  display_name                         String?                @db.VarChar(255)
+  delivery_distance_calculation_method String?                @db.VarChar(32)
+  road_distance_multiplier             Float?                 @default(1.25)
 }
 
 enum advertisements_add_type {
@@ -2116,6 +2147,38 @@ enum delivery_men_application_status {
   approved
   denied
   pending
+}
+
+/// Internal app rating submitted by a customer (1–5 stars). Stored independently of food/driver reviews.
+model app_feedback {
+  id            BigInt    @id @default(autoincrement())
+  user_id       BigInt
+  rating        Int
+  comment       String?
+  platform      String    @db.VarChar(16)
+  app_version   String?   @db.VarChar(32)
+  /// 'pending' = needs super-admin attention (rating ≤ 3); 'resolved' = admin acted on it
+  status        String    @default("pending") @db.VarChar(20)
+  resolved_at   DateTime? @db.Timestamptz(6)
+  resolved_by   BigInt?
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime  @updatedAt @db.Timestamptz(6)
+  user          users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([user_id])
+  @@index([rating, created_at(sort: Desc)], map: "app_feedback_rating_created_idx")
+  @@index([status, created_at(sort: Desc)], map: "app_feedback_status_created_idx")
+}
+
+/// Tracks each time the Flutter app showed the native store review prompt, to enforce cooldown.
+model app_review_prompts {
+  id          BigInt   @id @default(autoincrement())
+  user_id     BigInt
+  platform    String   @db.VarChar(16)
+  prompted_at DateTime @default(now()) @db.Timestamptz(6)
+  user        users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([user_id, prompted_at(sort: Desc)], map: "app_review_prompts_user_prompted_idx")
 }
 
 enum notification_settings_mail_status {

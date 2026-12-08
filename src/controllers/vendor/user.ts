@@ -649,9 +649,11 @@ export const updateFcmToken = async (req: Request, res: Response): Promise<any> 
     platform: 'mobile' | 'web';
   };
 
-  if (fcm_token.length > 191) {
+  const maxLen = 512;
+  const column = platform === 'web' ? 'fcm_token_web' : 'firebase_token';
+  if (fcm_token.length > maxLen) {
     console.warn(
-      `[vendor] FCM token length ${fcm_token.length} exceeds vendors.firebase_token varchar(191) — token may be truncated in DB`
+      `[vendor] FCM token length ${fcm_token.length} exceeds vendors.${column} varchar(${maxLen}) — token may be truncated in DB`
     );
   }
 

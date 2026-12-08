@@ -11,6 +11,7 @@ import { toWhatsappAddress } from './phone';
 import type { WhatsappLocale, WhatsappMessageType } from './types';
 import { MARKETING_MESSAGE_TYPES } from './types';
 import { hasWhatsappMarketingOptIn } from './consent';
+import { requiresOrderLifecycleRevalidation } from './orderLifecycleWhatsappRevalidation';
 
 export type EnqueueWhatsappInput = {
   messageType: WhatsappMessageType;
@@ -143,6 +144,21 @@ export async function enqueueWhatsappMessage(
     return { id: row.id.toString(), status: row.status };
   }
 
+  if (input.orderId != null && requiresOrderLifecycleRevalidation(input.messageType)) {
+    const { revalidateQueuedOrderLifecycleWhatsappRow } = await import(
+      './orderLifecycleWhatsappRevalidation'
+    );
+    const maySend = await revalidateQueuedOrderLifecycleWhatsappRow({
+      id: row.id,
+      message_type: row.message_type,
+      order_id: dec(input.orderId),
+      twilio_sid: row.twilio_sid,
+    });
+    if (!maySend) {
+      return { id: row.id.toString(), status: 'skipped', skipped: 'stale_order_lifecycle' };
+    }
+  }
+
   return sendQueuedWhatsappMessage(row.id, input.variables);
 }
 
@@ -179,7 +195,47 @@ export async function sendQueuedWhatsappMessage(
       variables = {};
     }
   }
+  if (requiresOrderLifecycleRevalidation(row.message_type) && row.order_id != null) {
+    const { revalidateQueuedOrderLifecycleWhatsappRow } = await import(
+      './orderLifecycleWhatsappRevalidation'
+    );
+    const maySend = await revalidateQueuedOrderLifecycleWhatsappRow({
+      id: row.id,
+      message_type: row.message_type,
+      order_id: row.order_id != null ? Number(row.order_id) : null,
+      twilio_sid: row.twilio_sid,
+    });
+    if (!maySend) {
+      return { id: row.id.toString(), status: 'skipped', skipped: 'stale_order_lifecycle' };
+    }
+  }
+
   // OTP vars are redacted in DB — caller must pass override for login_otp
+  if (row.message_type === 'driver_order_request' && row.idempotency_key && row.order_id != null) {
+    const { revalidateQueuedDriverOrderRequestRow } = await import('./driverOrderRequestWhatsapp');
+    const maySend = await revalidateQueuedDriverOrderRequestRow(
+      row.id,
+      row.idempotency_key,
+      row.order_id != null ? Number(row.order_id) : null,
+      row.queued_at ?? row.created_at
+    );
+    if (!maySend) {
+      return { id: row.id.toString(), status: 'skipped', skipped: 'stale_driver_order_request' };
+    }
+  }
+
+  if (row.message_type === 'super_admin_stuck_order' && row.idempotency_key && row.order_id != null) {
+    const { revalidateQueuedStuckOrderRow } = await import('./superAdminStuckOrderWhatsapp');
+    const maySend = await revalidateQueuedStuckOrderRow(
+      row.id,
+      row.idempotency_key,
+      row.order_id != null ? Number(row.order_id) : null
+    );
+    if (!maySend) {
+      return { id: row.id.toString(), status: 'skipped', skipped: 'stale_stuck_order' };
+    }
+  }
+
   if (row.message_type === 'login_otp' && !variablesOverride) {
     await prisma.whatsapp_messages.update({
       where: { id: row.id },

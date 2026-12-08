@@ -91,6 +91,8 @@ export async function rejectOrderViaPos(
 
   emitOrderStatusRealtime(updated);
   void notifyPosOfOrderChange(updated, previousStatus);
+  const { triggerOrderCancellationWhatsappSafe } = await import('../../whatsapp/cancelledOrderWhatsapp');
+  triggerOrderCancellationWhatsappSafe(updated);
   return updated;
 }
 

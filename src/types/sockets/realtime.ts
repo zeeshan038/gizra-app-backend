@@ -33,6 +33,8 @@ export type OrderNewPayload = {
   schedule_at?: string | null;
   /** true when fired by schedule prep reminder worker (not initial place). */
   reminder?: boolean;
+  /** Dedup with FCM `data.event_id` — see docs/FLUTTER_POS_FCM.md */
+  event_id?: string;
 };
 
 /** Driver pool — unassigned delivery job (refetch GET /delivery-man/orders/latest). */

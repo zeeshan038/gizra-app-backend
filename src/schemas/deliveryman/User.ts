@@ -160,5 +160,8 @@ export const dmUpdateProfileSchema = Joi.object({
   /** Storage path from POST /upload (category=profile). */
   image: Joi.string().trim().optional().allow('', null),
   vehicle_id: Joi.number().integer().optional().allow(null),
+  /** Phase 4 — driver new-order WhatsApp (default off until driver opts in). */
+  whatsapp_order_notify_opt_in: Joi.boolean().optional(),
+  whatsapp_locale: Joi.string().valid('he', 'en').optional(),
 });
 

@@ -47,6 +47,48 @@ export function isWhatsappRestaurantNewOrderEnabled(): boolean {
   return isWhatsappMasterEnabled() && envFlag('WHATSAPP_RESTAURANT_NEW_ORDER_ENABLED', false);
 }
 
+/** Twilio-approved Restaurant New Order V3 templates (explicit rollout; V2 remains default). */
+export function isWhatsappRestaurantNewOrderV3Enabled(): boolean {
+  return (
+    isWhatsappRestaurantNewOrderEnabled() &&
+    envFlag('WHATSAPP_RESTAURANT_NEW_ORDER_V3_ENABLED', false)
+  );
+}
+
+/** Super Admin incoming-order alerts (disabled by default). */
+export function isWhatsappSuperAdminNewOrderEnabled(): boolean {
+  return (
+    isWhatsappMasterEnabled() &&
+    envFlag('WHATSAPP_SUPER_ADMIN_NEW_ORDER_ENABLED', false)
+  );
+}
+
+/** Restaurant order-cancelled templates (Phase 2; disabled by default). */
+export function isWhatsappRestaurantOrderCancelledEnabled(): boolean {
+  return isWhatsappMasterEnabled() && envFlag('WHATSAPP_RESTAURANT_ORDER_CANCELLED_ENABLED', false);
+}
+
+/** Super Admin order-cancelled / rejection alerts (Phase 2; disabled by default). */
+export function isWhatsappSuperAdminOrderCancelledEnabled(): boolean {
+  return (
+    isWhatsappMasterEnabled() &&
+    envFlag('WHATSAPP_SUPER_ADMIN_ORDER_CANCELLED_ENABLED', false)
+  );
+}
+
+/** Super Admin stuck-order alerts (Phase 3; disabled by default). */
+export function isWhatsappSuperAdminStuckOrderEnabled(): boolean {
+  return (
+    isWhatsappMasterEnabled() &&
+    envFlag('WHATSAPP_SUPER_ADMIN_STUCK_ORDER_ENABLED', false)
+  );
+}
+
+/** Driver new-order WhatsApp (Phase 4 deployment safety; default off). */
+export function isWhatsappDriverNewOrderEnabled(): boolean {
+  return isWhatsappMasterEnabled() && envFlag('WHATSAPP_DRIVER_NEW_ORDER_ENABLED', false);
+}
+
 /** Daily sales summary WhatsApp to restaurants. */
 export function isWhatsappRestaurantDailySalesEnabled(): boolean {
   return isWhatsappMasterEnabled() && envFlag('WHATSAPP_RESTAURANT_DAILY_SALES_ENABLED', false);
@@ -128,6 +170,30 @@ const CONTENT_SID_ENV: Record<WhatsappMessageType, Record<WhatsappLocale, string
   restaurant_new_order: {
     he: 'TWILIO_CONTENT_SID_NEW_ORDER_REQUEST_HE',
     en: 'TWILIO_CONTENT_SID_NEW_ORDER_REQUEST_EN',
+  },
+  restaurant_new_order_v3: {
+    he: 'TWILIO_CONTENT_SID_NEW_ORDER_REQUEST_V3_HE',
+    en: 'TWILIO_CONTENT_SID_NEW_ORDER_REQUEST_V3_EN',
+  },
+  super_admin_new_order: {
+    he: 'TWILIO_CONTENT_SID_SUPER_ADMIN_NEW_ORDER_HE',
+    en: 'TWILIO_CONTENT_SID_SUPER_ADMIN_NEW_ORDER_EN',
+  },
+  restaurant_order_cancelled: {
+    he: 'TWILIO_CONTENT_SID_RESTAURANT_ORDER_CANCELLED_HE',
+    en: 'TWILIO_CONTENT_SID_RESTAURANT_ORDER_CANCELLED_EN',
+  },
+  super_admin_order_cancelled: {
+    he: 'TWILIO_CONTENT_SID_SUPER_ADMIN_ORDER_CANCELLED_HE',
+    en: 'TWILIO_CONTENT_SID_SUPER_ADMIN_ORDER_CANCELLED_EN',
+  },
+  super_admin_stuck_order: {
+    he: 'TWILIO_CONTENT_SID_SUPER_ADMIN_STUCK_ORDER_HE',
+    en: 'TWILIO_CONTENT_SID_SUPER_ADMIN_STUCK_ORDER_EN',
+  },
+  driver_order_request: {
+    he: 'TWILIO_CONTENT_SID_DRIVER_ORDER_REQUEST_HE',
+    en: 'TWILIO_CONTENT_SID_DRIVER_ORDER_REQUEST_EN',
   },
   restaurant_daily_sales: {
     he: 'TWILIO_CONTENT_SID_DAILY_SALES_REPORT_HE',

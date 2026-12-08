@@ -21,3 +21,5 @@ yarn-error.log*
 # Coverage
 coverage/
 .nyc_output/
+
+scripts/.whatsapp-e2e-runs/

@@ -10,16 +10,16 @@ import { publishNewOrderToRestaurant } from '../utils/vendor/order/sseHub';
 import {
   getManualDispatchBroadcastTopics,
   getOrderRequestBroadcastTopics,
-  shouldEmitDriverOrderRequest,
 } from '../utils/deliveryman/pushTopics';
 import {
-  passesDriverScheduleWindow,
-  passesNotDigitalPending,
-} from '../utils/deliveryman/orderHelpers';
+  evaluateDriverOrderRequestDispatch,
+  logDriverPoolDispatchRejection,
+} from '../utils/deliveryman/driverPoolDispatch';
 import { sendOrderNotification } from '../utils/notifications/sendOrderNotification';
 import { customerTrackingCopy } from '../utils/notifications/orderStatusMessage';
 import { mapOrderCookingTimeForApi } from '../utils/vendor/order/cookingTime';
 import { mapOrderIdentityFields } from '../utils/order/orderIdentity';
+import { posVendorIncomingOrderEventId } from '../utils/notifications/posVendorFcm';
 
 function plainId(value: { toString(): string } | null | undefined): string | null {
   if (value == null) return null;
@@ -36,7 +36,15 @@ export function emitNewOrderRealtime(payload: {
   vendor_id?: number;
   scheduled?: boolean;
   schedule_at?: string | null;
+  reminder?: boolean;
 }): void {
+  const fcmType = payload.scheduled ? 'scheduled_order' : 'new_order';
+  const event_id = posVendorIncomingOrderEventId({
+    restaurant_id: payload.restaurant_id,
+    order_id: payload.order_id,
+    fcm_type: fcmType,
+    reminder: Boolean(payload.reminder),
+  });
   const socketPayload = {
     order_id: payload.order_id,
     order_amount: payload.order_amount,
@@ -44,6 +52,8 @@ export function emitNewOrderRealtime(payload: {
     payment_method: payload.payment_method,
     scheduled: payload.scheduled,
     schedule_at: payload.schedule_at,
+    reminder: payload.reminder,
+    event_id,
   };
   publishNewOrderToRestaurant(payload.restaurant_id, socketPayload);
 
@@ -89,18 +99,15 @@ export async function emitManualDispatchOrderRequest(order: orders): Promise<voi
 
 /** `order_request` for drivers when a delivery job is in the unassigned pool. */
 export async function emitDriverOrderRequestIfEligible(order: orders): Promise<void> {
-  if (
-    !passesDriverScheduleWindow(order) ||
-    !passesNotDigitalPending(order)
-  ) {
+  const evaluation = await evaluateDriverOrderRequestDispatch(order);
+  if (!evaluation.ok) {
+    logDriverPoolDispatchRejection(order, evaluation.reason, evaluation.detail);
     return;
   }
-  const eligible = await shouldEmitDriverOrderRequest(order);
-  if (!eligible) return;
 
   const topics = await getOrderRequestBroadcastTopics(order);
   if (topics.length === 0) {
-    console.warn(`[socket] order_request skipped — no topics order=${order.id}`);
+    logDriverPoolDispatchRejection(order, 'no_broadcast_topics');
     return;
   }
   publishOrderRequest(topics, buildOrderRequestPayload(order));

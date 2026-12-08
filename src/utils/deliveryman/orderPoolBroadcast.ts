@@ -4,11 +4,16 @@ import {
   buildDriverOrderRequestFcm,
   persistOrderRequestForZoneDrivers,
 } from '../notifications/sendOrderNotification';
+import { isMarketplaceDeliveryPreorder } from '../order/marketplacePreorder';
 import {
   DRIVER_SCHEDULE_POOL_WINDOW_MINUTES,
+  passesDriverPoolSchedulePolicy,
   passesScheduleWindow,
 } from './orderHelpers';
-import { shouldEmitDriverOrderRequest } from './pushTopics';
+import {
+  evaluateDriverOrderRequestDispatch,
+  logDriverPoolDispatchRejection,
+} from './driverPoolDispatch';
 
 /** Poll scheduled deliveries entering the driver pool window (no status change at T-45). */
 export async function tickScheduledDriverPoolBroadcasts(): Promise<void> {
@@ -33,8 +38,14 @@ export async function tickScheduledDriverPoolBroadcasts(): Promise<void> {
 
   for (const order of candidates) {
     try {
+      if (!isMarketplaceDeliveryPreorder(order)) continue;
+      if (!passesDriverPoolSchedulePolicy(order)) continue;
       if (!passesScheduleWindow(order, DRIVER_SCHEDULE_POOL_WINDOW_MINUTES)) continue;
-      if (!(await shouldEmitDriverOrderRequest(order))) continue;
+      const evaluation = await evaluateDriverOrderRequestDispatch(order);
+      if (!evaluation.ok) {
+        logDriverPoolDispatchRejection(order, evaluation.reason, evaluation.detail);
+        continue;
+      }
 
       const push = buildDriverOrderRequestFcm(order);
       if (!push) continue;

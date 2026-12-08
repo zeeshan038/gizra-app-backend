@@ -12,6 +12,7 @@ import { startPosWebhookWorker } from './utils/pos/queue/worker';
 import { startAbandonedCartWorker } from './utils/analytics/worker';
 import { startWhatsappWorker } from './utils/whatsapp/worker';
 import { startRestaurantDailySalesWorker } from './utils/whatsapp/dailySalesWorker';
+import { startSuperAdminStuckOrderWhatsappWorker } from './utils/whatsapp/stuckOrderWhatsappWorker';
 import { startScheduleOrderReminderWorker } from './utils/notifications/scheduleOrderReminderWorker';
 import { startScheduledDriverPoolBroadcastWorker } from './utils/deliveryman/driverPoolBroadcastWorker';
 import { startPaymentReconciliationWorker } from './utils/payment/paymentReconciliationWorker';
@@ -152,6 +153,7 @@ connectDB()
     startAbandonedCartWorker();
     startWhatsappWorker();
     startRestaurantDailySalesWorker();
+    startSuperAdminStuckOrderWhatsappWorker();
     startScheduleOrderReminderWorker();
     startScheduledDriverPoolBroadcastWorker();
     startPaymentReconciliationWorker();

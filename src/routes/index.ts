@@ -63,6 +63,7 @@ import adminPosRoutes from './admin/pos';
 import adminAnalyticsRoutes from './admin/analytics';
 import adminWhatsappRoutes from './admin/whatsapp';
 import adminPaymentReliabilityRoutes from './admin/payment-reliability';
+import adminAppFeedbackRoutes from './admin/app-feedback';
 import twilioWebhookRoutes from './webhooks/twilio';
 import posRoutes from './pos';
 import consumerAnalyticsRoutes from './consumer/analytics';
@@ -103,6 +104,8 @@ import consumerBannerRoutes from './consumer/banner';
 import consumerCampaignRoutes from './consumer/campaign';
 import consumerCuisineRoutes from './consumer/cuisine';
 import consumerAdvertisementRoutes from './consumer/advertisement';
+import consumerAppFeedbackRoutes from './consumer/app-feedback';
+import consumerAppReviewAliasRoutes from './consumer/app-review-alias';
 import sharedConfigRoutes from './config';
 import legalPagesRoutes from './pages';
 import publicLandingRoutes from './public/landing';
@@ -131,6 +134,8 @@ router.use('/consumer/banners', consumerBannerRoutes);
 router.use('/consumer/campaigns', consumerCampaignRoutes);
 router.use('/consumer/cuisines', consumerCuisineRoutes);
 router.use('/consumer/advertisements', consumerAdvertisementRoutes);
+router.use('/consumer/app-feedback', consumerAppFeedbackRoutes);
+router.use('/consumer/app-review', consumerAppReviewAliasRoutes);
 router.use('/consumer', consumerUserRoutes);
 
 //general upload
@@ -169,6 +174,7 @@ router.use('/admin/pos', adminPosRoutes);
 router.use('/admin/analytics', adminAnalyticsRoutes);
 router.use('/admin/whatsapp', adminWhatsappRoutes);
 router.use('/admin/payment-reliability', adminPaymentReliabilityRoutes);
+router.use('/admin/app-feedback', adminAppFeedbackRoutes);
 
 /** Twilio WhatsApp status + inbound (STOP / הסרה) — no admin auth */
 router.use('/webhooks/twilio', twilioWebhookRoutes);

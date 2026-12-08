@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { isMarketplaceDeliveryPreorder } from '../../order/marketplacePreorder';
 import {
   OrderListStatus,
   buildStatusFilter,
@@ -29,15 +30,14 @@ const OPERATIONAL_LIST_STATUSES = new Set<OrderListStatus>([
   'food_on_the_way',
 ]);
 
-/** True pre-order: scheduled flag and delivery time later than placement (not ASAP disguised). */
+/** True pre-order: delivery slot materially after placement (not ASAP disguised). */
 export function isVendorPreorderRow(row: {
   scheduled: boolean;
   schedule_at: Date | null;
   created_at: Date | null;
 }): boolean {
-  if (!row.scheduled || !row.schedule_at) return false;
-  if (!row.created_at) return true;
-  return row.schedule_at.getTime() > row.created_at.getTime() + 60_000;
+  if (!row.scheduled) return false;
+  return isMarketplaceDeliveryPreorder(row);
 }
 
 /** Dedicated Scheduled tab — not yet in kitchen prep window. */

@@ -19,6 +19,7 @@ import {
   isDistanceOverMax,
 } from '../src/utils/delivery/deliveryDistanceTimeRestriction';
 import { distanceKm } from '../src/utils/consumer/favouriteHelpers';
+import { buildZoneDeliveryDistanceConfig } from '../src/utils/delivery/zoneDeliveryDistanceConfig';
 import { roundMoney } from '../src/utils/vendor/walletHelpers';
 
 let failed = 0;
@@ -57,7 +58,34 @@ async function main() {
     assert.equal(DELIVERY_DISTANCE_CACHE_TTL_SECONDS, 1800);
   });
 
-  await test('Google Routes meters → driving km (no Haversine)', async () => {
+  await test('Haversine × multiplier path skips Google', async () => {
+    let googleCalls = 0;
+    const straight = distanceKm(32.08, 34.78, 32.15, 34.85);
+    const mult = 1.25;
+    const result = await resolveDeliveryDistanceKm(
+      {
+        originLat: 32.08,
+        originLng: 34.78,
+        destinationLat: 32.15,
+        destinationLng: 34.85,
+        distanceConfig: buildZoneDeliveryDistanceConfig('haversine_road_multiplier', mult),
+      },
+      {
+        getCached: async () => null,
+        setCached: async () => undefined,
+        fetchDrivingMeters: async () => {
+          googleCalls += 1;
+          return 13000;
+        },
+      }
+    );
+    const expected = Math.round(straight * mult * 1000) / 1000;
+    assert.equal(result.distance_km, expected);
+    assert.equal(result.source, 'haversine');
+    assert.equal(googleCalls, 0);
+  });
+
+  await test('Google Routes meters → driving km (default zone config)', async () => {
     const store = new Map<string, number>();
     let googleCalls = 0;
     const result = await resolveDeliveryDistanceKm(
@@ -118,6 +146,29 @@ async function main() {
     assert.equal(quote.source, 'google');
     assert.equal(place.source, 'cache');
     assert.equal(googleCalls, 1);
+  });
+
+  await test('cache keys differ by method and multiplier', () => {
+    const coords = {
+      originLat: 32.0853,
+      originLng: 34.7818,
+      destinationLat: 32.1,
+      destinationLng: 34.8,
+    };
+    const googleKey = deliveryDistanceCacheKey({
+      ...coords,
+      distanceConfig: buildZoneDeliveryDistanceConfig('google_driving', 1.25),
+    });
+    const haversineKey = deliveryDistanceCacheKey({
+      ...coords,
+      distanceConfig: buildZoneDeliveryDistanceConfig('haversine_road_multiplier', 1.25),
+    });
+    const haversineKey13 = deliveryDistanceCacheKey({
+      ...coords,
+      distanceConfig: buildZoneDeliveryDistanceConfig('haversine_road_multiplier', 1.3),
+    });
+    assert.notEqual(googleKey, haversineKey);
+    assert.notEqual(haversineKey, haversineKey13);
   });
 
   await test('Google failure throws retryable error (no Haversine billing)', async () => {
@@ -195,7 +246,7 @@ async function main() {
     assert.equal(dmEarningIncrement, 48.2);
   });
 
-  await test('10 km time restriction uses driving km', () => {
+  await test('10 km time restriction uses authoritative km (google or haversine×mult)', () => {
     const maxKm = 10;
     assert.equal(isDistanceOverMax(4, maxKm), false);
     assert.equal(isDistanceOverMax(10, maxKm), false);

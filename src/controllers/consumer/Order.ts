@@ -33,7 +33,6 @@ import {
   resolveConsumerOrderUser,
 } from '../../utils/consumer/orderListHelpers';
 import { customerTrackingCopy } from '../../utils/consumer/customerOrderTracking';
-import { sendNewOrderNotification } from '../../utils/notifications/sendNewOrderNotification';
 import { getBusinessSettingFlag } from '../../utils/consumer/businessSettings';
 import { createWalletTransaction } from '../../utils/consumer/walletTransactions';
 import { emitOrderStatusRealtime } from '../../sockets/orderRealtime';
@@ -87,24 +86,6 @@ async function sendPlaceOrderCreatedResponse(
     schedule_at: orderResult.schedule_at,
     created_at: orderResult.created_at,
   };
-
-  const restaurant = await prisma.restaurants.findUnique({
-    where: { id: BigInt(Number(orderResult.restaurant_id)) },
-    select: { vendor_id: true },
-  });
-  if (restaurant?.vendor_id) {
-    const notifyPayload = {
-      order_id: mappedOrder.id,
-      restaurant_id: Number(orderResult.restaurant_id),
-      vendor_id: Number(restaurant.vendor_id),
-      order_type: orderResult.order_type,
-      payment_method: orderResult.payment_method,
-      order_amount: mappedOrder.order_amount,
-      scheduled: Boolean(orderResult.scheduled),
-      schedule_at: orderResult.schedule_at?.toISOString() ?? null,
-    };
-    void sendNewOrderNotification(notifyPayload);
-  }
 
   const taxStatus = (orderResult.tax_status as 'included' | 'excluded') ?? 'excluded';
   const pricing = placed.pricing ?? {
@@ -494,8 +475,10 @@ export const completeCheckoutPayment = async (req: Request, res: Response): Prom
         },
       });
     }
-    const { runFulfillmentOutboxOnce } = await import('../../utils/payment/orderFulfillmentOutbox');
-    await runFulfillmentOutboxOnce(order.id, paymentRequestId);
+    const { triggerFulfillmentOutboxDispatchSafe } = await import(
+      '../../utils/payment/orderFulfillmentOutbox'
+    );
+    triggerFulfillmentOutboxDispatchSafe(order.id, paymentRequestId);
     return res.status(201).json({
       status: true,
       msg: 'Order placed successfully',
@@ -832,6 +815,10 @@ export const cancelOrder = async (req: Request, res: Response): Promise<any> => 
 
     emitOrderStatusRealtime(updated);
     void notifyPosOfOrderChange(updated, order.order_status);
+    const { triggerOrderCancellationWhatsappSafe } = await import(
+      '../../utils/whatsapp/cancelledOrderWhatsapp'
+    );
+    triggerOrderCancellationWhatsappSafe(updated);
 
     let msg = 'Order canceled successfully';
     if (!identity.isGuest && order.payment_status === 'paid') {

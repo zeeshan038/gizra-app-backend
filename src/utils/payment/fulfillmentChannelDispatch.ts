@@ -1,17 +1,39 @@
 import prisma from '../../config/database';
 import { emitNewOrderRealtime } from '../../sockets/orderRealtime';
 import { persistAndPushVendorNewOrder } from '../notifications/sendOrderNotification';
-import { sendOrderNotification } from '../notifications/sendOrderNotification';
+import { sendFulfillmentIncomingOrderCustomerNotification } from '../notifications/sendOrderNotification';
 import type { NewOrderPushPayload } from '../notifications/sendNewOrderNotification';
 
 export type FulfillmentChannelTimestamps = {
   notify_socket_at: Date | null;
+  /** Vendor operational new-order FCM (topic and/or device). */
   notify_fcm_at: Date | null;
+  /** Incoming-order customer push (fulfillment leg) — once per outbox row. */
+  notify_customer_order_at: Date | null;
   notify_whatsapp_at: Date | null;
+  notify_whatsapp_restaurant_at: Date | null;
+  notify_whatsapp_admin_at: Date | null;
   pos_enqueued_at: Date | null;
 };
 
-type ChannelError = { channel: string; error: string };
+export type FulfillmentChannelError = { channel: string; error: string };
+
+export function areFulfillmentChannelsComplete(channels: FulfillmentChannelTimestamps): boolean {
+  const whatsappRestaurant =
+    channels.notify_whatsapp_restaurant_at ?? channels.notify_whatsapp_at;
+  const whatsappAdmin = channels.notify_whatsapp_admin_at ?? channels.notify_whatsapp_at;
+  return Boolean(
+    channels.notify_socket_at &&
+      channels.notify_fcm_at &&
+      whatsappRestaurant &&
+      whatsappAdmin &&
+      channels.pos_enqueued_at
+  );
+}
+
+export function summarizeFulfillmentChannelErrors(errors: FulfillmentChannelError[]): string {
+  return errors.map((e) => `${e.channel}:${e.error}`).join('; ').slice(0, 2000);
+}
 
 async function runSocketChannel(payload: NewOrderPushPayload): Promise<void> {
   emitNewOrderRealtime({
@@ -23,15 +45,24 @@ async function runSocketChannel(payload: NewOrderPushPayload): Promise<void> {
     vendor_id: payload.vendor_id,
     scheduled: payload.scheduled,
     schedule_at: payload.schedule_at,
+    reminder: payload.reminder,
   });
 }
 
-async function runFcmChannel(payload: NewOrderPushPayload): Promise<void> {
+async function runCustomerOrderNotificationLeg(orderId: string): Promise<void> {
+  try {
+    await sendFulfillmentIncomingOrderCustomerNotification(BigInt(orderId));
+  } catch (e) {
+    console.error('[notify] fulfillment incoming customer leg failed (non-blocking)', e);
+  }
+}
+
+async function runVendorNewOrderFcmLeg(payload: NewOrderPushPayload): Promise<void> {
   const vendor = await prisma.vendors.findUnique({
     where: { id: BigInt(payload.vendor_id) },
     select: { firebase_token: true, fcm_token_web: true, is_notification_on: true },
   });
-  await persistAndPushVendorNewOrder({
+  const fcmOutcome = await persistAndPushVendorNewOrder({
     order_id: payload.order_id,
     vendor_id: payload.vendor_id,
     restaurant_id: payload.restaurant_id,
@@ -44,15 +75,31 @@ async function runFcmChannel(payload: NewOrderPushPayload): Promise<void> {
     },
     recipientPushOn: vendor?.is_notification_on,
   });
+
+  const diag = fcmOutcome.diagnostics;
+  if (diag) {
+    console.log(
+      `[notify] vendor new_order FCM diagnostics order=${payload.order_id} delivery_via=${diag.deliveryVia} topic_accepted=${diag.topicAccepted} devices_accepted=${diag.deviceAcceptedCount}/${diag.deviceAttemptedCount}`
+    );
+  }
+
+  if (!fcmOutcome.stampChannel) {
+    throw new Error(fcmOutcome.reason ?? 'fcm_not_accepted');
+  }
 }
 
-async function runCustomerNotificationChannel(orderId: string): Promise<void> {
-  await sendOrderNotification(BigInt(orderId));
-}
+export type IncomingOrderWhatsappLegResult = {
+  restaurant: { stampChannel: boolean; reason?: string };
+  admin: { stampChannel: boolean; reason?: string };
+};
 
-async function runWhatsappChannel(payload: NewOrderPushPayload): Promise<void> {
-  const { notifyRestaurantNewOrderWhatsapp } = await import('../whatsapp/restaurantNotify');
-  await notifyRestaurantNewOrderWhatsapp({
+export async function runIncomingOrderWhatsappLegs(
+  payload: NewOrderPushPayload
+): Promise<IncomingOrderWhatsappLegResult> {
+  const { dispatchIncomingOrderWhatsappFulfillment } = await import(
+    '../whatsapp/incomingOrderWhatsapp'
+  );
+  return dispatchIncomingOrderWhatsappFulfillment({
     orderId: payload.order_id,
     restaurantId: payload.restaurant_id,
     orderAmount: payload.order_amount,
@@ -86,9 +133,9 @@ export async function dispatchIncompleteFulfillmentChannels(
   orderId: string,
   payload: NewOrderPushPayload,
   channels: FulfillmentChannelTimestamps
-): Promise<{ errors: ChannelError[]; allComplete: boolean }> {
+): Promise<{ errors: FulfillmentChannelError[]; allComplete: boolean }> {
   const now = new Date();
-  const errors: ChannelError[] = [];
+  const errors: FulfillmentChannelError[] = [];
 
   if (!channels.notify_socket_at) {
     try {
@@ -103,10 +150,26 @@ export async function dispatchIncompleteFulfillmentChannels(
     }
   }
 
+  if (!channels.notify_customer_order_at) {
+    try {
+      await runCustomerOrderNotificationLeg(orderId);
+      await prisma.$executeRaw`
+        UPDATE order_fulfillment_outbox
+        SET notify_customer_order_at = ${now}, updated_at = ${now}
+        WHERE order_id = CAST(${orderId} AS numeric)
+      `;
+      channels.notify_customer_order_at = now;
+    } catch (e) {
+      errors.push({
+        channel: 'customer_order',
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+
   if (!channels.notify_fcm_at) {
     try {
-      await runFcmChannel(payload);
-      await runCustomerNotificationChannel(orderId);
+      await runVendorNewOrderFcmLeg(payload);
       await prisma.$executeRaw`
         UPDATE order_fulfillment_outbox SET notify_fcm_at = ${now}, updated_at = ${now}
         WHERE order_id = CAST(${orderId} AS numeric)
@@ -117,14 +180,50 @@ export async function dispatchIncompleteFulfillmentChannels(
     }
   }
 
-  if (!channels.notify_whatsapp_at) {
+  if (!channels.notify_whatsapp_restaurant_at || !channels.notify_whatsapp_admin_at) {
     try {
-      await runWhatsappChannel(payload);
-      await prisma.$executeRaw`
-        UPDATE order_fulfillment_outbox SET notify_whatsapp_at = ${now}, updated_at = ${now}
-        WHERE order_id = CAST(${orderId} AS numeric)
-      `;
-      channels.notify_whatsapp_at = now;
+      const full = await runIncomingOrderWhatsappLegs(payload);
+
+      if (!channels.notify_whatsapp_restaurant_at) {
+        if (full.restaurant.stampChannel) {
+          await prisma.$executeRaw`
+            UPDATE order_fulfillment_outbox
+            SET notify_whatsapp_restaurant_at = ${now}, updated_at = ${now}
+            WHERE order_id = CAST(${orderId} AS numeric)
+          `;
+          channels.notify_whatsapp_restaurant_at = now;
+        } else {
+          errors.push({
+            channel: 'whatsapp_restaurant',
+            error: full.restaurant.reason ?? 'whatsapp_not_accepted',
+          });
+        }
+      }
+
+      if (!channels.notify_whatsapp_admin_at) {
+        if (full.admin.stampChannel) {
+          await prisma.$executeRaw`
+            UPDATE order_fulfillment_outbox
+            SET notify_whatsapp_admin_at = ${now}, updated_at = ${now}
+            WHERE order_id = CAST(${orderId} AS numeric)
+          `;
+          channels.notify_whatsapp_admin_at = now;
+        } else {
+          errors.push({
+            channel: 'whatsapp_admin',
+            error: full.admin.reason ?? 'whatsapp_not_accepted',
+          });
+        }
+      }
+
+      if (channels.notify_whatsapp_restaurant_at && channels.notify_whatsapp_admin_at) {
+        await prisma.$executeRaw`
+          UPDATE order_fulfillment_outbox
+          SET notify_whatsapp_at = ${now}, updated_at = ${now}
+          WHERE order_id = CAST(${orderId} AS numeric)
+        `;
+        channels.notify_whatsapp_at = now;
+      }
     } catch (e) {
       errors.push({ channel: 'whatsapp', error: e instanceof Error ? e.message : String(e) });
     }
@@ -149,11 +248,5 @@ export async function dispatchIncompleteFulfillmentChannels(
     }
   }
 
-  const allComplete = Boolean(
-    channels.notify_socket_at &&
-      channels.notify_fcm_at &&
-      channels.notify_whatsapp_at &&
-      channels.pos_enqueued_at
-  );
-  return { errors, allComplete };
+  return { errors, allComplete: areFulfillmentChannelsComplete(channels) };
 }

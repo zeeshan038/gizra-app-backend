@@ -4,6 +4,7 @@ import {
   isWhatsappRestaurantNewOrderEnabled,
   restaurantWhatsappDefaultLocale,
 } from './config';
+import { isRestaurantWhatsappPanelGloballyEnabled } from './incomingOrderWhatsappSettings';
 import { enqueueWhatsappMessage } from './messages';
 import type { WhatsappLocale } from './types';
 
@@ -89,7 +90,7 @@ function closingMinutesFromDb(closeingTime: Date | null): number | null {
   return h * 60 + m;
 }
 
-async function resolveRestaurantPhone(restaurantId: number): Promise<{
+export async function resolveRestaurantPhoneForWhatsapp(restaurantId: number): Promise<{
   phone: string | null;
   name: string;
   locale: WhatsappLocale;
@@ -118,21 +119,104 @@ async function resolveRestaurantPhone(restaurantId: number): Promise<{
   };
 }
 
+export type RestaurantNewOrderWhatsappEnqueueResult = {
+  id: string;
+  status: string;
+  skipped?: string;
+};
+
+export type RestaurantNewOrderWhatsappDispatch = {
+  /** When true, fulfillment outbox may set notify_whatsapp_at. */
+  stampChannel: boolean;
+  reason?: string;
+};
+
+const INCOMING_ORDER_WHATSAPP_INTENTIONAL_SKIPS = new Set([
+  'restaurant_new_order_disabled',
+  'restaurant_whatsapp_admin_disabled',
+  'super_admin_new_order_disabled',
+  'restaurant_order_cancelled_disabled',
+  'super_admin_order_cancelled_disabled',
+  'restaurant_cancel_ineligible_order',
+  'order_not_open_for_incoming_whatsapp',
+]);
+
+const DURABLE_WHATSAPP_QUEUE_STATUSES = new Set([
+  'queued',
+  'sent',
+  'failed',
+  'delivered',
+  'read',
+  'undelivered',
+]);
+
 /**
- * WhatsApp to restaurant when a new order is ready for acceptance.
+ * Classify enqueue outcome for fulfillment outbox (pure — unit tested).
+ * Durable row + worker retry counts as successful handoff; immediate Twilio failure included.
+ */
+export function interpretRestaurantNewOrderWhatsappEnqueue(
+  result: RestaurantNewOrderWhatsappEnqueueResult
+): RestaurantNewOrderWhatsappDispatch {
+  if (result.skipped) {
+    if (INCOMING_ORDER_WHATSAPP_INTENTIONAL_SKIPS.has(result.skipped)) {
+      return { stampChannel: true, reason: result.skipped };
+    }
+    return { stampChannel: false, reason: result.skipped };
+  }
+
+  const id = result.id?.trim();
+  if (!id || id === '0') {
+    return { stampChannel: false, reason: 'whatsapp_enqueue_failed' };
+  }
+
+  if (DURABLE_WHATSAPP_QUEUE_STATUSES.has(result.status)) {
+    return { stampChannel: true, reason: `handed_off:${result.status}` };
+  }
+
+  return { stampChannel: false, reason: `unexpected_whatsapp_status:${result.status}` };
+}
+
+export function aggregateIncomingOrderWhatsappLeg(
+  results: RestaurantNewOrderWhatsappDispatch[]
+): RestaurantNewOrderWhatsappDispatch {
+  if (!results.length) {
+    return { stampChannel: false, reason: 'whatsapp_no_recipients' };
+  }
+  if (results.every((r) => r.stampChannel)) {
+    return { stampChannel: true };
+  }
+  const failed = results.find((r) => !r.stampChannel);
+  return failed ?? { stampChannel: false, reason: 'whatsapp_partial_failure' };
+}
+
+/**
+ * V2 template path (default until WHATSAPP_RESTAURANT_NEW_ORDER_V3_ENABLED).
  * Idempotent: restaurant_new_order:{orderId}
  */
-export async function notifyRestaurantNewOrderWhatsapp(input: {
+export async function notifyRestaurantNewOrderWhatsappV2(input: {
   orderId: string | number | bigint;
   restaurantId: number;
   orderAmount: number;
-}): Promise<{ sent: boolean; reason?: string }> {
+}): Promise<RestaurantNewOrderWhatsappDispatch> {
   if (!isWhatsappRestaurantNewOrderEnabled()) {
-    return { sent: false, reason: 'restaurant_new_order_disabled' };
+    return interpretRestaurantNewOrderWhatsappEnqueue({
+      id: '0',
+      status: 'skipped',
+      skipped: 'restaurant_new_order_disabled',
+    });
+  }
+  if (!(await isRestaurantWhatsappPanelGloballyEnabled())) {
+    return interpretRestaurantNewOrderWhatsappEnqueue({
+      id: '0',
+      status: 'skipped',
+      skipped: 'restaurant_whatsapp_admin_disabled',
+    });
   }
 
-  const { phone, name, locale } = await resolveRestaurantPhone(input.restaurantId);
-  if (!phone) return { sent: false, reason: 'restaurant_phone_missing' };
+  const { phone, name, locale } = await resolveRestaurantPhoneForWhatsapp(input.restaurantId);
+  if (!phone) {
+    return { stampChannel: false, reason: 'restaurant_phone_missing' };
+  }
 
   const orderNo = String(input.orderId);
   // v2 templates: {{4}} = order id only (Twilio button:
@@ -152,8 +236,23 @@ export async function notifyRestaurantNewOrderWhatsapp(input: {
     requireMarketingOptIn: false,
   });
 
-  if (result.skipped) return { sent: false, reason: result.skipped };
-  return { sent: result.status === 'sent' || result.status === 'queued' };
+  return interpretRestaurantNewOrderWhatsappEnqueue(result);
+}
+
+/** @deprecated Prefer dispatchIncomingOrderWhatsappFulfillment for outbox (restaurant + admin legs). */
+export async function notifyRestaurantNewOrderWhatsapp(input: {
+  orderId: string | number | bigint;
+  restaurantId: number;
+  orderAmount: number;
+}): Promise<RestaurantNewOrderWhatsappDispatch> {
+  const { restaurant } = await import('./incomingOrderWhatsapp').then((m) =>
+    m.dispatchIncomingOrderWhatsappFulfillment({
+      orderId: String(input.orderId),
+      restaurantId: input.restaurantId,
+      orderAmount: input.orderAmount,
+    })
+  );
+  return restaurant;
 }
 
 export async function sendRestaurantDailySalesWhatsapp(input: {
@@ -162,6 +261,9 @@ export async function sendRestaurantDailySalesWhatsapp(input: {
 }): Promise<{ sent: boolean; reason?: string }> {
   if (!isWhatsappRestaurantDailySalesEnabled()) {
     return { sent: false, reason: 'daily_sales_disabled' };
+  }
+  if (!(await isRestaurantWhatsappPanelGloballyEnabled())) {
+    return { sent: false, reason: 'restaurant_whatsapp_admin_disabled' };
   }
 
   const restaurant = await prisma.restaurants.findUnique({
@@ -172,7 +274,7 @@ export async function sendRestaurantDailySalesWhatsapp(input: {
     return { sent: false, reason: 'restaurant_inactive' };
   }
 
-  const { phone, name, locale } = await resolveRestaurantPhone(input.restaurantId);
+  const { phone, name, locale } = await resolveRestaurantPhoneForWhatsapp(input.restaurantId);
   if (!phone) return { sent: false, reason: 'restaurant_phone_missing' };
 
   const { start, end } = israelDayBoundsUtc(input.reportDateYmd);

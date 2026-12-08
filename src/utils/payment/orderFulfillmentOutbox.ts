@@ -1,9 +1,28 @@
 import { createHash, randomUUID } from 'crypto';
+import { Prisma } from '@prisma/client';
 import prisma from '../../config/database';
 import {
   dispatchIncompleteFulfillmentChannels,
+  summarizeFulfillmentChannelErrors,
   type FulfillmentChannelTimestamps,
 } from './fulfillmentChannelDispatch';
+import {
+  applyLegacyCustomerLegToChannels,
+  isOutboxDispatchClosed,
+  resolveLegacyOutboxCustomerLeg,
+} from './legacyOutboxCustomerLeg';
+import {
+  FULFILLMENT_DISPATCH_EXCLUDED_ORDER_STATUSES,
+  isOrderEligibleForFulfillmentDispatch,
+} from './marketplaceFulfillmentOutbox';
+import {
+  evaluateNotificationOutboxRolloutForOrder,
+  type FulfillmentOutboxDispatchSource,
+  isNotificationOutboxRecoveryAllowed,
+  logNotificationOutboxRolloutCutoffMissingOnce,
+  getNotificationOutboxRolloutCutoff,
+} from './notificationOutboxRollout';
+import { closeOutboxForRolloutExclusion } from './notificationOutboxRolloutClosure';
 
 const CLAIM_LEASE_MS = 120_000;
 
@@ -24,8 +43,26 @@ export async function ensureFulfillmentOutboxRow(
   `;
 }
 
-export async function runFulfillmentOutboxOnce(orderId: bigint, paymentRequestId: string): Promise<void> {
-  await processSingleOutboxRow(orderId.toString(), paymentRequestId);
+export async function runFulfillmentOutboxOnce(
+  orderId: bigint,
+  paymentRequestId: string,
+  source: FulfillmentOutboxDispatchSource = 'immediate'
+): Promise<void> {
+  await processSingleOutboxRow(orderId.toString(), paymentRequestId, source);
+}
+
+/** Best-effort immediate dispatch — errors are logged; never throws to order-placement callers. */
+export function triggerFulfillmentOutboxDispatchSafe(
+  orderId: bigint,
+  paymentRequestId: string
+): void {
+  void runFulfillmentOutboxOnce(orderId, paymentRequestId, 'immediate').catch((e) => {
+    console.error(
+      '[fulfillment] outbox dispatch failed',
+      orderId.toString(),
+      e instanceof Error ? e.message : String(e)
+    );
+  });
 }
 
 async function loadChannelState(orderId: string): Promise<
@@ -37,11 +74,16 @@ async function loadChannelState(orderId: string): Promise<
       completed_at: Date | null;
       notify_socket_at: Date | null;
       notify_fcm_at: Date | null;
+      notify_customer_order_at: Date | null;
       notify_whatsapp_at: Date | null;
+      notify_whatsapp_restaurant_at: Date | null;
+      notify_whatsapp_admin_at: Date | null;
       pos_enqueued_at: Date | null;
     }>
   >`
-    SELECT status, completed_at, notify_socket_at, notify_fcm_at, notify_whatsapp_at, pos_enqueued_at
+    SELECT status, completed_at, notify_socket_at, notify_fcm_at, notify_customer_order_at,
+           notify_whatsapp_at, notify_whatsapp_restaurant_at, notify_whatsapp_admin_at,
+           pos_enqueued_at
     FROM order_fulfillment_outbox
     WHERE order_id = CAST(${orderId} AS numeric)
     LIMIT 1
@@ -49,14 +91,43 @@ async function loadChannelState(orderId: string): Promise<
   return rows[0] ?? null;
 }
 
-async function processSingleOutboxRow(orderId: string, paymentRequestId: string): Promise<void> {
+async function processSingleOutboxRow(
+  orderId: string,
+  paymentRequestId: string,
+  source: FulfillmentOutboxDispatchSource = 'reconciliation_worker'
+): Promise<void> {
   const order = await prisma.orders.findUnique({ where: { id: BigInt(orderId) } });
-  if (!order || order.order_status === 'pending_payment' || order.payment_status !== 'paid') {
+  if (!order) {
+    return;
+  }
+  const eligible = await isOrderEligibleForFulfillmentDispatch(
+    {
+      order_status: order.order_status,
+      payment_status: order.payment_status,
+      payment_method: order.payment_method,
+    },
+    paymentRequestId
+  );
+  if (!eligible) {
+    return;
+  }
+
+  const rollout = await evaluateNotificationOutboxRolloutForOrder(
+    {
+      confirmed: order.confirmed,
+      created_at: order.created_at,
+    },
+    source
+  );
+  if (!rollout.eligible) {
+    if (rollout.reason === 'before_rollout_cutoff' || rollout.reason === 'rollout_cutoff_missing_stale_order') {
+      await closeOutboxForRolloutExclusion(orderId);
+    }
     return;
   }
 
   const outboxRow = await loadChannelState(orderId);
-  if (outboxRow?.status === 'completed' && outboxRow.completed_at) {
+  if (outboxRow && isOutboxDispatchClosed(outboxRow)) {
     return;
   }
 
@@ -68,12 +139,36 @@ async function processSingleOutboxRow(orderId: string, paymentRequestId: string)
     return;
   }
 
-  const channels: FulfillmentChannelTimestamps = {
-    notify_socket_at: outboxRow?.notify_socket_at ?? null,
+  const legacyCustomer = resolveLegacyOutboxCustomerLeg({
+    status: outboxRow?.status ?? 'pending',
+    completed_at: outboxRow?.completed_at ?? null,
     notify_fcm_at: outboxRow?.notify_fcm_at ?? null,
-    notify_whatsapp_at: outboxRow?.notify_whatsapp_at ?? null,
-    pos_enqueued_at: outboxRow?.pos_enqueued_at ?? null,
-  };
+    notify_customer_order_at: outboxRow?.notify_customer_order_at ?? null,
+  });
+
+  if (legacyCustomer.shouldBackfillCustomerLeg && legacyCustomer.notify_customer_order_at) {
+    await prisma.$executeRaw`
+      UPDATE order_fulfillment_outbox
+      SET notify_customer_order_at = ${legacyCustomer.notify_customer_order_at},
+          updated_at = NOW()
+      WHERE order_id = CAST(${orderId} AS numeric)
+        AND notify_customer_order_at IS NULL
+        AND notify_fcm_at IS NOT NULL
+    `;
+  }
+
+  const channels: FulfillmentChannelTimestamps = applyLegacyCustomerLegToChannels(
+    {
+      notify_socket_at: outboxRow?.notify_socket_at ?? null,
+      notify_fcm_at: outboxRow?.notify_fcm_at ?? null,
+      notify_customer_order_at: outboxRow?.notify_customer_order_at ?? null,
+      notify_whatsapp_at: outboxRow?.notify_whatsapp_at ?? null,
+      notify_whatsapp_restaurant_at: outboxRow?.notify_whatsapp_restaurant_at ?? null,
+      notify_whatsapp_admin_at: outboxRow?.notify_whatsapp_admin_at ?? null,
+      pos_enqueued_at: outboxRow?.pos_enqueued_at ?? null,
+    },
+    legacyCustomer
+  );
 
   const now = new Date();
   const { errors, allComplete } = await dispatchIncompleteFulfillmentChannels(orderId, {
@@ -101,7 +196,7 @@ async function processSingleOutboxRow(orderId: string, paymentRequestId: string)
     return;
   }
 
-  const errSummary = errors.map((e) => `${e.channel}:${e.error}`).join('; ').slice(0, 2000);
+  const errSummary = summarizeFulfillmentChannelErrors(errors);
   const attemptRows = await prisma.$queryRaw<Array<{ attempts: number }>>`
     SELECT COALESCE(attempts, 0) AS attempts FROM order_fulfillment_outbox WHERE order_id = CAST(${orderId} AS numeric) LIMIT 1
   `;
@@ -126,6 +221,12 @@ async function processSingleOutboxRow(orderId: string, paymentRequestId: string)
 
 /** Claim pending rows with SKIP LOCKED — safe across multiple app instances. */
 export async function processDueFulfillmentOutbox(limit = 10): Promise<number> {
+  const rolloutCutoff = await getNotificationOutboxRolloutCutoff();
+  if (!isNotificationOutboxRecoveryAllowed(rolloutCutoff)) {
+    logNotificationOutboxRolloutCutoffMissingOnce();
+    return 0;
+  }
+
   const owner = claimOwner();
   const leaseUntil = new Date(Date.now() + CLAIM_LEASE_MS);
   let processed = 0;
@@ -141,8 +242,22 @@ export async function processDueFulfillmentOutbox(limit = 10): Promise<number> {
         WHERE f.status = 'pending'
           AND (f.claim_until IS NULL OR f.claim_until < NOW())
           AND (f.next_attempt_at IS NULL OR f.next_attempt_at <= NOW())
-          AND ord.payment_status = 'paid'
-          AND ord.order_status <> 'pending_payment'
+          AND ord.order_status NOT IN (${Prisma.join([...FULFILLMENT_DISPATCH_EXCLUDED_ORDER_STATUSES])})
+          AND (
+            (
+              EXISTS (
+                SELECT 1 FROM payment_requests pr
+                WHERE pr.id::text = f.payment_request_id::text
+                  AND pr.attribute = 'order'
+              )
+              AND ord.payment_status = 'paid'
+            )
+            OR NOT EXISTS (
+              SELECT 1 FROM payment_requests pr
+              WHERE pr.id::text = f.payment_request_id::text
+                AND pr.attribute = 'order'
+            )
+          )
         ORDER BY f.id ASC
         FOR UPDATE OF f SKIP LOCKED
         LIMIT 1
@@ -165,7 +280,7 @@ export async function processDueFulfillmentOutbox(limit = 10): Promise<number> {
 
     const { order_id: orderId, payment_request_id: paymentRequestId } = claimed;
     try {
-      await processSingleOutboxRow(orderId, paymentRequestId);
+      await processSingleOutboxRow(orderId, paymentRequestId, 'reconciliation_worker');
       processed += 1;
     } catch {
       /* last_error + next_attempt_at set in processSingleOutboxRow */

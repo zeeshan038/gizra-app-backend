@@ -643,6 +643,15 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
     emitOrderStatusRealtime(updated);
     void notifyPosOfOrderChange(updated, order.order_status);
 
+    if (status === 'canceled') {
+      const { triggerOrderCancellationWhatsappSafe } = await import(
+        '../../utils/whatsapp/cancelledOrderWhatsapp'
+      );
+      triggerOrderCancellationWhatsappSafe(updated, {
+        expectedRestaurantId: ctx.restaurantId,
+      });
+    }
+
     return res.status(200).json({
       status: true,
       msg: `Order status updated to ${status}`,

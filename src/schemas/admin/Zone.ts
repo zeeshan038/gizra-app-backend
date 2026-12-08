@@ -17,6 +17,11 @@ export const adminCreateZoneSchema = Joi.object({
   increased_delivery_fee: Joi.number().min(0).optional(),
   increased_delivery_fee_status: Joi.boolean().optional(),
   increase_delivery_charge_message: Joi.string().max(255).optional().allow('', null),
+  delivery_distance_calculation_method: Joi.string()
+    .valid('google_driving', 'haversine_road_multiplier')
+    .optional()
+    .allow(null),
+  road_distance_multiplier: Joi.number().positive().max(10).optional(),
 });
 
 export const adminUpdateZoneSchema = Joi.object({
@@ -32,6 +37,11 @@ export const adminUpdateZoneSchema = Joi.object({
   increased_delivery_fee: Joi.number().min(0).optional(),
   increased_delivery_fee_status: Joi.boolean().optional(),
   increase_delivery_charge_message: Joi.string().max(255).optional().allow('', null),
+  delivery_distance_calculation_method: Joi.string()
+    .valid('google_driving', 'haversine_road_multiplier')
+    .optional()
+    .allow(null),
+  road_distance_multiplier: Joi.number().positive().max(10).optional(),
 }).min(1);
 
 export const adminAssignRestaurantZoneSchema = Joi.object({

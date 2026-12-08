@@ -23,7 +23,7 @@ import {
   syncDmCurrentOrdersCount,
   getEligibleRestaurantIdsForDm,
   mapOrdersForDeliveryManList,
-  passesDriverScheduleWindow,
+  passesDriverPoolSchedulePolicy,
   passesNotDigitalPending,
   passesVehicleFilter,
   requireDmIdFromRequest,
@@ -241,7 +241,7 @@ export const getLatestOrders = async (req: Request, res: Response): Promise<any>
     const filtered = candidates.filter(
       (order) =>
         !ignoredOrderIds.has(order.id.toString()) &&
-        passesDriverScheduleWindow(order) &&
+        passesDriverPoolSchedulePolicy(order) &&
         passesVehicleFilter(order, dmVehicleId, dm.type) &&
         passesNotDigitalPending(order)
     );
@@ -551,6 +551,13 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
 
     emitOrderStatusRealtime(updatedOrder);
     void notifyPosOfOrderChange(updatedOrder, order.order_status);
+
+    if (status === 'canceled') {
+      const { triggerOrderCancellationWhatsappSafe } = await import(
+        '../../utils/whatsapp/cancelledOrderWhatsapp'
+      );
+      triggerOrderCancellationWhatsappSafe(updatedOrder);
+    }
 
     return res.status(200).json({
       status: true,

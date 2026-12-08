@@ -3104,7 +3104,15 @@
               },
               {
                 "type": "object",
+                "required": [
+                  "isCompleted"
+                ],
                 "properties": {
+                  "isCompleted": {
+                    "type": "boolean",
+                    "description": "True when the customer has a non-blank phone number on their profile.",
+                    "example": true
+                  },
                   "userinfo": {
                     "type": "object",
                     "nullable": true
@@ -8007,6 +8015,20 @@
             "type": "string",
             "nullable": true
           },
+          "whatsapp_order_notify_opt_in": {
+            "type": "boolean",
+            "description": "Opt in to new-order WhatsApp alerts (default false)",
+            "example": false
+          },
+          "whatsapp_locale": {
+            "type": "string",
+            "enum": [
+              "he",
+              "en"
+            ],
+            "description": "WhatsApp template language for driver order-request messages",
+            "example": "he"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -8417,6 +8439,17 @@
             "type": "integer",
             "nullable": true,
             "description": "Set null to clear vehicle assignment"
+          },
+          "whatsapp_order_notify_opt_in": {
+            "type": "boolean",
+            "description": "Enable/disable new-order WhatsApp (requires Super Admin + env flags)"
+          },
+          "whatsapp_locale": {
+            "type": "string",
+            "enum": [
+              "he",
+              "en"
+            ]
           }
         },
         "additionalProperties": false
@@ -11409,7 +11442,7 @@
       "ConsumerOrderTrackOrderId": {
         "name": "order_id",
         "in": "query",
-        "required": true,
+        "required": false,
         "schema": {
           "type": "string",
           "example": "100072"
@@ -13100,16 +13133,10 @@
               "application/json": {
                 "example": {
                   "status": true,
-                  "msg": "Test push sent — check device notification tray",
+                  "msg": "Firebase accepted the test push — check the device notification tray (delivery not guaranteed)",
                   "data": {
-                    "firebase_ready": "…",
-                    "push_enabled": true,
-                    "recipient_notification_on": "…",
-                    "block_reason": "…",
-                    "firebase_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
-                    "fcm_token_web": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
-                    "fcm_topics": "…",
-                    "delivery": "…"
+                    "delivery": "…",
+                    "fcm_test": "…"
                   }
                 },
                 "schema": {
@@ -13121,68 +13148,32 @@
                     },
                     "msg": {
                       "type": "string",
-                      "example": "Test push sent — check device notification tray"
+                      "example": "Firebase accepted the test push — check the device notification tray (delivery not guaranteed)"
                     },
                     "data": {
                       "type": "object",
                       "properties": {
-                        "firebase_ready": {
-                          "type": "string",
-                          "example": "…"
-                        },
-                        "push_enabled": {
-                          "type": "boolean",
-                          "example": true
-                        },
-                        "recipient_notification_on": {
-                          "type": "string",
-                          "example": "…"
-                        },
-                        "block_reason": {
-                          "type": "string",
-                          "example": "…"
-                        },
-                        "firebase_token": {
-                          "type": "string",
-                          "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…"
-                        },
-                        "fcm_token_web": {
-                          "type": "string",
-                          "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…"
-                        },
-                        "fcm_topics": {
-                          "type": "string",
-                          "example": "…"
-                        },
                         "delivery": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "fcm_test": {
                           "type": "string",
                           "example": "…"
                         }
                       },
                       "example": {
-                        "firebase_ready": "…",
-                        "push_enabled": true,
-                        "recipient_notification_on": "…",
-                        "block_reason": "…",
-                        "firebase_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
-                        "fcm_token_web": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
-                        "fcm_topics": "…",
-                        "delivery": "…"
+                        "delivery": "…",
+                        "fcm_test": "…"
                       }
                     }
                   },
                   "example": {
                     "status": true,
-                    "msg": "Test push sent — check device notification tray",
+                    "msg": "Firebase accepted the test push — check the device notification tray (delivery not guaranteed)",
                     "data": {
-                      "firebase_ready": "…",
-                      "push_enabled": true,
-                      "recipient_notification_on": "…",
-                      "block_reason": "…",
-                      "firebase_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
-                      "fcm_token_web": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
-                      "fcm_topics": "…",
-                      "delivery": "…"
+                      "delivery": "…",
+                      "fcm_test": "…"
                     }
                   }
                 }

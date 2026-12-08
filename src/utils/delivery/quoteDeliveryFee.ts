@@ -1,6 +1,7 @@
 import prisma from '../../config/database';
 import { parseRestaurantCoordinates } from '../consumer/restaurantDiscoverHelpers';
 import { resolveDeliveryDistanceKm } from './deliveryDistanceKm';
+import { getZoneDeliveryDistanceConfig } from './zoneDeliveryDistanceConfig';
 import { isDeliveryDistanceUnavailableError } from './deliveryDistanceError';
 import { resolveTieredDeliveryPricing } from './resolveDeliveryPricing';
 import { computeTieredDeliveryFee } from './tieredDeliveryFee';
@@ -113,6 +114,10 @@ export async function quoteDeliveryFeeForDestination(
     return { ok: false, status: 403, msg: 'Restaurant location is not configured' };
   }
 
+  const distanceConfig = await getZoneDeliveryDistanceConfig(
+    restaurant.zone_id != null ? Number(restaurant.zone_id) : null
+  );
+
   let distance_km: number;
   let distance_source: string;
   try {
@@ -121,6 +126,7 @@ export async function quoteDeliveryFeeForDestination(
       originLng: origin.longitude,
       destinationLat: destLat,
       destinationLng: destLng,
+      distanceConfig,
     });
     distance_km = resolved.distance_km;
     distance_source = resolved.source;
@@ -164,6 +170,7 @@ export async function quoteDeliveryFeeForDestination(
     restaurantLng: restaurant.longitude,
     destinationLat: destLat,
     destinationLng: destLng,
+    restaurantZoneId: restaurant.zone_id != null ? Number(restaurant.zone_id) : null,
     precomputedDistanceKm: distance_km,
   });
 

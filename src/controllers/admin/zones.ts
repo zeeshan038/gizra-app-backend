@@ -13,6 +13,11 @@ import {
   zoneExists,
 } from '../../utils/zone/db';
 import { listAdminZonesWithCounts } from '../../utils/admin/zones/listZonesAdmin';
+import { invalidateAllDeliveryDistanceCache } from '../../utils/delivery/deliveryDistanceKm';
+import {
+  normalizeRoadDistanceMultiplier,
+  normalizeZoneDeliveryDistanceMethod,
+} from '../../utils/delivery/zoneDeliveryDistanceConfig';
 import { LngLatPair } from '../../utils/zone/geometry';
 
 function mapZoneAdmin(row: Awaited<ReturnType<typeof getZoneWithGeoById>>) {
@@ -30,6 +35,11 @@ function mapZoneAdmin(row: Awaited<ReturnType<typeof getZoneWithGeoById>>) {
     increased_delivery_fee: row.increased_delivery_fee,
     increased_delivery_fee_status: row.increased_delivery_fee_status,
     increase_delivery_charge_message: row.increase_delivery_charge_message,
+    delivery_distance_calculation_method:
+      row.delivery_distance_calculation_method === 'haversine_road_multiplier'
+        ? 'haversine_road_multiplier'
+        : 'google_driving',
+    road_distance_multiplier: normalizeRoadDistanceMultiplier(row.road_distance_multiplier),
     restaurant_wise_topic: row.restaurant_wise_topic,
     customer_wise_topic: row.customer_wise_topic,
     deliveryman_wise_topic: row.deliveryman_wise_topic,
@@ -103,6 +113,8 @@ export const createAdminZone = async (req: Request, res: Response): Promise<any>
     increased_delivery_fee?: number;
     increased_delivery_fee_status?: boolean;
     increase_delivery_charge_message?: string | null;
+    delivery_distance_calculation_method?: 'google_driving' | 'haversine_road_multiplier' | null;
+    road_distance_multiplier?: number;
   };
 
   try {
@@ -120,6 +132,28 @@ export const createAdminZone = async (req: Request, res: Response): Promise<any>
       increased_delivery_fee_status: body.increased_delivery_fee_status ?? false,
       increase_delivery_charge_message: body.increase_delivery_charge_message ?? null,
     });
+
+    if (
+      body.delivery_distance_calculation_method != null ||
+      body.road_distance_multiplier !== undefined
+    ) {
+      await prisma.zones.update({
+        where: { id: BigInt(id) },
+        data: {
+          ...(body.delivery_distance_calculation_method != null
+            ? {
+                delivery_distance_calculation_method:
+                  body.delivery_distance_calculation_method === 'haversine_road_multiplier'
+                    ? 'haversine_road_multiplier'
+                    : null,
+              }
+            : {}),
+          ...(body.road_distance_multiplier !== undefined
+            ? { road_distance_multiplier: body.road_distance_multiplier }
+            : {}),
+        },
+      });
+    }
 
     const row = await getZoneWithGeoById(id);
     return res.status(201).json({
@@ -163,10 +197,19 @@ export const updateAdminZone = async (req: Request, res: Response): Promise<any>
     increased_delivery_fee?: number;
     increased_delivery_fee_status?: boolean;
     increase_delivery_charge_message?: string | null;
+    delivery_distance_calculation_method?: 'google_driving' | 'haversine_road_multiplier' | null;
+    road_distance_multiplier?: number;
   };
 
   try {
-    const existing = await prisma.zones.findUnique({ where: { id: BigInt(id) } });
+    const existing = await prisma.zones.findUnique({
+      where: { id: BigInt(id) },
+      select: {
+        id: true,
+        delivery_distance_calculation_method: true,
+        road_distance_multiplier: true,
+      },
+    });
     if (!existing) {
       return res.status(404).json({ status: false, msg: 'Zone not found' });
     }
@@ -174,6 +217,11 @@ export const updateAdminZone = async (req: Request, res: Response): Promise<any>
     if (body.coordinates?.length) {
       await updateZonePolygon(id, body.coordinates);
     }
+
+    const prevMethod = normalizeZoneDeliveryDistanceMethod(
+      existing.delivery_distance_calculation_method
+    );
+    const prevMultiplier = normalizeRoadDistanceMultiplier(existing.road_distance_multiplier);
 
     await prisma.zones.update({
       where: { id: BigInt(id) },
@@ -205,9 +253,32 @@ export const updateAdminZone = async (req: Request, res: Response): Promise<any>
         ...(body.increase_delivery_charge_message !== undefined
           ? { increase_delivery_charge_message: body.increase_delivery_charge_message }
           : {}),
+        ...(body.delivery_distance_calculation_method !== undefined
+          ? {
+              delivery_distance_calculation_method:
+                body.delivery_distance_calculation_method === 'haversine_road_multiplier'
+                  ? 'haversine_road_multiplier'
+                  : null,
+            }
+          : {}),
+        ...(body.road_distance_multiplier !== undefined
+          ? { road_distance_multiplier: body.road_distance_multiplier }
+          : {}),
         updated_at: new Date(),
       },
     });
+
+    const nextMethod =
+      body.delivery_distance_calculation_method !== undefined
+        ? normalizeZoneDeliveryDistanceMethod(body.delivery_distance_calculation_method)
+        : prevMethod;
+    const nextMultiplier =
+      body.road_distance_multiplier !== undefined
+        ? normalizeRoadDistanceMultiplier(body.road_distance_multiplier)
+        : prevMultiplier;
+    if (nextMethod !== prevMethod || nextMultiplier !== prevMultiplier) {
+      await invalidateAllDeliveryDistanceCache();
+    }
 
     const row = await getZoneWithGeoById(id);
     return res.status(200).json({

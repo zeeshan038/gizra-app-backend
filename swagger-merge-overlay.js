@@ -21,6 +21,7 @@ const VENDOR_DISPATCH_OVERLAY_FILE = path.join(
   'swagger.vendor.dispatch.overlay.json'
 );
 const TEMPORARY_PAUSE_OVERLAY_FILE = path.join(__dirname, 'swagger.temporary-pause.overlay.json');
+const APP_FEEDBACK_OVERLAY_FILE = path.join(__dirname, 'swagger.app-feedback.overlay.json');
 
 function normalizePathKey(routePath) {
   if (!routePath) return routePath;
@@ -179,6 +180,18 @@ function loadOverlay() {
     mergeComponents(main, temporaryPause.components);
     if (Array.isArray(temporaryPause.tags) && temporaryPause.tags.length) {
       main.tags = [...(main.tags || []), ...temporaryPause.tags];
+    }
+  }
+
+  const appFeedback = loadOverlayFile(
+    APP_FEEDBACK_OVERLAY_FILE,
+    'swagger.app-feedback.overlay.json'
+  );
+  if (appFeedback) {
+    main.paths = { ...(main.paths || {}), ...(appFeedback.paths || {}) };
+    mergeComponents(main, appFeedback.components);
+    if (Array.isArray(appFeedback.tags) && appFeedback.tags.length) {
+      main.tags = [...(main.tags || []), ...appFeedback.tags];
     }
   }
 
