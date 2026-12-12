@@ -26,6 +26,10 @@ import {
   rowsToXlsxBuffer,
 } from '../../utils/admin/restaurants/bulkExportRestaurants';
 import { listRestaurantsAdmin } from '../../utils/admin/restaurants/listRestaurantsAdmin';
+import {
+  computePosPresenceStatus,
+  listPosTerminalsForRestaurantAdmin,
+} from '../../utils/pos/terminal/presence';
 
 function parseListQuery(req: Request) {
   const raw = {
@@ -124,6 +128,69 @@ export const getAdminRestaurantStats = async (req: Request, res: Response): Prom
     return res.status(200).json({ status: true, msg: 'Success', data: stats });
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : 'Stats failed';
+    return res.status(500).json({ status: false, msg });
+  }
+};
+
+/**
+ * @Route GET /api/admin/restaurants/:id/pos-terminals
+ */
+export const getAdminRestaurantPosTerminals = async (
+  req: Request,
+  res: Response
+): Promise<any> => {
+  const restaurantId = Number(req.params.id);
+  if (!Number.isFinite(restaurantId) || restaurantId <= 0) {
+    return res.status(400).json({ status: false, msg: 'Invalid restaurant id' });
+  }
+  try {
+    const detail = await listPosTerminalsForRestaurantAdmin(restaurantId);
+    if (!detail) {
+      return res.status(404).json({ status: false, msg: 'Restaurant not found' });
+    }
+    const agg =
+      detail.terminals.length > 0
+        ? {
+            terminal_count: detail.terminals.length,
+            online_terminal_count: detail.terminals.filter((t) => t.online).length,
+            last_seen_at: detail.terminals.reduce<Date | null>((max, t) => {
+              if (!t.last_seen_at) return max;
+              if (!max || t.last_seen_at > max) return t.last_seen_at;
+              return max;
+            }, null),
+            last_ack_at: detail.terminals.reduce<Date | null>((max, t) => {
+              if (!t.last_ack_at) return max;
+              if (!max || t.last_ack_at > max) return t.last_ack_at;
+              return max;
+            }, null),
+          }
+        : undefined;
+    const pos_status = computePosPresenceStatus(detail.pos_system, agg);
+    return res.status(200).json({
+      status: true,
+      data: {
+        restaurant_id: restaurantId,
+        pos_system: detail.pos_system,
+        pos_status,
+        pos_last_seen_at: agg?.last_seen_at?.toISOString() ?? null,
+        pos_last_ack_at: agg?.last_ack_at?.toISOString() ?? null,
+        pos_terminal_count: agg?.terminal_count ?? 0,
+        pos_online_terminal_count: agg?.online_terminal_count ?? 0,
+        terminals: detail.terminals.map((t) => ({
+          id: t.id,
+          terminal_id: t.terminal_id,
+          vendor_id: Number(t.vendor_id),
+          app_version: t.app_version,
+          online: t.online,
+          last_seen_at: t.last_seen_at?.toISOString() ?? null,
+          last_ack_at: t.last_ack_at?.toISOString() ?? null,
+          created_at: t.created_at.toISOString(),
+          updated_at: t.updated_at.toISOString(),
+        })),
+      },
+    });
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : 'Load failed';
     return res.status(500).json({ status: false, msg });
   }
 };

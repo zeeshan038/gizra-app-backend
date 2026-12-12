@@ -199,7 +199,16 @@ const CONTENT_SID_ENV: Record<WhatsappMessageType, Record<WhatsappLocale, string
     he: 'TWILIO_CONTENT_SID_DAILY_SALES_REPORT_HE',
     en: 'TWILIO_CONTENT_SID_DAILY_SALES_REPORT_EN',
   },
+  restaurant_pos_unacked_escalation: {
+    he: 'TWILIO_CONTENT_SID_POS_UNACKED_ESCALATION_HE',
+    en: 'TWILIO_CONTENT_SID_POS_UNACKED_ESCALATION_EN',
+  },
 };
+
+/** POS unacknowledged escalation WhatsApp (Phase 3; separate from immediate new-order templates). */
+export function isWhatsappPosUnackedEscalationEnabled(): boolean {
+  return isWhatsappMasterEnabled() && envFlag('WHATSAPP_POS_UNACKED_ESCALATION_ENABLED', false);
+}
 
 export function resolveContentSid(
   type: WhatsappMessageType,

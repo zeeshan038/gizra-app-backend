@@ -16,6 +16,7 @@ import { startSuperAdminStuckOrderWhatsappWorker } from './utils/whatsapp/stuckO
 import { startScheduleOrderReminderWorker } from './utils/notifications/scheduleOrderReminderWorker';
 import { startScheduledDriverPoolBroadcastWorker } from './utils/deliveryman/driverPoolBroadcastWorker';
 import { startPaymentReconciliationWorker } from './utils/payment/paymentReconciliationWorker';
+import { startPosAckEscalationWorker } from './utils/pos/escalation/posAckEscalationWorker';
 import swaggerUi from 'swagger-ui-express';
 import fs from 'fs';
 import path from 'path';
@@ -157,6 +158,7 @@ connectDB()
     startScheduleOrderReminderWorker();
     startScheduledDriverPoolBroadcastWorker();
     startPaymentReconciliationWorker();
+    startPosAckEscalationWorker();
     const httpServer = http.createServer(app);
     await initSocketServer(httpServer);
     httpServer.listen(port, () => {

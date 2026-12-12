@@ -14,7 +14,8 @@ export type WhatsappMessageType =
   | 'super_admin_order_cancelled'
   | 'super_admin_stuck_order'
   | 'driver_order_request'
-  | 'restaurant_daily_sales';
+  | 'restaurant_daily_sales'
+  | 'restaurant_pos_unacked_escalation';
 
 export type WhatsappLocale = 'he' | 'en';
 
@@ -48,4 +49,5 @@ export const TRANSACTIONAL_MESSAGE_TYPES: ReadonlySet<WhatsappMessageType> = new
   'super_admin_stuck_order',
   'driver_order_request',
   'restaurant_daily_sales',
+  'restaurant_pos_unacked_escalation',
 ]);

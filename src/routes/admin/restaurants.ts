@@ -7,6 +7,7 @@ import {
   downloadBulkImportTemplate,
   duplicateAdminRestaurantHandler,
   getAdminRestaurant,
+  getAdminRestaurantPosTerminals,
   getAdminRestaurantStats,
   listAdminRestaurantCuisines,
   listAdminRestaurantJoinRequests,
@@ -30,6 +31,7 @@ router.post('/bulk-import', upload.single('upload_excel'), bulkImportAdminRestau
 router.post('/bulk-export', bulkExportAdminRestaurants);
 router.get('/bulk-import/template', downloadBulkImportTemplate);
 router.post('/:id/duplicate', duplicateAdminRestaurantHandler);
+router.get('/:id/pos-terminals', getAdminRestaurantPosTerminals);
 router.get('/:id', getAdminRestaurant);
 router.patch('/:id/status', patchAdminRestaurantStatus);
 router.patch('/:id', patchAdminRestaurant);

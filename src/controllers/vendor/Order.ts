@@ -54,9 +54,14 @@ import {
   kitchenNoteSchema,
   orderListQuerySchema,
   pollOrdersQuerySchema,
+  posOrderAckSchema,
+  posTerminalHeartbeatSchema,
   posOrderHistoryQuerySchema,
   updateOrderStatusSchema,
 } from '../../schemas/vendor/Order';
+import { executePollRecentOrders } from '../../utils/vendor/order/pollRecentOrders';
+import { recordPosOrderAcknowledgement } from '../../utils/vendor/order/posAcknowledgement';
+import { recordPosTerminalHeartbeat } from '../../utils/pos/terminal/heartbeat';
 import {
   applyPosHistorySearch,
   buildPosHistorySourceFilter,
@@ -223,36 +228,150 @@ export const pollRecentOrders = async (req: Request, res: Response): Promise<any
     });
   }
 
-  const { after_id } = validated.value;
-
-  try {
-    const where: any = {
-      ...restaurantOrdersBase(ctx.restaurantId),
-      id: { gt: BigInt(after_id) },
-      order_status: { in: ['pending', 'confirmed'] },
+  const { after_id, limit, include_unacked, unacked_after_id, terminal_id, app_version } =
+    validated.value as {
+      after_id: number;
+      limit: number;
+      include_unacked: string;
+      unacked_after_id: number;
+      terminal_id?: string;
+      app_version?: string;
     };
 
-    const orders = await prisma.orders.findMany({
-      where,
-      orderBy: { id: 'asc' },
-      take: 20,
+  try {
+    const includeUnacked = include_unacked === 'true' || include_unacked === '1';
+    const result = await executePollRecentOrders({
+      restaurantId: ctx.restaurantId,
+      vendorId: ctx.vendorId,
+      after_id,
+      limit,
+      include_unacked: includeUnacked,
+      unacked_after_id,
+      terminal_id,
+      app_version,
     });
 
-    const customers = await loadCustomersForOrders(orders);
-    const foodImageUrls = await loadVendorOrderFoodImageUrls(orders);
-    const data = orders.map((order) =>
-      mapOrderSummary(
-        order,
-        findCustomerForOrder(order, customers),
-        foodImageUrls.get(Number(order.id)) ?? null
-      )
-    );
-
-    const latestId = orders.length ? Number(orders[orders.length - 1].id) : after_id;
+    const data: Record<string, unknown> = {
+      orders: result.orders,
+      latest_id: result.latest_id,
+    };
+    if (includeUnacked) {
+      data.limit = result.limit;
+      data.unacked_returned = result.unacked_returned ?? 0;
+      data.unacked_has_more = Boolean(result.unacked_has_more);
+      if (result.next_unacked_after_id != null) {
+        data.next_unacked_after_id = result.next_unacked_after_id;
+      }
+    }
 
     return res.status(200).json({
       status: true,
-      data: { orders: data, latest_id: latestId },
+      data,
+    });
+  } catch (e: any) {
+    return res.status(500).json({ status: false, msg: e.message });
+  }
+};
+
+/**
+ * @Description POS presence heartbeat when not polling orders (same registration as poll heartbeat).
+ * @Route POST /api/vendor/orders/pos-heartbeat
+ * @Access Vendor
+ */
+export const posTerminalHeartbeat = async (req: Request, res: Response): Promise<any> => {
+  const ctx = getVendorContext(req);
+  if (!ctx) {
+    return res.status(403).json({ status: false, msg: 'Restaurant context not found for vendor' });
+  }
+
+  const validated = posTerminalHeartbeatSchema.validate(req.body, { stripUnknown: true });
+  if (validated.error) {
+    return res.status(400).json({
+      status: false,
+      msg: validated.error.details.map((d) => d.message).join(', '),
+    });
+  }
+
+  const { terminal_id, app_version } = validated.value;
+  const result = await recordPosTerminalHeartbeat({
+    restaurantId: ctx.restaurantId,
+    vendorId: ctx.vendorId,
+    terminalId: terminal_id,
+    appVersion: app_version,
+  });
+  if (!result.ok) {
+    return res.status(400).json({ status: false, msg: result.code, code: result.code });
+  }
+
+  return res.status(200).json({
+    status: true,
+    data: {
+      restaurant_id: ctx.restaurantId,
+      terminal_id: terminal_id.trim(),
+    },
+  });
+};
+
+/**
+ * @Description Record Flutter/vendor POS receipt of an incoming order (not accept/confirm).
+ * @Route POST /api/vendor/orders/:id/pos-ack
+ * @Access Vendor
+ */
+export const acknowledgePosOrder = async (req: Request, res: Response): Promise<any> => {
+  const ctx = getVendorContext(req);
+  if (!ctx) {
+    return res.status(403).json({ status: false, msg: 'Restaurant context not found for vendor' });
+  }
+
+  const validated = posOrderAckSchema.validate(req.body, { stripUnknown: true });
+  if (validated.error) {
+    return res.status(400).json({
+      status: false,
+      msg: validated.error.details.map((d) => d.message).join(', '),
+    });
+  }
+
+  const orderId = parseOrderIdParam(req);
+  if (!orderId) {
+    return res.status(400).json({ status: false, msg: 'Order id required' });
+  }
+
+  const { event_id, source, terminal_id } = validated.value;
+
+  try {
+    const result = await recordPosOrderAcknowledgement({
+      restaurantId: ctx.restaurantId,
+      vendorId: ctx.vendorId,
+      orderId: BigInt(orderId),
+      event_id,
+      source,
+      terminal_id,
+    });
+
+    if (!result.ok) {
+      const status =
+        result.code === 'order_not_found'
+          ? 404
+          : result.code === 'invalid_event_id'
+            ? 400
+            : result.code === 'terminal_order'
+              ? 409
+              : 400;
+      return res.status(status).json({
+        status: false,
+        msg: result.code,
+        code: result.code,
+      });
+    }
+
+    return res.status(200).json({
+      status: true,
+      msg: result.first_ack ? 'POS acknowledgement recorded' : 'Already acknowledged',
+      data: {
+        order_id: orderId,
+        acknowledged_at: result.acknowledged_at.toISOString(),
+        first_ack: result.first_ack,
+      },
     });
   } catch (e: any) {
     return res.status(500).json({ status: false, msg: e.message });
