@@ -246,10 +246,18 @@ function buildAdminMessageBody(
     return {
       ...target,
       data: stringData,
-      android: { priority: 'high' as const },
+      android: { priority: 'high' as const, ttl: 0 },
       apns: {
-        headers: { 'apns-priority': '10' },
-        payload: { aps: { 'content-available': 1 } },
+        headers: {
+          'apns-priority': '10',
+          'apns-push-type': 'background',
+        },
+        payload: {
+          aps: {
+            'content-available': 1,
+            sound: 'notification.mp3',
+          },
+        },
       },
     };
   }
@@ -350,10 +358,18 @@ export async function sendFcmToDevice(
     ? {
         token: trimmed,
         data: stringData,
-        android: { priority: 'HIGH' },
+        android: { priority: 'HIGH', ttl: '0s' },
         apns: {
-          headers: { 'apns-priority': '10' },
-          payload: { aps: { 'content-available': 1 } },
+          headers: {
+            'apns-priority': '10',
+            'apns-push-type': 'background',
+          },
+          payload: {
+            aps: {
+              'content-available': 1,
+              sound: 'notification.mp3',
+            },
+          },
         },
       }
     : {
@@ -513,10 +529,18 @@ export async function sendFcmToTopic(
     ? {
         topic: topicTrim,
         data: stringData,
-        android: { priority: 'HIGH' },
+        android: { priority: 'HIGH', ttl: '0s' },
         apns: {
-          headers: { 'apns-priority': '10' },
-          payload: { aps: { 'content-available': 1 } },
+          headers: {
+            'apns-priority': '10',
+            'apns-push-type': 'background',
+          },
+          payload: {
+            aps: {
+              'content-available': 1,
+              sound: 'notification.mp3',
+            },
+          },
         },
       }
     : {

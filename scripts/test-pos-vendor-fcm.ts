@@ -35,27 +35,25 @@ function testEventIdStable() {
   console.log('OK pos event_id');
 }
 
-function testDataOnlyDefaultOff() {
+function testDataOnlyDefaultOn() {
   const prev = process.env.POS_FCM_NEW_ORDER_DATA_ONLY;
   delete process.env.POS_FCM_NEW_ORDER_DATA_ONLY;
-  assert.strictEqual(isPosNewOrderFcmDataOnlyEnabled(), false);
-  assert.strictEqual(fcmSendOptionsForPosVendorNewOrder('new_order'), undefined);
-  assert.strictEqual(fcmSendOptionsForPosVendorNewOrder('order_status'), undefined);
-  if (prev !== undefined) process.env.POS_FCM_NEW_ORDER_DATA_ONLY = prev;
-  console.log('OK data-only off by default');
-}
-
-function testDataOnlyWhenEnabled() {
-  const prev = process.env.POS_FCM_NEW_ORDER_DATA_ONLY;
-  process.env.POS_FCM_NEW_ORDER_DATA_ONLY = '1';
   assert.strictEqual(isPosNewOrderFcmDataOnlyEnabled(), true);
   assert.deepStrictEqual(fcmSendOptionsForPosVendorNewOrder('new_order'), { dataOnly: true });
-  assert.deepStrictEqual(fcmSendOptionsForPosVendorNewOrder('scheduled_order'), {
-    dataOnly: true,
-  });
+  assert.strictEqual(fcmSendOptionsForPosVendorNewOrder('order_status'), undefined);
+  if (prev !== undefined) process.env.POS_FCM_NEW_ORDER_DATA_ONLY = prev;
+  console.log('OK data-only on by default');
+}
+
+function testDataOnlyOptOut() {
+  const prev = process.env.POS_FCM_NEW_ORDER_DATA_ONLY;
+  process.env.POS_FCM_NEW_ORDER_DATA_ONLY = '0';
+  assert.strictEqual(isPosNewOrderFcmDataOnlyEnabled(), false);
+  assert.strictEqual(fcmSendOptionsForPosVendorNewOrder('new_order'), undefined);
+  assert.deepStrictEqual(fcmSendOptionsForPosVendorNewOrder('scheduled_order'), undefined);
   if (prev === undefined) delete process.env.POS_FCM_NEW_ORDER_DATA_ONLY;
   else process.env.POS_FCM_NEW_ORDER_DATA_ONLY = prev;
-  console.log('OK data-only env gate');
+  console.log('OK data-only env opt-out');
 }
 
 function testUnregisteredErrorsOnly() {
@@ -80,8 +78,8 @@ function testFcmIncludesEventIdInDataBuilder() {
 
 function main() {
   testEventIdStable();
-  testDataOnlyDefaultOff();
-  testDataOnlyWhenEnabled();
+  testDataOnlyDefaultOn();
+  testDataOnlyOptOut();
   testUnregisteredErrorsOnly();
   testFcmIncludesEventIdInDataBuilder();
   console.log('All POS vendor FCM tests passed.');

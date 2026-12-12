@@ -14,6 +14,7 @@ import {
   trySendFcmToTopic,
   type FcmAcceptanceResult,
   type FcmPushData,
+  type FcmSendOptions,
 } from './fcm';
 import {
   ensureRestaurantOrderPushSetup,
@@ -49,6 +50,28 @@ function uniqueDeviceTokens(targets: VendorPushTargets): string[] {
   const mobile = targets.firebase_token?.trim();
   const web = targets.fcm_token_web?.trim();
   return [...new Set([mobile, web].filter(Boolean) as string[])];
+}
+
+/** Mobile POS (`firebase_token`) uses data-only FCM; web panel keeps notification+data. */
+async function trySendPosVendorNewOrderToDevices(
+  pushAllowed: boolean,
+  targets: VendorPushTargets,
+  payload: FcmPushData,
+  mobileOptions: FcmSendOptions | undefined
+): Promise<FcmAcceptanceResult[]> {
+  const attempts: FcmAcceptanceResult[] = [];
+  if (!pushAllowed) {
+    return attempts;
+  }
+  const mobile = targets.firebase_token?.trim();
+  const web = targets.fcm_token_web?.trim();
+  if (mobile) {
+    attempts.push(await trySendFcmToDevice(mobile, payload, mobileOptions));
+  }
+  if (web && web !== mobile) {
+    attempts.push(await trySendFcmToDevice(web, payload, undefined));
+  }
+  return attempts;
 }
 
 async function pushToDeviceIfEnabled(
@@ -814,9 +837,9 @@ export async function persistAndPushVendorNewOrder(input: {
         );
       }
     }
-    for (const token of tokens) {
-      deviceAttempts.push(await trySendFcmToDevice(token, payload, posFcmOptions));
-    }
+    deviceAttempts.push(
+      ...(await trySendPosVendorNewOrderToDevices(pushAllowed, targets, payload, posFcmOptions))
+    );
   }
 
   const dispatch = interpretVendorNewOrderFcmAttempts({

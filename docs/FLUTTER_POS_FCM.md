@@ -1,5 +1,7 @@
 # Flutter POS — FCM & Socket incoming-order contract
 
+**Implementation guide (alarm, channels, handlers):** [FLUTTER_POS_INCOMING_ORDER_ALARM.md](./FLUTTER_POS_INCOMING_ORDER_ALARM.md)
+
 ## Registration
 
 1. After login / `GET /api/vendor/whoami` (mobile), read `data.fcm_topics` (usually one entry).
@@ -51,10 +53,11 @@ Legacy keys `title_loc_key` / `body_loc_key` may appear; prefer `body` + `type`.
 
 ## Android
 
-- Default (hybrid): notification + data, `android.priority` high, channel id **`stackfood`**.
-- Optional server mode `POS_FCM_NEW_ORDER_DATA_ONLY=1`: **data-only**, still high priority — use `onMessage` / background handler to show ringing UI.
+- **Mobile POS (`firebase_token`)** — default: **data-only** + `android.priority` high + `ttl` 0. No top-level FCM `notification` (Android would not run `onBackgroundMessage`). The app posts its own tray on channel **`gizra_vendor_orders_v2`** and loops `notification.mp3`.
+- **Web panel (`fcm_token_web`)** — unchanged: notification + data, channel id **`stackfood`**.
+- Opt-out (legacy hybrid on mobile): `POS_FCM_NEW_ORDER_DATA_ONLY=0`.
 
-Create a notification channel with id **`stackfood`**, high importance, and custom sound if you use `notification.wav`.
+Create notification channels as above for each client surface.
 
 ## Debug
 
