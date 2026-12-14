@@ -9,9 +9,21 @@ import {
   CheckoutIdempotencyConflictError,
   resolveCheckoutIdempotency,
 } from '../../utils/payment/checkoutIdempotency';
-import { getPaymentPublicBaseUrl } from '../../utils/payment/hyperPayConfig';
 import { startAtomicPaymentFirstCheckout } from '../../utils/payment/hypAtomicCheckoutStart';
 import { withCheckoutIdempotencyLock } from '../../utils/payment/checkoutIdempotencyLock';
+import { isHypEmbedCheckoutEnabled } from '../../utils/payment/hypEmbedCheckoutConfig';
+import {
+  buildPaymentLinkApiResponse,
+  resolveCheckoutMode,
+  type CheckoutMode,
+} from '../../utils/payment/buildPaymentLinkResponse';
+
+function assertEmbedCheckoutAllowed(checkoutMode: CheckoutMode): string | null {
+  if (checkoutMode === 'embed' && !isHypEmbedCheckoutEnabled()) {
+    return 'Embedded checkout is not enabled on this server';
+  }
+  return null;
+}
 
 /**
  * @Description Create HyperPay (or other gateway) checkout URL — with or without an existing order
@@ -29,7 +41,19 @@ export const generatePaymentLink = async (req: Request, res: Response): Promise<
     return sendApiError(res, 401, 'Login required');
   }
 
-  const { order_id, payment_method, callback, payment_platform } = validated.value;
+  const { order_id, payment_method, callback, payment_platform, checkout_mode } = validated.value;
+
+  let checkoutMode: CheckoutMode;
+  try {
+    checkoutMode = resolveCheckoutMode(checkout_mode, payment_platform);
+  } catch {
+    return sendApiError(res, 403, 'Invalid checkout_mode');
+  }
+
+  const embedBlocked = assertEmbedCheckoutAllowed(checkoutMode);
+  if (embedBlocked) {
+    return sendApiError(res, 403, embedBlocked);
+  }
 
   const fName = req.user?.f_name ?? '';
   const lName = req.user?.l_name ?? '';
@@ -64,11 +88,17 @@ export const generatePaymentLink = async (req: Request, res: Response): Promise<
         payment_request_id: result.payment_id,
         callback,
         flow: 'order_first',
+        checkout_mode: checkoutMode,
       });
-      return res.status(200).json({
-        redirect_link: result.redirect_link,
-        payment_request_id: result.payment_id,
-      });
+      return res.status(200).json(
+        buildPaymentLinkApiResponse({
+          paymentMethod: payment_method,
+          paymentRequestId: result.payment_id,
+          userId,
+          checkoutMode,
+          orderId: String(orderId),
+        })
+      );
     }
 
     const checkoutValidated = placeOrderSchema.validate(
@@ -81,6 +111,27 @@ export const generatePaymentLink = async (req: Request, res: Response): Promise<
 
     const checkoutPayload = checkoutValidated.value as Record<string, unknown>;
     const idempotencyKey = String(req.headers['idempotency-key'] ?? '').trim() || null;
+
+    const respondStarted = (
+      started: Awaited<ReturnType<typeof startAtomicPaymentFirstCheckout>>,
+      extra?: { idempotentReplay?: boolean }
+    ) =>
+      res.status(200).json(
+        buildPaymentLinkApiResponse({
+          paymentMethod: payment_method,
+          paymentRequestId: started.payment_request_id,
+          userId,
+          checkoutMode,
+          orderId: started.order_id,
+          amount: started.amount,
+          pendingOrder: started.pending_order,
+          checkoutFlow: 'payment_first',
+          nextStep: started.pending_order
+            ? 'payment_only_then_backend_auto_activates'
+            : 'complete_checkout_payment_after_hyp_success',
+          idempotentReplay: extra?.idempotentReplay,
+        })
+      );
 
     const runCheckout = async () => {
       const started = await startAtomicPaymentFirstCheckout({
@@ -110,19 +161,10 @@ export const generatePaymentLink = async (req: Request, res: Response): Promise<
         callback,
         flow: 'payment_first',
         pending_order: started.pending_order,
+        checkout_mode: checkoutMode,
       });
 
-      return res.status(200).json({
-        redirect_link: started.redirect_link,
-        payment_request_id: started.payment_request_id,
-        amount: started.amount,
-        order_id: started.order_id,
-        checkout_flow: 'payment_first',
-        pending_order: started.pending_order,
-        next_step: started.pending_order
-          ? 'payment_only_then_backend_auto_activates'
-          : 'complete_checkout_payment_after_hyp_success',
-      });
+      return respondStarted(started);
     };
 
     if (idempotencyKey) {
@@ -141,14 +183,18 @@ export const generatePaymentLink = async (req: Request, res: Response): Promise<
           throw e;
         }
         if (replay.isReplay && replay.paymentRequestId) {
-          const base = getPaymentPublicBaseUrl();
-          return res.status(200).json({
-            redirect_link: `${base}/payment/hyperpay/pay?payment_id=${replay.paymentRequestId}`,
-            payment_request_id: replay.paymentRequestId,
-            order_id: replay.orderId,
-            checkout_flow: 'payment_first',
-            idempotent_replay: true,
-          });
+          return res.status(200).json(
+            buildPaymentLinkApiResponse({
+              paymentMethod: payment_method,
+              paymentRequestId: replay.paymentRequestId,
+              userId,
+              checkoutMode,
+              orderId: replay.orderId,
+              pendingOrder: Boolean(replay.orderId),
+              checkoutFlow: 'payment_first',
+              idempotentReplay: true,
+            })
+          );
         }
         return runCheckout();
       });

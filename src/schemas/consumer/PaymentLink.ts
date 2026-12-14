@@ -6,4 +6,5 @@ export const generatePaymentLinkSchema = Joi.object({
   payment_method: Joi.string().trim().required(),
   callback: Joi.string().trim().min(1).required(),
   payment_platform: Joi.string().valid('app', 'web').default('app'),
+  checkout_mode: Joi.string().valid('redirect', 'embed').default('redirect'),
 });

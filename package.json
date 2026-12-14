@@ -92,6 +92,8 @@
     "test:driver-pool-dispatch": "node ./node_modules/ts-node/dist/bin.js scripts/test-driver-pool-dispatch.ts",
     "test:whatsapp-order-lifecycle-revalidation": "node ./node_modules/ts-node/dist/bin.js scripts/test-whatsapp-order-lifecycle-revalidation.ts",
     "test:super-admin-whatsapp-monitoring-timestamps": "node ./node_modules/ts-node/dist/bin.js scripts/test-super-admin-whatsapp-monitoring-timestamps.ts",
+    "test:hyp-embed-checkout": "node ./node_modules/ts-node/dist/bin.js scripts/test-hyp-embed-checkout.ts",
+    "test:hyp-embed-poc": "node ./node_modules/ts-node/dist/bin.js scripts/test-hyp-embed-poc.ts",
     "test:hyp-payment-reliability": "node ./node_modules/ts-node/dist/bin.js scripts/test-hyp-payment-reliability.ts",
     "test:hyp-payment-confirm-integration": "node ./node_modules/ts-node/dist/bin.js scripts/test-hyp-payment-confirm-integration.ts",
     "test:hyp-local-e2e": "node scripts/test-hyp-local-e2e.js",

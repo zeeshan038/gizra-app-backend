@@ -31,6 +31,7 @@
 - Header: `Idempotency-Key: <uuid>` on `POST /api/consumer/order/generate-payment-link`.
 - After HYP: poll `GET /api/consumer/order/payment-status?payment_request_id=…` (do not rely on `flag=success` alone).
 - Deep link may return `flag=pending` while VERIFY/notify completes.
+- Optional embedded checkout: `checkout_mode: "embed"` when `HYP_EMBED_CHECKOUT=1` — see `FLUTTER_INTEGRATION.md`.
 
 ## APIs
 

@@ -6,6 +6,7 @@ import { initSocketServer } from './sockets';
 import cors from 'cors';
 import apiRouter from './routes/index';
 import hyperPayRoutes from './routes/payment/hyperpay';
+import { serveApplePayDomainAssociation } from './controllers/payment/HyperPayEmbedController';
 import './config/firebase';
 import { connectDB, startKeepalive } from './config/database';
 import { startPosWebhookWorker } from './utils/pos/queue/worker';
@@ -54,6 +55,10 @@ app.use(express.urlencoded({ extended: true }));
 app.use('/api', apiRouter);
 /** PHP parity: /payment/hyperpay/* (not under /api) — register notify URL with HYP as-is */
 app.use('/payment/hyperpay', hyperPayRoutes);
+app.get(
+  '/.well-known/apple-developer-merchantid-domain-association',
+  serveApplePayDomainAssociation
+);
 
 /** Always JSON for API failures (avoid HTML "<!DOCTYPE" parse errors in clients). */
 app.use('/api', (err: unknown, _req: Request, res: Response, next: NextFunction) => {
