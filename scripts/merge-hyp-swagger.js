@@ -30,7 +30,7 @@ if (gen?.post) {
     });
   }
   gen.post.description =
-    `${gen.post.description || ''}\n\n**Payment-first (no order_id):** full checkout body + hyper_pay; may return order_id when pending-order checkout is enabled server-side.\n**B2:** pass order_id for unpaid order.`;
+    `${gen.post.description || ''}\n\n**Payment-first (no order_id):** full checkout body + hyper_pay; may return order_id when pending-order checkout is enabled server-side.\n**B2:** pass order_id for unpaid order.\n**Embed:** checkout_mode embed when HYP_EMBED_CHECKOUT=1 — returns embedded_checkout_url; see GET /payment/hyperpay/embed.`;
 }
 
 swagger.paths['/consumer/order/complete-checkout-payment'] = swagger.paths[

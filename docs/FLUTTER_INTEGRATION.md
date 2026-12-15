@@ -9,6 +9,8 @@ This document covers **card checkout** for the customer app: the existing **full
 
 For COD, wallet, and place-order field details, see also `FRONTEND_CHECKOUT_AND_PAYMENT.md` and `CONSUMER_PAYMENT_INTEGRATION.md`.
 
+OpenAPI: `swagger-customer.json` / `gizra_customer.openapi.json` — tag **Consumer Digital Payment (HyperPay)** (`checkout_mode`, `embedded_checkout_url`, `GET /payment/hyperpay/embed`).
+
 ---
 
 ## 1. Base URLs
