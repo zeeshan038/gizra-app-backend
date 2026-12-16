@@ -32,4 +32,6 @@ Load `embedded_checkout_url` in WebView → poll `GET /api/consumer/order/paymen
 
 Never trust `flag=success` alone. Fall back to `redirect_link` if embed returns `403` or URL is missing.
 
-See **FLUTTER_INTEGRATION.md** for API tables, polling pseudocode, wallet testing matrix, and implementation checklist.
+**Wallets (Google Pay / Apple Pay in WebView):** see **[FLUTTER_HYP_EMBED_WALLETS.md](./FLUTTER_HYP_EMBED_WALLETS.md)**.
+
+See **FLUTTER_INTEGRATION.md** for API tables, polling pseudocode, and general checklist.

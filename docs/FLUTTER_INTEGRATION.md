@@ -225,9 +225,11 @@ Server renders inner iframe with `allow="payment"` for Google Pay per [Hyp docs]
 
 ### Apple Pay / Google Pay in WebView
 
+**Flutter implementation guide (embed + Android Payment Request + Apple domain checks):** **[FLUTTER_HYP_EMBED_WALLETS.md](./FLUTTER_HYP_EMBED_WALLETS.md)**.
+
 **Not verified** in Flutter WebView in this project. Before marketing wallets in embed mode:
 
-- Test on real devices (see matrix below).
+- Test on real devices (see matrix in embed wallets doc).
 - If wallets fail in WebView, fall back to `redirect_link` (full-page Hyp).
 
 | Environment | Cards | Apple Pay | Google Pay |
@@ -300,6 +302,7 @@ Do **not** set `HYP_EMBED_DEV_LAUNCHER` on production.
 | `FRONTEND_CHECKOUT_AND_PAYMENT.md` | Full checkout fields, COD, wallet |
 | `CONSUMER_PAYMENT_INTEGRATION.md` | Long-form mobile guide |
 | `FLUTTER_HYP_IFRAME_INTEGRATION.md` | Short embed-only reference (links here) |
+| `FLUTTER_HYP_EMBED_WALLETS.md` | Embed + Google Pay / Apple Pay (Flutter tasks vs backend) |
 
 ---
 

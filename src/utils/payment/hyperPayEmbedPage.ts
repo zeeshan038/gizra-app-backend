@@ -58,6 +58,7 @@ export function renderHyperPayEmbedHtml(params: {
       min-height: 100vh;
       display: flex;
       flex-direction: column;
+      position: relative;
     }
     header {
       padding: 12px 16px;
@@ -77,12 +78,26 @@ export function renderHyperPayEmbedHtml(params: {
       padding: 24px 16px;
       text-align: center;
     }
+  #load {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 56px;
+      bottom: 0;
+      z-index: 2;
+      background: #f4f6f8;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
     #err { color: #b00020; display: none; }
     #frame-wrap {
       flex: 1;
       display: flex;
       min-height: 70vh;
       padding: 8px;
+      position: relative;
     }
     #hyp-payment-iframe {
       flex: 1;
@@ -112,7 +127,7 @@ export function renderHyperPayEmbedHtml(params: {
   </header>
   <div id="load"><div class="spinner"></div><p>טוען דף תשלום…</p></div>
   <div id="err" role="alert"></div>
-  <div id="frame-wrap" hidden>
+  <div id="frame-wrap">
     <iframe
       id="hyp-payment-iframe"
       title="תשלום בכרטיס אשראי"
@@ -128,15 +143,17 @@ export function renderHyperPayEmbedHtml(params: {
       var load = document.getElementById('load');
       var wrap = document.getElementById('frame-wrap');
       var err = document.getElementById('err');
-      iframe.addEventListener('load', function () {
+      function hideLoader() {
         load.style.display = 'none';
-        wrap.hidden = false;
-      });
+      }
+      iframe.addEventListener('load', hideLoader);
       iframe.addEventListener('error', function () {
-        load.style.display = 'none';
+        hideLoader();
         err.style.display = 'block';
         err.textContent = 'לא ניתן לטעון את דף התשלום. נסו שוב מאוחר יותר.';
       });
+      // Android WebView may not load iframes inside hidden containers; overlay hides instead.
+      setTimeout(hideLoader, 45000);
     })();
   </script>
 </body>
