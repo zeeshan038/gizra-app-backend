@@ -6,8 +6,29 @@
 2. `20261203140000_hyp_payment_financial_exceptions`
 3. `20261203160000_hyp_phase2_completion`
 4. `20261203180000_hyp_backend_hardening`
+5. `20261217193000_hyp_native_wallet_attempts` (native Google/Apple Pay — requires `HYP_NATIVE_WALLET_CHECKOUT=1`)
 
-Run `scripts/preflight/hyp-payment-preflight.sql` manually with `psql` before production apply. `npm run deploy:dev` applies pending Prisma migrations to the dev Compose database before replacing the backend container.
+Run `scripts/preflight/hyp-payment-preflight.sql` manually with `psql` before production apply.
+
+### Prisma CLI on the server (avoid Prisma 8 `npx prisma`)
+
+Bare `npx prisma migrate deploy` on the host may install **Prisma 8**, which rejects `migrate deploy`. Use the **project’s Prisma 5** (from `package.json`):
+
+```sh
+cd ~/gizra-dev   # or path to gizra-backend checkout
+npm run db:migrate-deploy
+# or:
+./node_modules/.bin/prisma migrate deploy
+```
+
+**Recommended (dev Docker stack):** from repo root with `deploy-dev.sh` / compose:
+
+```sh
+docker compose --env-file .env --env-file .env.compose -f docker-compose.dev.yml \
+  run --rm --no-deps -T backend npx --no-install prisma migrate deploy
+```
+
+Then restart backend: `docker compose … up -d --force-recreate backend` `npm run deploy:dev` applies pending Prisma migrations to the dev Compose database before replacing the backend container.
 
 If `20261203180000_hyp_backend_hardening` previously failed with `P3018` on `payment_requests_unpaid_order_unique`, verify the database target and retry with the corrected migration:
 
