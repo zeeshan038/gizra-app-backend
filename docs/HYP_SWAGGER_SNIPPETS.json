@@ -1,4 +1,90 @@
 {
+  "/consumer/order/hyperpay/native-wallet": {
+    "post": {
+      "tags": ["Consumer Digital Payment (HyperPay)"],
+      "summary": "Submit native Google Pay / Apple Pay wallet token (Hyp Soft API)",
+      "security": [{ "bearerAuth": [] }],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false,
+          "schema": { "type": "string" },
+          "description": "Strongly recommended. Retries with the same key return the original outcome without a second charge."
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": ["payment_request_id", "wallet_type", "wallet_token"],
+              "properties": {
+                "payment_request_id": { "type": "string", "format": "uuid" },
+                "wallet_type": {
+                  "type": "string",
+                  "enum": ["google_pay", "apple_pay"]
+                },
+                "wallet_token": {
+                  "type": "string",
+                  "description": "JSON string: Google Pay PaymentData object, or Apple Pay `{\"paymentData\":{...}}` per Hyp native PDF."
+                }
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Payment confirmed",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": "boolean" },
+                  "payment_status": { "type": "string", "enum": ["confirmed"] },
+                  "payment_request_id": { "type": "string", "format": "uuid" },
+                  "order_id": { "type": "string", "nullable": true }
+                }
+              }
+            }
+          }
+        },
+        "402": {
+          "description": "Declined or invalid wallet payment",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": "boolean" },
+                  "payment_status": { "type": "string", "enum": ["failed"] },
+                  "msg": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "Unresolved payment — poll payment-status; do not resubmit token until resolved",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": "boolean" },
+                  "payment_status": { "type": "string", "enum": ["unresolved"] },
+                  "msg": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "/consumer/order/payment-status": {
     "get": {
       "tags": ["Consumer Digital Payment (HyperPay)"],

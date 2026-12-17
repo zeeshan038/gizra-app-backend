@@ -7,6 +7,8 @@
 
 **See also:** [FLUTTER_INTEGRATION.md](./FLUTTER_INTEGRATION.md) (full API, polling, redirect flow), [FLUTTER_HYP_IFRAME_INTEGRATION.md](./FLUTTER_HYP_IFRAME_INTEGRATION.md) (short embed reference).
 
+**Native wallets on your checkout screen (no WebView):** use **[FLUTTER_HYP_NATIVE_WALLETS.md](./FLUTTER_HYP_NATIVE_WALLETS.md)** instead of this doc.
+
 ---
 
 ## 1. Summary
@@ -136,10 +138,9 @@ Polling pseudocode: [FLUTTER_INTEGRATION.md §5](./FLUTTER_INTEGRATION.md#5-get-
 
 ### 4.1 Loader text `טוען דף תשלום…`
 
-Two different sources:
+Usually from **Hyp** (wallet `isReadyToPay` or page init inside the iframe). The Gizra embed parent is a thin iframe shell with **no** full-page spinner (Hyp shows loading inside the frame).
 
-1. **Gizra embed parent** — spinner until Hyp iframe `load` event; then hidden.
-2. **Hyp wallet area** — often the same Hebrew string while **Google Pay** waits for `isReadyToPay`.
+If the **Flutter** screen stays on “Complete payment” with only an app spinner, dismiss the overlay on `onPageFinished` for the embed URL — do not wait for the Hyp iframe.
 
 If **card fields and customer details are visible** but the top area keeps spinning, that is usually **Google Pay not ready in WebView**, not a broken checkout.
 

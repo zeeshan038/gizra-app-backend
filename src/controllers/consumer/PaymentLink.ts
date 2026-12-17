@@ -12,6 +12,7 @@ import {
 import { startAtomicPaymentFirstCheckout } from '../../utils/payment/hypAtomicCheckoutStart';
 import { withCheckoutIdempotencyLock } from '../../utils/payment/checkoutIdempotencyLock';
 import { isHypEmbedCheckoutEnabled } from '../../utils/payment/hypEmbedCheckoutConfig';
+import { isHypNativeWalletCheckoutEnabled } from '../../utils/payment/hypNativeWalletConfig';
 import {
   buildPaymentLinkApiResponse,
   resolveCheckoutMode,
@@ -21,6 +22,9 @@ import {
 function assertEmbedCheckoutAllowed(checkoutMode: CheckoutMode): string | null {
   if (checkoutMode === 'embed' && !isHypEmbedCheckoutEnabled()) {
     return 'Embedded checkout is not enabled on this server';
+  }
+  if (checkoutMode === 'native_wallet' && !isHypNativeWalletCheckoutEnabled()) {
+    return 'Native wallet checkout is not enabled on this server';
   }
   return null;
 }

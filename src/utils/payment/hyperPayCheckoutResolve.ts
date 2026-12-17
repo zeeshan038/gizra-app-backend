@@ -6,6 +6,7 @@ import {
   type PaymentRequestRow,
 } from './paymentRequestRepository';
 import prisma from '../../config/database';
+import { reserveHostedChargeChannel } from './hypNativeWalletAttempt';
 
 export type EmbedPaymentValidationResult =
   | { ok: true; payment: PaymentRequestRow }
@@ -62,6 +63,10 @@ export async function validatePaymentForEmbedAccess(params: {
 export async function createSignedCheckoutUrlForPayment(
   payment: PaymentRequestRow
 ): Promise<string> {
+  const reserved = await reserveHostedChargeChannel(payment.id);
+  if (!reserved.ok) {
+    throw new Error(reserved.message);
+  }
   const base = getPaymentPublicBaseUrl();
   return hyperPayCreateSignedCheckoutUrl(payment, {
     successUrl: `${base}/payment/hyperpay/success?payment_id=${payment.id}`,

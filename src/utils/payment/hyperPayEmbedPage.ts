@@ -1,6 +1,6 @@
 import { hypApplePayIntegrationScriptUrl } from './hypEmbedCheckoutConfig';
 
-/** CSP for the merchant-hosted embed parent page (Hyp Pay + CreditGuard per Hyp docs). */
+// Export the CSP for the merchant-hosted embed parent page (Hyp Pay + CreditGuard per Hyp docs).
 export function hyperPayEmbedContentSecurityPolicy(): string {
   const hypFrame = `https://pay.hyp.co.il https://*.creditguard.co.il`;
   const scriptExtra = hypApplePayIntegrationScriptUrl();
@@ -74,30 +74,17 @@ export function renderHyperPayEmbedHtml(params: {
       margin-top: 4px;
       font-weight: 400;
     }
-    #load, #err {
+    #err {
       padding: 24px 16px;
       text-align: center;
+      color: #b00020;
+      display: none;
     }
-  #load {
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: 56px;
-      bottom: 0;
-      z-index: 2;
-      background: #f4f6f8;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-    }
-    #err { color: #b00020; display: none; }
     #frame-wrap {
       flex: 1;
       display: flex;
-      min-height: 70vh;
-      padding: 8px;
-      position: relative;
+      min-height: calc(100vh - 52px);
+      padding: 0;
     }
     #hyp-payment-iframe {
       flex: 1;
@@ -108,16 +95,6 @@ export function renderHyperPayEmbedHtml(params: {
       background: #fff;
       box-shadow: 0 1px 4px rgba(0,0,0,.08);
     }
-    .spinner {
-      width: 36px;
-      height: 36px;
-      margin: 16px auto;
-      border: 3px solid #e2e8f0;
-      border-top-color: #2563eb;
-      border-radius: 50%;
-      animation: spin .8s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
@@ -125,7 +102,6 @@ export function renderHyperPayEmbedHtml(params: {
     תשלום מאובטח
     <div class="amount">${escapeHtml(String(params.amount))} ${escapeHtml(params.currencyCode)}</div>
   </header>
-  <div id="load"><div class="spinner"></div><p>טוען דף תשלום…</p></div>
   <div id="err" role="alert"></div>
   <div id="frame-wrap">
     <iframe
@@ -140,20 +116,11 @@ export function renderHyperPayEmbedHtml(params: {
   <script>
     (function () {
       var iframe = document.getElementById('hyp-payment-iframe');
-      var load = document.getElementById('load');
-      var wrap = document.getElementById('frame-wrap');
       var err = document.getElementById('err');
-      function hideLoader() {
-        load.style.display = 'none';
-      }
-      iframe.addEventListener('load', hideLoader);
       iframe.addEventListener('error', function () {
-        hideLoader();
         err.style.display = 'block';
         err.textContent = 'לא ניתן לטעון את דף התשלום. נסו שוב מאוחר יותר.';
       });
-      // Android WebView may not load iframes inside hidden containers; overlay hides instead.
-      setTimeout(hideLoader, 45000);
     })();
   </script>
 </body>

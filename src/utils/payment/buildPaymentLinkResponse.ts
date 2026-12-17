@@ -3,12 +3,16 @@ import {
   isHypEmbedCheckoutEnabled,
 } from './hypEmbedCheckoutConfig';
 import { mintHypEmbedCheckoutSession } from './hypCheckoutEmbedSession';
+import {
+  buildNativeWalletClientConfig,
+  type NativeWalletClientConfig,
+} from './hypNativeWalletConfig';
 
 const GATEWAY_ROUTE: Record<string, string> = {
   hyper_pay: '/payment/hyperpay/pay',
 };
 
-export type CheckoutMode = 'redirect' | 'embed';
+export type CheckoutMode = 'redirect' | 'embed' | 'native_wallet';
 
 export function buildRedirectLink(paymentMethod: string, paymentId: string): string {
   const route = GATEWAY_ROUTE[paymentMethod];
@@ -33,6 +37,9 @@ export type PaymentLinkApiBody = {
   next_step?: string;
   idempotent_replay?: boolean;
   embedded_checkout_url?: string;
+  /** Present when checkout_mode is native_wallet — use on Flutter checkout (no WebView). */
+  native_wallet_config?: NativeWalletClientConfig;
+  next_step_native_wallet?: string;
 };
 
 export function buildPaymentLinkApiResponse(params: {
@@ -48,10 +55,17 @@ export function buildPaymentLinkApiResponse(params: {
   idempotentReplay?: boolean;
 }): PaymentLinkApiBody {
   const redirect_link = buildRedirectLink(params.paymentMethod, params.paymentRequestId);
+  const checkout_mode: CheckoutMode =
+    params.checkoutMode === 'embed'
+      ? 'embed'
+      : params.checkoutMode === 'native_wallet'
+        ? 'native_wallet'
+        : 'redirect';
+
   const body: PaymentLinkApiBody = {
     redirect_link,
     payment_request_id: params.paymentRequestId,
-    checkout_mode: params.checkoutMode === 'embed' ? 'embed' : 'redirect',
+    checkout_mode,
   };
 
   if (params.amount != null) body.amount = params.amount;
@@ -70,6 +84,12 @@ export function buildPaymentLinkApiResponse(params: {
     body.embedded_checkout_url = buildEmbeddedCheckoutUrl(session);
   }
 
+  if (params.checkoutMode === 'native_wallet') {
+    body.native_wallet_config = buildNativeWalletClientConfig();
+    body.next_step_native_wallet =
+      'POST /api/consumer/order/hyperpay/native-wallet with wallet_token after Google Pay / Apple Pay';
+  }
+
   return body;
 }
 
@@ -79,6 +99,7 @@ export function resolveCheckoutMode(
 ): CheckoutMode {
   const mode = (requested ?? 'redirect').trim().toLowerCase();
   if (mode === 'embed') return 'embed';
+  if (mode === 'native_wallet') return 'native_wallet';
   if (mode !== 'redirect' && mode !== '') {
     throw new Error('Invalid checkout_mode');
   }
