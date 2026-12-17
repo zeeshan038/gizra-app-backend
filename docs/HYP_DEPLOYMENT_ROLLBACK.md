@@ -15,11 +15,18 @@ Run `scripts/preflight/hyp-payment-preflight.sql` manually with `psql` before pr
 Bare `npx prisma migrate deploy` on the host may install **Prisma 8**, which rejects `migrate deploy`. Use the **project’s Prisma 5** (from `package.json`):
 
 ```sh
-cd ~/gizra-dev   # or path to gizra-backend checkout
-npm run db:migrate-deploy
-# or:
-./node_modules/.bin/prisma migrate deploy
+cd ~/gizra-dev   # gizra-backend checkout on server
+npm run deploy:dev          # preferred — migrate runs inside Docker (Prisma 5)
 ```
+
+Host-only migrate (requires `npm ci` once, or use pinned CLI):
+
+```sh
+npm run db:migrate-deploy        # uses ./node_modules/prisma after npm ci
+npm run db:migrate-deploy:host   # npx prisma@5.22.0 — no local install; not Prisma 8
+```
+
+Do **not** use bare `npx prisma migrate deploy` on the server (installs Prisma 8).
 
 **Recommended (dev Docker stack):** from repo root with `deploy-dev.sh` / compose:
 
