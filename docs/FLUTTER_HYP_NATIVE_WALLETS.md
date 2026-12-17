@@ -1,53 +1,65 @@
-# Flutter — Native Google Pay & Apple Pay (no WebView)
+# Flutter — Native Google Pay & Apple Pay (Hyp, no WebView)
 
-**Audience:** Flutter developers  
-**Backend:** `gizra-backend` — Hyp **Soft API** + `WalletToken`  
-**Hyp doc:** Native integration PDF (Soft `action=soft`, not hosted payment page)
+**Audience:** Flutter team (`com.gizraapp.customer`)  
+**Backend:** Gizra API + Hyp **Soft API** (`WalletToken`)  
+**Hyp reference:** Native integration PDF (`action=soft`, not the hosted payment page)
 
-This path puts **wallet buttons on your checkout screen**. It does **not** load `pay.hyp.co.il` in a WebView.
+Put **Google Pay / Apple Pay buttons on your checkout screen**. Do **not** use a WebView for wallet payment.
 
-**Hosted WebView / embed (legacy in app):** see [FLUTTER_HYP_EMBED_WALLETS.md](./FLUTTER_HYP_EMBED_WALLETS.md).
+| Related doc | Use when |
+|-------------|----------|
+| [FLUTTER_HYP_EMBED_WALLETS.md](./FLUTTER_HYP_EMBED_WALLETS.md) | Card checkout in WebView / embed |
+| OpenAPI `gizra_customer.openapi.json` | Exact schemas (`native_wallet`, `hyperpay/native-wallet`) |
 
 ---
 
-## 1. Flow
+## API bases
+
+| Environment | Base URL |
+|-------------|----------|
+| **Dev** | `https://backend-dev.gizra.app/api` |
+| **Local** | `http://localhost:3000/api` (when running backend locally) |
+
+All paths below are relative to `/api`.
+
+**Auth:** Registered customer JWT only (`Authorization: Bearer …`). Guest tokens are rejected on wallet submit and payment-status.
+
+---
+
+## End-to-end flow
 
 ```mermaid
 sequenceDiagram
-  participant UI as Flutter checkout
+  participant App as Flutter checkout
   participant API as Gizra API
-  participant GP as Google / Apple Pay
+  participant Wallet as Google / Apple Pay
   participant Hyp as Hyp Soft API
 
-  UI->>API: POST generate-payment-link checkout_mode native_wallet
-  API-->>UI: payment_request_id, native_wallet_config
-  UI->>GP: Show native wallet button
-  GP-->>UI: wallet_token JSON
-  UI->>API: POST hyperpay/native-wallet + Idempotency-Key
-  API->>Hyp: action=soft + WalletToken
-  Hyp-->>API: CCode, Id, ...
-  API-->>UI: payment_status confirmed, order_id
+  App->>API: POST /consumer/order/generate-payment-link (checkout_mode native_wallet)
+  API-->>App: payment_request_id, native_wallet_config, amount, order_id?
+  App->>Wallet: Native button (config from native_wallet_config)
+  Wallet-->>App: wallet_token (JSON string)
+  App->>API: POST /consumer/order/hyperpay/native-wallet + Idempotency-Key
+  API->>Hyp: Soft charge (server-side)
+  Hyp-->>API: CCode, Id, …
+  API-->>App: 200 confirmed + order_id OR 402 failed OR 409 unresolved
+  App->>API: GET /consumer/order/payment-status (if unsure / unresolved)
 ```
 
 ---
 
-## 2. Server flags
+## Step 1 — Start checkout
 
-| Env | Meaning |
-|-----|--------|
-| `HYP_NATIVE_WALLET_CHECKOUT=1` | Allow `checkout_mode: native_wallet` + native-wallet endpoint |
-| `HYP_MASOF` / `HYP_PASSP` / `HYP_API_KEY` / `HYP_BASE_URL` | Hyp terminal (same as card) |
-| `HYP_PENDING_ORDER_CHECKOUT=1` | Recommended — creates pending order at link time |
-| `HYP_NATIVE_WALLET_IN_PROGRESS_STALE_MS` | Optional (default 120000). Stale in-flight attempts become `unresolved`. |
+### Payment-first (recommended)
 
----
-
-## 3. Start checkout
+Same body as placing an order, but **no `order_id`** — send cart/checkout fields with `payment_method: hyper_pay` and `checkout_mode: native_wallet`.  
+Optional header: `Idempotency-Key` (UUID) — same as other checkout flows.
 
 ```http
-POST /api/consumer/order/generate-payment-link
-Authorization: Bearer <token>
+POST /consumer/order/generate-payment-link
+Authorization: Bearer <jwt>
 Idempotency-Key: <uuid>
+Content-Type: application/json
 ```
 
 ```json
@@ -62,11 +74,23 @@ Idempotency-Key: <uuid>
 }
 ```
 
-**Response (200):**
+### Pay existing unpaid order (B2)
 
 ```json
 {
-  "payment_request_id": "<uuid>",
+  "order_id": 100001,
+  "payment_method": "hyper_pay",
+  "checkout_mode": "native_wallet",
+  "callback": "gizra://payment-result",
+  "payment_platform": "app"
+}
+```
+
+### Success `200` (fields you need)
+
+```json
+{
+  "payment_request_id": "550e8400-e29b-41d4-a716-446655440000",
   "checkout_mode": "native_wallet",
   "amount": 45.5,
   "order_id": "100123",
@@ -78,43 +102,85 @@ Idempotency-Key: <uuid>
     "allowed_auth_methods": ["CRYPTOGRAM_3DS"],
     "allowed_card_networks": ["MASTERCARD", "VISA", "AMEX", "DISCOVER"]
   },
-  "redirect_link": "…",
-  "next_step_native_wallet": "POST /api/consumer/order/hyperpay/native-wallet …"
+  "redirect_link": "https://backend-dev.gizra.app/payment/hyperpay/pay?payment_id=…",
+  "next_step_native_wallet": "POST /api/consumer/order/hyperpay/native-wallet with wallet_token after Google Pay / Apple Pay"
 }
 ```
 
-Use `native_wallet_config` to configure the **Google Pay** / **Apple Pay** SDK on the checkout screen.  
-`redirect_link` is optional fallback for **card** pay via hosted page if you keep a “Pay with card” path (cannot run in parallel with an in-flight native wallet attempt on the same `payment_request_id`).
+| Field | Flutter usage |
+|-------|----------------|
+| `payment_request_id` | Required for wallet submit + status poll |
+| `native_wallet_config` | Google Pay / Apple Pay SDK parameters |
+| `gateway_merchant_id` | Hyp terminal / GPay `gatewayMerchantId` |
+| `google_pay_environment` | `TEST` or `PRODUCTION` |
+| `allowed_auth_methods` | Use **CRYPTOGRAM_3DS** only (per Hyp) |
+| `redirect_link` | Optional **card** fallback (hosted page) — not for wallets |
+
+**Server requirement:** `HYP_NATIVE_WALLET_CHECKOUT=1` on the API. If disabled → **403** on generate or wallet submit.
+
+`google_pay_environment` is `TEST` when the server uses a sandbox/test terminal; otherwise `PRODUCTION`.
 
 ---
 
-## 4. Submit wallet token
+## Step 2 — Show wallet UI
+
+### Android (Google Pay)
+
+- Gateway: **`hyp`**
+- `gatewayMerchantId`: `native_wallet_config.gateway_merchant_id`
+- `environment`: map from `google_pay_environment`
+- Auth methods: `CRYPTOGRAM_3DS` only
+- Card networks: from `allowed_card_networks`
+
+Packages: [Google Pay API for Android](https://developers.google.com/pay/api/android/guides/tutorial) or Flutter `pay` with the same gateway config.
+
+Register **package** `com.gizraapp.customer` and **SHA-256** in Google Pay & Wallet Console.
+
+### iOS (Apple Pay)
+
+- Use PassKit / `pay` with your Apple merchant id.
+- Hyp native PDF: CSR / certificate exchange with Hyp for Apple Pay.
+
+Enable Google Pay / Apple Pay on the Hyp terminal (portal), not only hosted-page settings.
+
+---
+
+## Step 3 — Submit wallet token
 
 ```http
-POST /api/consumer/order/hyperpay/native-wallet
-Authorization: Bearer <token>
-Idempotency-Key: <uuid — same on safe retries>
+POST /consumer/order/hyperpay/native-wallet
+Authorization: Bearer <jwt>
+Idempotency-Key: <uuid — create once per user tap; reuse on safe retry>
 Content-Type: application/json
 ```
 
+### Body
+
+| Field | Type | Rules |
+|-------|------|--------|
+| `payment_request_id` | UUID string | From step 1 |
+| `wallet_type` | string | `google_pay` \| `apple_pay` |
+| `wallet_token` | string | **Entire** wallet payload as one JSON **string** (10–120000 chars) |
+
 ### Google Pay
 
-`wallet_token` is a **string** containing the JSON object returned by the Google Pay API (PaymentData), for example:
+Serialize the PaymentData / payment method response to a JSON string:
 
 ```json
 {
-  "payment_request_id": "<uuid from step 3>",
+  "payment_request_id": "550e8400-e29b-41d4-a716-446655440000",
   "wallet_type": "google_pay",
-  "wallet_token": "{\"apiVersion\":2,\"apiVersionMinor\":0,\"paymentMethodData\":{...}}"
+  "wallet_token": "{\"apiVersion\":2,\"apiVersionMinor\":0,\"paymentMethodData\":{\"type\":\"CARD\",...}}"
 }
 ```
 
 ### Apple Pay
 
-Hyp expects a JSON object that includes **`paymentData`** (see Hyp native PDF):
+Object must include **`paymentData`** (Hyp format):
 
 ```json
 {
+  "payment_request_id": "550e8400-e29b-41d4-a716-446655440000",
   "wallet_type": "apple_pay",
   "wallet_token": "{\"paymentData\":{\"version\":\"EC_v1\",\"data\":\"...\",\"signature\":\"...\",\"header\":{...}}}"
 }
@@ -122,70 +188,151 @@ Hyp expects a JSON object that includes **`paymentData`** (see Hyp native PDF):
 
 ### Responses
 
-| HTTP | `payment_status` | Meaning |
-|------|------------------|--------|
-| 200 | `confirmed` | Paid; `order_id` when available |
-| 402 | `failed` | Declined, invalid token, or amount/terminal mismatch |
-| 409 | `unresolved` | Timeout or prior attempt still open — **poll** `payment-status`; do **not** submit a new token until resolved |
-| 409 | (error body) | Concurrent checkout (card WebView already started) or duplicate token on another payment |
+**200 — confirmed**
 
-**Idempotency:** Re-posting the same `Idempotency-Key` (or the same wallet token for the same payment) returns the original outcome without a second Soft charge.
-
-**Already paid:** If the checkout is already confirmed, the endpoint returns **200** with the existing `order_id`.
-
----
-
-## 5. Poll payment-status
-
-```http
-GET /api/consumer/order/payment-status?payment_request_id=<uuid>
-Authorization: Bearer <token>
+```json
+{
+  "status": true,
+  "msg": "Payment successful",
+  "payment_request_id": "550e8400-e29b-41d4-a716-446655440000",
+  "payment_status": "confirmed",
+  "order_id": "100123"
+}
 ```
 
-| `payment_status` | Client action |
-|------------------|---------------|
-| `awaiting_payment` | Wait or prompt user |
-| `unresolved` | Show “verifying”; backoff poll; no new wallet submit |
-| `failed` | Show decline / start new checkout if needed |
-| `paid_processing` | Show success; order/dispatch may still be running |
-| `confirmed` | Done |
+**402 — failed** (decline / validation)
+
+```json
+{
+  "status": false,
+  "msg": "Wallet payment declined",
+  "payment_request_id": "550e8400-e29b-41d4-a716-446655440000",
+  "payment_status": "failed"
+}
+```
+
+**409 — unresolved** (timeout, verification pending, or blocked retry)
+
+```json
+{
+  "status": false,
+  "msg": "Previous wallet payment outcome is unresolved. Poll GET /consumer/order/payment-status.",
+  "payment_request_id": "550e8400-e29b-41d4-a716-446655440000",
+  "payment_status": "unresolved"
+}
+```
+
+Also **409** with `status: false` and `msg` (no `payment_status`) when another payment channel is in progress (e.g. user opened card WebView on the same `payment_request_id`).
+
+**401** — not logged in / guest  
+**403** — native wallet disabled, validation error, or wrong user  
+**404** — unknown `payment_request_id`
+
+### Client rules (important)
+
+1. **Always** send `Idempotency-Key` on wallet submit; reuse the **same** key when retrying after a network error (not after 402 decline).
+2. **Do not** call wallet submit again with a **new** token while `payment_status` is `unresolved` — poll status first.
+3. **Double-tap:** same idempotency key + same token → server returns original outcome (no second charge).
+4. **Already paid:** **200** with existing `order_id` without charging again.
 
 ---
 
-## 6. Flutter implementation
+## Step 4 — Poll payment status
 
-| Platform | Package / approach |
-|----------|-------------------|
-| **Android** | [Google Pay API for Android](https://developers.google.com/pay/api/android/guides/tutorial) or `pay` package — `gateway: "hyp"`, `gatewayMerchantId` = `native_wallet_config.gateway_merchant_id`, `environment` from config, **CRYPTOGRAM_3DS** only |
-| **iOS** | Apple Pay via `pay` / PassKit — merchant id from Apple + Hyp certificate exchange (PDF appendix) |
-| **UI** | Buttons on **your** checkout widget — **no WebView** for wallets |
+Use after **409 unresolved**, slow networks, or to confirm dispatch.
 
-Google Pay & Wallet Console: register `com.gizraapp.customer` + SHA-256.
+```http
+GET /consumer/order/payment-status?payment_request_id=<uuid>
+Authorization: Bearer <jwt>
+```
 
-Hyp portal: enable Google Pay / Apple Pay on terminal; Ashrait / internet flags per Hyp PDF.
+**200 example**
+
+```json
+{
+  "status": true,
+  "payment_request_id": "550e8400-e29b-41d4-a716-446655440000",
+  "payment_status": "confirmed",
+  "order_id": "100123",
+  "order_status": "pending",
+  "order_payment_status": "paid",
+  "dispatch_status": "dispatched",
+  "message": "Payment confirmed and order is active."
+}
+```
+
+| `payment_status` | UI |
+|------------------|-----|
+| `awaiting_payment` | Still waiting |
+| `unresolved` | “Verifying payment…” — exponential backoff poll; **no** new wallet submit |
+| `failed` | Show error; new checkout if needed |
+| `paid_processing` | Paid; order/REST notifications may still run |
+| `confirmed` | Done — navigate to order success |
 
 ---
 
-## 7. Cards without WebView?
+## Suggested Flutter structure
 
-Native path covers **wallets only**. Hyp still expects hosted page or Soft for **manual card entry**.
+```dart
+// 1) After checkout cart is ready:
+final link = await api.post('/consumer/order/generate-payment-link', body: {
+  'payment_method': 'hyper_pay',
+  'checkout_mode': 'native_wallet',
+  'callback': 'gizra://payment-result',
+  'payment_platform': 'app',
+  // ... cart fields OR order_id for B2
+}, headers: {'Idempotency-Key': checkoutIdempotencyKey});
 
-Options:
+final config = link['native_wallet_config'];
+final paymentRequestId = link['payment_request_id'];
 
-1. **Hybrid product:** wallets native on checkout + “Credit card” opens WebView/`redirect_link` (smallest change).  
-2. **Wallets only** at checkout (COD / other methods unchanged).  
-3. **Full native cards** — out of scope for Hyp hosted; discuss with Hyp.
+// 2) On wallet success:
+final idempotencyKey = const Uuid().v4(); // persist for retries of THIS tap
+final tokenJson = jsonEncode(walletPaymentData); // string field
+
+final pay = await api.post('/consumer/order/hyperpay/native-wallet', body: {
+  'payment_request_id': paymentRequestId,
+  'wallet_type': Platform.isIOS ? 'apple_pay' : 'google_pay',
+  'wallet_token': tokenJson,
+}, headers: {'Idempotency-Key': idempotencyKey});
+
+if (pay.statusCode == 409 && pay.body['payment_status'] == 'unresolved') {
+  await pollPaymentStatus(paymentRequestId);
+}
+```
 
 ---
 
-## 8. Checklist
+## Hybrid: wallets + card
 
-- [ ] Backend: `HYP_NATIVE_WALLET_CHECKOUT=1` on dev/prod API.  
-- [ ] Apply DB migration `hyp_native_wallet_attempts` (deploy pipeline).  
-- [ ] `checkout_mode: "native_wallet"` on generate-payment-link.  
-- [ ] Native wallet submit with `Idempotency-Key` on every charge attempt.  
-- [ ] Handle **409 unresolved** + poll `payment-status`.  
-- [ ] Remove / gate WebView checkout when user picks wallet.  
-- [ ] Android: GPay button + token → `hyperpay/native-wallet`.  
-- [ ] iOS: Apple Pay + Hyp CSR/certificate process.  
-- [ ] QA: confirmed order; unresolved timeout path; no double charge on double-tap.
+| Method | Implementation |
+|--------|----------------|
+| Google / Apple Pay | Native buttons → `hyperpay/native-wallet` |
+| Credit card | `redirect_link` or embed URL — **separate** session; do not start card checkout while a wallet attempt is in flight on the same `payment_request_id` |
+| COD / Gizra Wallet | Existing flows unchanged |
+
+---
+
+## QA checklist
+
+- [ ] Dev API: `HYP_NATIVE_WALLET_CHECKOUT=1`, migration `hyp_native_wallet_attempts` applied on server DB  
+- [ ] `generate-payment-link` with `checkout_mode: native_wallet` returns `native_wallet_config`  
+- [ ] Wallet submit with `Idempotency-Key`  
+- [ ] Handle **402**, **409 unresolved**, poll until `confirmed` or `failed`  
+- [ ] Double-tap wallet button — single charge / idempotent **200**  
+- [ ] Android TEST vs PRODUCTION matches `google_pay_environment`  
+- [ ] iOS Apple Pay certificate per Hyp PDF  
+- [ ] No WebView on wallet path  
+
+---
+
+## Backend / ops (for reference)
+
+| Env | Purpose |
+|-----|---------|
+| `HYP_NATIVE_WALLET_CHECKOUT=1` | Feature on |
+| `HYP_PENDING_ORDER_CHECKOUT=1` | Pending order at link time (recommended) |
+| `HYP_MASOF`, `HYP_PASSP`, `HYP_API_KEY`, `HYP_BASE_URL` | Hyp terminal |
+| `API_PUBLIC_URL` | Must match app’s API host for redirects |
+
+**OpenAPI:** `checkout_mode` includes `native_wallet`; path `/consumer/order/hyperpay/native-wallet` documented in `gizra_customer.openapi.json`.
