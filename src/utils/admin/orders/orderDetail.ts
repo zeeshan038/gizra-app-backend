@@ -12,6 +12,7 @@ import { publicRestaurantMediaUrl } from '../../mediaStorage';
 import { formatOrderAssignedDeliveryMan } from '../../vendor/order/detailMapper';
 import { listNotifiedDeliveryMenForZone } from './assignDeliveryMan';
 import { mapOrderIdentityFields } from '../../order/orderIdentity';
+import { mapOrderScheduleContractWithBusinessTz } from '../../order/scheduleContract';
 
 function foodImageUrl(image: string | null | undefined) {
   const raw = image?.trim();
@@ -21,10 +22,20 @@ function foodImageUrl(image: string | null | undefined) {
 }
 
 export async function getAdminOrderDetail(orderId: number) {
-  const order = await prisma.orders.findFirst({
+  let order = await prisma.orders.findFirst({
     where: { id: BigInt(orderId), ...notPosWhere },
   });
   if (!order) return null;
+
+  if (!order.checked) {
+    await prisma.orders.update({
+      where: { id: BigInt(orderId) },
+      data: { checked: true, updated_at: new Date() },
+    });
+    order = { ...order, checked: true };
+  }
+
+  const scheduleFields = await mapOrderScheduleContractWithBusinessTz(order);
 
   const [details, restaurant, customer, deliveryMan] = await Promise.all([
     prisma.order_details.findMany({ where: { order_id: Number(order.id) } }),
@@ -113,7 +124,6 @@ export async function getAdminOrderDetail(orderId: number) {
 
   return {
     id: order.id.toString(),
-    created_at: order.created_at?.toISOString() ?? null,
     customer_name,
     customer_phone,
     customer_email: customer?.email ?? null,
@@ -145,5 +155,6 @@ export async function getAdminOrderDetail(orderId: number) {
       total: Number(order.order_amount) || 0,
     },
     items: lineItems,
+    ...scheduleFields,
   };
 }

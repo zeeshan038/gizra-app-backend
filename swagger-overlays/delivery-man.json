@@ -1813,6 +1813,292 @@
           "Delivery Man Config"
         ]
       }
+    },
+    "/delivery-man/weekly-target": {
+      "get": {
+        "summary": "Weekly delivery target (punch card)",
+        "description": "Israel Sun–Sun week progress, lock state, and grace metadata. Poll after each delivered order and on home open. When locked, accept/deliver endpoints return **403** with `COURIER_WEEKLY_TARGET_LOCKED`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DeliveryManAuthorizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current week snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryManWeeklyTargetResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Delivery Man Courier Performance"
+        ]
+      }
+    },
+    "/delivery-man/weekly-target/explanation": {
+      "post": {
+        "summary": "Submit lock explanation",
+        "description": "One explanation while weekly target lock is active. Does not auto-unlock.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DeliveryManAuthorizationHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryManWeeklyTargetExplanationBody"
+              },
+              "example": {
+                "explanation": "Reserve duty orders were cancelled by vendors; attaching proof in support chat."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Submitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryManSimpleMsgResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Explanation submitted. An admin will review your account."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation or no active lock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Delivery Man Courier Performance"
+        ]
+      }
+    },
+    "/delivery-man/leaderboard/monthly": {
+      "get": {
+        "summary": "Monthly zone leaderboard",
+        "description": "Rankings for the courier's assigned zone. Optional `month_key` (YYYY-MM, Asia/Jerusalem). Counts eligible delivered orders in that calendar month.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DeliveryManAuthorizationHeader"
+          },
+          {
+            "name": "month_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "2026-01"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Leaderboard payload (may return feature_enabled false)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryManMonthlyLeaderboardResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Delivery Man Courier Performance"
+        ]
+      }
+    },
+    "/delivery-man/highlights/weekly": {
+      "get": {
+        "summary": "Latest published weekly zone highlights",
+        "description": "Most recent **published** highlight for the courier's zone. Use `highlight.id` (UUID) for acknowledgement and Flutter deduplication. No customer PII.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DeliveryManAuthorizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Highlight or null when none published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryManWeeklyHighlightsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Delivery Man Courier Performance"
+        ]
+      }
+    },
+    "/delivery-man/highlights/weekly/{id}/acknowledge": {
+      "post": {
+        "summary": "Acknowledge weekly highlights popup",
+        "description": "Path `id` is `highlight_public_id` from GET highlights. Idempotent upsert.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DeliveryManAuthorizationHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryManSimpleMsgResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Acknowledged"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id, unpublished, or zone mismatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "zone": {
+                    "value": {
+                      "status": false,
+                      "msg": "Zone mismatch"
+                    }
+                  },
+                  "missing": {
+                    "value": {
+                      "status": false,
+                      "msg": "Highlight not found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Delivery Man Courier Performance"
+        ]
+      }
     }
   },
   "components": {
@@ -3181,6 +3467,224 @@
           }
         }
       },
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean", "example": false },
+          "msg": { "type": "string" }
+        }
+      },
+      "DeliveryManSimpleMsgResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean", "example": true },
+          "msg": { "type": "string" }
+        }
+      },
+      "DeliveryManWeeklyTargetExplanationBody": {
+        "type": "object",
+        "required": ["explanation"],
+        "properties": {
+          "explanation": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 4000
+          }
+        }
+      },
+      "DeliveryManWeeklyTargetResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean", "example": true },
+          "msg": { "type": "string", "example": "Success" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "feature_enabled": { "type": "boolean" },
+              "enforcement_enabled": { "type": "boolean" },
+              "monitoring_only": { "type": "boolean" },
+              "timezone": { "type": "string", "example": "Asia/Jerusalem" },
+              "week_key": { "type": "string", "example": "2026-W51" },
+              "week_starts_at": { "type": "string", "format": "date-time" },
+              "week_ends_at": { "type": "string", "format": "date-time" },
+              "next_reset_at": { "type": "string", "format": "date-time" },
+              "target_deliveries": { "type": "integer", "example": 6 },
+              "completed_deliveries": { "type": "integer" },
+              "remaining_deliveries": { "type": "integer" },
+              "target_met": { "type": "boolean" },
+              "in_program": { "type": "boolean" },
+              "counting_this_week": { "type": "boolean" },
+              "grace": {
+                "type": "object",
+                "properties": {
+                  "first_counting_week_starts_at": { "type": "string", "format": "date-time", "nullable": true }
+                }
+              },
+              "exempt_this_week": { "type": "boolean" },
+              "restriction": {
+                "type": "object",
+                "properties": {
+                  "active": { "type": "boolean" },
+                  "restriction_type": { "type": "string", "nullable": true },
+                  "locked_at": { "type": "string", "format": "date-time", "nullable": true },
+                  "explanation_submitted": { "type": "boolean" },
+                  "explanation_submitted_at": { "type": "string", "format": "date-time", "nullable": true }
+                }
+              },
+              "failed_week": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "week_key": { "type": "string" },
+                  "target_deliveries": { "type": "integer" },
+                  "completed_deliveries": { "type": "integer" },
+                  "period_starts_at": { "type": "string", "format": "date-time" },
+                  "period_ends_at": { "type": "string", "format": "date-time" }
+                }
+              },
+              "first_enforceable_week_starts_at": { "type": "string", "format": "date-time", "nullable": true }
+            }
+          }
+        }
+      },
+      "DeliveryManMonthlyLeaderboardResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean", "example": true },
+          "msg": { "type": "string", "example": "Success" },
+          "data": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Feature disabled or no zone",
+                "properties": {
+                  "feature_enabled": { "type": "boolean", "enum": [false] },
+                  "reason": { "type": "string", "enum": ["no_zone", "invalid_month"] },
+                  "timezone": { "type": "string" }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Leaderboard off for zone",
+                "properties": {
+                  "feature_enabled": { "type": "boolean", "enum": [false] },
+                  "leaderboard_enabled": { "type": "boolean" },
+                  "zone_id": { "type": "integer" },
+                  "month_key": { "type": "string" },
+                  "timezone": { "type": "string" }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Active leaderboard",
+                "properties": {
+                  "feature_enabled": { "type": "boolean", "enum": [true] },
+                  "leaderboard_enabled": { "type": "boolean" },
+                  "bonus_enabled": { "type": "boolean" },
+                  "zone_id": { "type": "integer" },
+                  "month_key": { "type": "string", "example": "2026-01" },
+                  "month_starts_at": { "type": "string", "format": "date-time" },
+                  "month_ends_at": { "type": "string", "format": "date-time" },
+                  "timezone": { "type": "string" },
+                  "top_couriers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "rank": { "type": "integer" },
+                        "name": { "type": "string" },
+                        "delivery_count": { "type": "integer" },
+                        "is_you": { "type": "boolean" },
+                        "winner_badge": { "type": "boolean" }
+                      }
+                    }
+                  },
+                  "self": {
+                    "type": "object",
+                    "properties": {
+                      "rank": { "type": "integer", "nullable": true },
+                      "delivery_count": { "type": "integer" },
+                      "leader_delivery_count": { "type": "integer" },
+                      "gap_to_first": { "type": "integer" },
+                      "in_program": { "type": "boolean" }
+                    }
+                  },
+                  "bonus_amount_nis": { "type": "string", "example": "500.00" },
+                  "period_finalized": { "type": "boolean" },
+                  "winner_status": { "type": "string", "nullable": true },
+                  "bonus_grant_status": { "type": "string", "nullable": true },
+                  "previous_month": {
+                    "type": "object",
+                    "nullable": true,
+                    "properties": {
+                      "month_key": { "type": "string" },
+                      "self_rank": { "type": "integer", "nullable": true },
+                      "self_delivery_count": { "type": "integer" },
+                      "finalized": { "type": "boolean" },
+                      "winner_status": { "type": "string", "nullable": true }
+                    }
+                  },
+                  "refresh_hint": { "type": "string" }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "DeliveryManWeeklyHighlightsResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean", "example": true },
+          "msg": { "type": "string", "example": "Success" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "feature_available": { "type": "boolean" },
+              "reason": { "type": "string", "example": "no_zone" },
+              "timezone": { "type": "string", "example": "Asia/Jerusalem" },
+              "highlight": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "id": { "type": "string", "format": "uuid" },
+                  "internal_id": { "type": "integer" },
+                  "zone_id": { "type": "integer" },
+                  "week_key": { "type": "string" },
+                  "period_id": { "type": "integer" },
+                  "published_at": { "type": "string", "format": "date-time", "nullable": true },
+                  "acknowledged": { "type": "boolean" },
+                  "acknowledged_at": { "type": "string", "format": "date-time", "nullable": true },
+                  "metrics": {
+                    "type": "object",
+                    "properties": {
+                      "most_deliveries": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                          "courier_name": { "type": "string", "nullable": true },
+                          "delivery_count": { "type": "integer", "nullable": true },
+                          "tie": { "type": "boolean" }
+                        }
+                      },
+                      "fastest_delivery": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                          "courier_name": { "type": "string", "nullable": true },
+                          "duration_seconds": { "type": "integer" },
+                          "distance_km": { "type": "string" }
+                        }
+                      },
+                      "punch_card_achievers_count": { "type": "integer" }
+                    }
+                  },
+                  "broadcast_status": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      },
       "DeliveryManZonesResponse": {
         "type": "object",
         "properties": {
@@ -3246,6 +3750,10 @@
     {
       "name": "Delivery Man Config",
       "description": "GET /delivery-man/config/bootstrap plus Google Places proxy (`place-autocomplete`, `place-details`, `geocode`, `distance`). Public; backend `GOOGLE_MAPS_API_KEY`."
+    },
+    {
+      "name": "Delivery Man Courier Performance",
+      "description": "Weekly punch-card target, monthly zone leaderboard, and weekly zone highlights. See `docs/FLUTTER_DRIVER_WEEKLY_TARGET.md`, `FLUTTER_DRIVER_MONTHLY_LEADERBOARD.md`, `FLUTTER_DRIVER_WEEKLY_HIGHLIGHTS.md`."
     }
   ]
 }

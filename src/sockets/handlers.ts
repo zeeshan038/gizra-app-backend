@@ -12,6 +12,7 @@ import type {
   SessionReadyPayload,
 } from '../types/sockets/realtime';
 import {
+  adminNotificationsRoom,
   conversationRoom,
   deliveryManRoom,
   fcmTopicRoom,
@@ -35,6 +36,8 @@ function joinDefaultRooms(socket: { join: (room: string) => void }, actor: Socke
     for (const topic of actor.subscribeTopics) {
       socket.join(fcmTopicRoom(topic));
     }
+  } else if (actor.role === 'admin') {
+    socket.join(adminNotificationsRoom());
   }
 }
 
@@ -62,6 +65,7 @@ export function registerSocketHandlers(io: Server): void {
       restaurant_id: actor.role === 'vendor' ? actor.restaurantId : undefined,
       user_id: actor.role === 'customer' ? actor.userId : undefined,
       delivery_man_id: actor.role === 'delivery_man' ? actor.deliveryManId : undefined,
+      admin_id: actor.role === 'admin' ? actor.adminId : undefined,
       is_guest: actor.role === 'customer' ? actor.isGuest === true : undefined,
     };
     socket.emit(SocketEvents.SESSION_READY, sessionReady);

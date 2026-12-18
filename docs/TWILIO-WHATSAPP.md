@@ -180,6 +180,29 @@ TWILIO_CONTENT_SID_DAILY_SALES_REPORT_HE=HX…
 TWILIO_CONTENT_SID_DAILY_SALES_REPORT_EN=HX…
 ```
 
+## Post-delivery app store review
+
+Requires marketing opt-in (same as abandoned cart). Does **not** change `order_delivered` templates.
+
+| Gate | Control |
+|------|---------|
+| Deployment | `WHATSAPP_APP_REVIEW_ENABLED=1` |
+| Runtime | Admin panel → WhatsApp → Post-delivery app store review |
+| Delay / cooldown | Panel minutes & days (defaults from `WHATSAPP_APP_REVIEW_DELAY_MINUTES`, `WHATSAPP_APP_REVIEW_COOLDOWN_DAYS`) |
+
+**Template variables:** `1` customer name · `2` restaurant · `3` primary store URL · `4` secondary URL (unknown platform: both stores)  
+**Idempotency:** `app_store_review:order:{orderId}` · rolling cooldown per customer from last successful send
+
+```env
+WHATSAPP_APP_REVIEW_ENABLED=0
+WHATSAPP_APP_REVIEW_DELAY_MINUTES=20
+WHATSAPP_APP_REVIEW_COOLDOWN_DAYS=60
+TWILIO_CONTENT_SID_APP_STORE_REVIEW_HE=
+TWILIO_CONTENT_SID_APP_STORE_REVIEW_EN=
+```
+
+Admin: `GET|PUT /api/admin/whatsapp/app-review`
+
 ## Notes
 
 - Login OTP still sends **SMS**; WhatsApp OTP is additive when `WHATSAPP_OTP_ENABLED=1`.

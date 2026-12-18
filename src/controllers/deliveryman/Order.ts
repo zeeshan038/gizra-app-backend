@@ -203,6 +203,13 @@ export const getLatestOrders = async (req: Request, res: Response): Promise<any>
       return res.status(404).json({ status: false, msg: 'Delivery man not found' });
     }
 
+    const { getActiveWeeklyTargetRestriction } = await import(
+      '../../utils/deliveryman/weeklyTarget/restrictions'
+    );
+    if (await getActiveWeeklyTargetRestriction(deliveryManId)) {
+      return res.status(200).json({ status: true, msg: 'Success', data: [] });
+    }
+
     const restaurantIds = await getEligibleRestaurantIdsForDm(dm);
     const zoneId = dm.zone_id != null ? Number(dm.zone_id) : NaN;
     if (
@@ -334,7 +341,29 @@ export const acceptOrder = async (req: Request, res: Response): Promise<any> => 
         ? 'accepted'
         : order.order_status;
 
+    const { assertCourierNotWeeklyTargetLocked, WeeklyTargetLockedError } = await import(
+      '../../utils/deliveryman/weeklyTarget/restrictions'
+    ).then(async (m) => ({
+      assertCourierNotWeeklyTargetLocked: m.assertCourierNotWeeklyTargetLocked,
+      WeeklyTargetLockedError: (await import('../../utils/deliveryman/weeklyTarget/errors'))
+        .WeeklyTargetLockedError,
+    }));
+
+    try {
+      await assertCourierNotWeeklyTargetLocked(deliveryManId);
+    } catch (e) {
+      if (e instanceof WeeklyTargetLockedError) {
+        const { weeklyTargetLockedHttpBody } = await import(
+          '../../utils/deliveryman/weeklyTarget/errors'
+        );
+        return res.status(403).json(weeklyTargetLockedHttpBody());
+      }
+      throw e;
+    }
+
     const updatedOrder = await prisma.$transaction(async (tx) => {
+      await assertCourierNotWeeklyTargetLocked(deliveryManId, tx);
+
       const inFlight = await tx.orders.count({
         where: {
           delivery_man_id: deliveryManId,
@@ -526,6 +555,17 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
         where: { id: BigInt(order_id as string) },
         data: updateData,
       });
+
+      if (status === 'delivered') {
+        const { creditWeeklyDeliveryIfEligible } = await import(
+          '../../utils/deliveryman/weeklyTarget/credits'
+        );
+        await creditWeeklyDeliveryIfEligible(tx, updated);
+        const { creditMonthlyDeliveryIfEligible } = await import(
+          '../../utils/deliveryman/monthlyLeaderboard/credits'
+        );
+        await creditMonthlyDeliveryIfEligible(tx, updated);
+      }
 
       if (status === 'delivered') {
         await tx.restaurants.update({

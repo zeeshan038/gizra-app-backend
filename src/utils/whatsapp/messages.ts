@@ -27,6 +27,8 @@ export type EnqueueWhatsappInput = {
   mediaUrl?: string | null;
   /** Send immediately (default true). Broadcast worker sets false and processes later. */
   sendNow?: boolean;
+  /** When sendNow is false, earliest worker attempt (defaults to now). */
+  nextAttemptAt?: Date;
   /** Skip marketing consent check (only for transactional). */
   requireMarketingOptIn?: boolean;
 };
@@ -88,6 +90,7 @@ export async function enqueueWhatsappMessage(
       : { ...input.variables };
 
   const now = new Date();
+  const nextAttempt = input.sendNow === false && input.nextAttemptAt ? input.nextAttemptAt : now;
   let row = existing;
   let wonInsert = Boolean(existing && !existing.twilio_sid && existing.status === 'failed');
 
@@ -109,8 +112,8 @@ export async function enqueueWhatsappMessage(
           idempotency_key: input.idempotencyKey,
           variables_json: JSON.stringify(safeVars),
           media_url: input.mediaUrl?.trim() || null,
-          queued_at: now,
-          next_attempt_at: now,
+          queued_at: nextAttempt,
+          next_attempt_at: nextAttempt,
           created_at: now,
           updated_at: now,
         },
@@ -172,6 +175,13 @@ export async function sendQueuedWhatsappMessage(
   if (row.twilio_sid || ['sent', 'delivered', 'read'].includes(row.status)) {
     return { id: row.id.toString(), status: row.status };
   }
+  if (
+    row.next_attempt_at &&
+    row.next_attempt_at.getTime() > Date.now() &&
+    row.status === 'queued'
+  ) {
+    return { id: row.id.toString(), status: 'queued', skipped: 'not_due_yet' };
+  }
 
   const maxAttempts = whatsappMaxSendAttempts();
   if (Number(row.attempts) >= maxAttempts) {
@@ -195,6 +205,51 @@ export async function sendQueuedWhatsappMessage(
       variables = {};
     }
   }
+
+  if (row.message_type === 'app_store_review') {
+    const {
+      revalidateAppStoreReviewWhatsappRow,
+      resolveCustomerPlatform,
+      buildAppStoreReviewVariables,
+    } = await import('./appStoreReviewWhatsapp');
+    const check = await revalidateAppStoreReviewWhatsappRow({
+      id: row.id,
+      order_id: row.order_id != null ? Number(row.order_id) : null,
+      user_id: row.user_id != null ? Number(row.user_id) : null,
+      twilio_sid: row.twilio_sid,
+    });
+    if (!check.ok) {
+      return { id: row.id.toString(), status: 'skipped', skipped: check.reason };
+    }
+    if (row.user_id != null && row.order_id != null) {
+      const platform = await resolveCustomerPlatform(Number(row.user_id));
+      const [user, order] = await Promise.all([
+        prisma.users.findUnique({
+          where: { id: BigInt(Number(row.user_id)) },
+          select: { f_name: true },
+        }),
+        prisma.orders.findUnique({
+          where: { id: BigInt(Number(row.order_id)) },
+          select: { restaurant_id: true },
+        }),
+      ]);
+      const restaurant = order
+        ? await prisma.restaurants.findUnique({
+            where: { id: BigInt(Number(order.restaurant_id)) },
+            select: { name: true },
+          })
+        : null;
+      const locale = (row.locale as 'he' | 'en') || 'he';
+      variables = await buildAppStoreReviewVariables({
+        userId: Number(row.user_id),
+        restaurantName: restaurant?.name ?? '',
+        customerFirstName: user?.f_name ?? null,
+        locale,
+        platform,
+      });
+    }
+  }
+
   if (requiresOrderLifecycleRevalidation(row.message_type) && row.order_id != null) {
     const { revalidateQueuedOrderLifecycleWhatsappRow } = await import(
       './orderLifecycleWhatsappRevalidation'

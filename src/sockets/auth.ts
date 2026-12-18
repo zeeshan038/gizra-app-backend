@@ -47,6 +47,20 @@ export async function authenticateSocketToken(token: string): Promise<SocketActo
 
   const role = decoded.role;
 
+  // Admin JWT includes `role_id`; must exist in `admins` (never trust client role string).
+  if (decoded.role_id != null && String(decoded.role_id).trim() !== '') {
+    const adminId = Number(subjectId);
+    if (Number.isFinite(adminId) && adminId > 0) {
+      const admin = await prisma.admins.findUnique({
+        where: { id: BigInt(adminId) },
+        select: { id: true },
+      });
+      if (admin) {
+        return { role: 'admin', adminId: Number(admin.id) };
+      }
+    }
+  }
+
   if (role === 'vendor') {
     return authenticateVendor(token, subjectId, decoded);
   }
@@ -159,6 +173,9 @@ export async function canAccessOrder(actor: SocketActor, orderId: number): Promi
       order.delivery_man_id != null &&
       Number(order.delivery_man_id) === actor.deliveryManId
     );
+  }
+  if (actor.role === 'admin') {
+    return false;
   }
   return false;
 }

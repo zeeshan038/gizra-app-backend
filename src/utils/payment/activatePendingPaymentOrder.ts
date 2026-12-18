@@ -50,4 +50,12 @@ export async function activatePendingPaymentOrder(params: {
       },
     });
   });
+
+  const fresh = await prisma.orders.findUnique({ where: { id: params.orderId } });
+  if (fresh) {
+    const { emitAdminIncomingOrderIfEligible } = await import(
+      '../admin/orders/adminIncomingOrderEmit'
+    );
+    await emitAdminIncomingOrderIfEligible(fresh);
+  }
 }

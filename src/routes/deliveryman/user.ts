@@ -24,6 +24,15 @@ import {
   requestDeliveryManWithdraw,
 } from '../../controllers/deliveryman/Wallet';
 import { verifyDeliveryMan } from '../../middlewares/verifyDeliveryMan';
+import {
+  getWeeklyTarget,
+  postWeeklyTargetExplanation,
+} from '../../controllers/deliveryman/weeklyTarget';
+import { getMonthlyLeaderboard } from '../../controllers/deliveryman/monthlyLeaderboard';
+import {
+  getWeeklyHighlights,
+  postWeeklyHighlightAck,
+} from '../../controllers/deliveryman/weeklyHighlights';
 
 const router = express.Router();
 
@@ -39,6 +48,11 @@ router.put('/password/reset', resetPassword);
 router.use(verifyDeliveryMan);
 router.put('/password/change', changePassword);
 router.get('/home', getHome);
+router.get('/weekly-target', getWeeklyTarget);
+router.post('/weekly-target/explanation', postWeeklyTargetExplanation);
+router.get('/leaderboard/monthly', getMonthlyLeaderboard);
+router.get('/highlights/weekly', getWeeklyHighlights);
+router.post('/highlights/weekly/:id/acknowledge', postWeeklyHighlightAck);
 router.get('/earnings', getEarnings);
 router.get('/wallet', getDeliveryManWallet);
 router.get('/wallet/withdraw-method-options', getDeliveryManWithdrawMethodOptions);

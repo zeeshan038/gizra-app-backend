@@ -619,7 +619,7 @@ export const listAdminDeliveryManBonus = async (req: Request, res: Response): Pr
     }
 
     const where = {
-      transaction_type: 'dm_admin_bonus',
+      transaction_type: { in: ['dm_admin_bonus', 'dm_monthly_leaderboard_bonus'] },
       ...(or.length ? { OR: or } : {}),
     };
 

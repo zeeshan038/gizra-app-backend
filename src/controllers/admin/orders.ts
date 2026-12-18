@@ -17,6 +17,7 @@ import {
   listAdminSubscriptions,
 } from '../../utils/admin/orders/subscriptions';
 import { deleteAdminOrder } from '../../utils/admin/orders/deleteAdminOrder';
+import { acknowledgeAdminOrder } from '../../utils/admin/orders/acknowledgeOrder';
 import { buildOrderInvoice } from '../../utils/order/invoiceMapper';
 import { notPosWhere } from '../../utils/vendor/order/query';
 
@@ -107,6 +108,23 @@ export const deleteAdminOrderHandler = async (req: Request, res: Response): Prom
  * @Description Order detail for admin order view
  * @Route GET /api/admin/orders/:orderId
  */
+/**
+ * @Description Mark order as seen (scoped alert acknowledgement — does not bulk-clear other orders)
+ * @Route POST /api/admin/orders/:orderId/acknowledge
+ */
+export const acknowledgeAdminOrderHandler = async (req: Request, res: Response): Promise<any> => {
+  const orderId = Number(req.params.orderId);
+  if (!Number.isFinite(orderId) || orderId <= 0) {
+    return res.status(400).json({ status: false, msg: 'Invalid order id' });
+  }
+  const result = await acknowledgeAdminOrder(orderId);
+  if (!result.ok) {
+    const status = result.msg === 'Order not found' ? 404 : 400;
+    return res.status(status).json({ status: false, msg: result.msg });
+  }
+  return res.status(200).json({ status: true, msg: 'Acknowledged' });
+};
+
 export const getAdminOrderDetailHandler = async (req: Request, res: Response): Promise<any> => {
   const orderId = Number(req.params.orderId);
   if (!Number.isFinite(orderId) || orderId <= 0) {

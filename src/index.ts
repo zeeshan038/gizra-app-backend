@@ -16,6 +16,8 @@ import { startRestaurantDailySalesWorker } from './utils/whatsapp/dailySalesWork
 import { startSuperAdminStuckOrderWhatsappWorker } from './utils/whatsapp/stuckOrderWhatsappWorker';
 import { startScheduleOrderReminderWorker } from './utils/notifications/scheduleOrderReminderWorker';
 import { startScheduledDriverPoolBroadcastWorker } from './utils/deliveryman/driverPoolBroadcastWorker';
+import { startDmWeeklyTargetWorker } from './utils/deliveryman/weeklyTarget/closeWorker';
+import { startDmMonthlyLeaderboardWorker } from './utils/deliveryman/monthlyLeaderboard/finalizeWorker';
 import { startPaymentReconciliationWorker } from './utils/payment/paymentReconciliationWorker';
 import { startPosAckEscalationWorker } from './utils/pos/escalation/posAckEscalationWorker';
 import swaggerUi from 'swagger-ui-express';
@@ -162,6 +164,8 @@ connectDB()
     startSuperAdminStuckOrderWhatsappWorker();
     startScheduleOrderReminderWorker();
     startScheduledDriverPoolBroadcastWorker();
+    startDmWeeklyTargetWorker();
+    startDmMonthlyLeaderboardWorker();
     startPaymentReconciliationWorker();
     startPosAckEscalationWorker();
     const httpServer = http.createServer(app);

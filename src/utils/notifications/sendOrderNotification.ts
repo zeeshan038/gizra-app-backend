@@ -511,6 +511,15 @@ export async function sendOrderNotification(orderInput: orders | bigint): Promis
     console.error('[notify] WhatsApp order message failed', e);
   }
 
+  if (order.order_status === 'delivered') {
+    try {
+      const { scheduleAppStoreReviewWhatsapp } = await import('../whatsapp/appStoreReviewWhatsapp');
+      await scheduleAppStoreReviewWhatsapp(order);
+    } catch (e) {
+      console.error('[notify] app store review WhatsApp schedule failed', e);
+    }
+  }
+
   const vendorId = ctx.restaurant?.vendor_id != null ? Number(ctx.restaurant.vendor_id) : null;
   const restaurantId = ctx.restaurant?.id != null ? Number(ctx.restaurant.id) : null;
   const vendorTargets: VendorPushTargets = {

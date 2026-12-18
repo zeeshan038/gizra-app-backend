@@ -26,6 +26,7 @@ import {
 import { isOrderIgnoredByDeliveryMan } from './ignoredPoolOrders';
 import { mapOrderCookingTimeForApi } from '../vendor/order/cookingTime';
 import { mapOrderIdentityFields } from '../order/orderIdentity';
+import { mapOrderScheduleContractWithBusinessTz } from '../order/scheduleContract';
 
 const DEFAULT_RESTAURANT_IMAGE = 'default_logo.png';
 const DEFAULT_CUSTOMER_IMAGE = 'def.png';
@@ -251,6 +252,7 @@ export async function buildDeliveryManOrderDetail(
   const isAssignedToMe = assigned && Number(order.delivery_man_id) === Number(dm.id);
   const cookingTime = mapOrderCookingTimeForApi(order);
   const identity = mapOrderIdentityFields(order);
+  const scheduleFields = await mapOrderScheduleContractWithBusinessTz(order);
 
   const restaurantImageStored =
     restaurant?.logo?.trim() || restaurant?.cover_photo?.trim() || DEFAULT_RESTAURANT_IMAGE;
@@ -269,9 +271,7 @@ export async function buildDeliveryManOrderDetail(
     order_type: order.order_type,
     order_amount: pricing.order_amount,
     delivery_charge: pricing.delivery_charge,
-    scheduled: order.scheduled,
-    schedule_at: order.schedule_at?.toISOString() ?? null,
-    created_at: order.created_at?.toISOString() ?? null,
+    ...scheduleFields,
     is_manual_dispatch: Boolean(order.is_manual_dispatch),
     ...identity,
     order_note: order.order_note,

@@ -61,7 +61,7 @@
     },
     {
       "name": "Consumer Digital Payment (HyperPay)",
-      "description": "Israeli HyperPay checkout after placing an order with `payment_method: digital_payment`. App flow: **place order** → **generate payment link** → open `redirect_link` (302 to HyperPay) → user pays → backend **success/failed/notify** callbacks mark the order paid and redirect to your `callback` URL with `flag` + `token`."
+      "description": "Israeli HyperPay (Hyp Pay) checkout. **Payment-first:** `POST /consumer/order/generate-payment-link` with full checkout body + `hyper_pay` (optional `checkout_mode: embed` when server `HYP_EMBED_CHECKOUT=1`). Open `redirect_link` or `embedded_checkout_url` → poll `GET /consumer/order/payment-status`. Legacy B2: place unpaid order first, then generate link with `order_id`. Verify payment server-side — do not trust `flag=success` alone."
     },
     {
       "name": "Consumer Coupons",
@@ -114,23 +114,14 @@
     "schemas": {
       "ApiError": {
         "type": "object",
-        "required": [
-          "status",
-          "msg"
-        ],
         "properties": {
           "status": {
             "type": "boolean",
             "example": false
           },
           "msg": {
-            "type": "string",
-            "example": "Something went wrong"
+            "type": "string"
           }
-        },
-        "example": {
-          "status": false,
-          "msg": "Something went wrong"
         }
       },
       "ApiResponse": {
@@ -7046,7 +7037,14 @@
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DeliveryManOrderSummary"
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/DeliveryManOrderSummary"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderScheduleContract"
+                }
+              ]
             }
           }
         }
@@ -7256,7 +7254,14 @@
             "example": "Success"
           },
           "data": {
-            "$ref": "#/components/schemas/DeliveryManOrderDetail"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryManOrderDetail"
+              },
+              {
+                "$ref": "#/components/schemas/OrderScheduleContract"
+              }
+            ]
           }
         }
       },
@@ -8889,6 +8894,455 @@
           }
         }
       },
+      "DeliveryManSimpleMsgResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string"
+          }
+        }
+      },
+      "DeliveryManWeeklyTargetExplanationBody": {
+        "type": "object",
+        "required": [
+          "explanation"
+        ],
+        "properties": {
+          "explanation": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 4000
+          }
+        }
+      },
+      "DeliveryManWeeklyTargetResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Success"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "feature_enabled": {
+                "type": "boolean"
+              },
+              "enforcement_enabled": {
+                "type": "boolean"
+              },
+              "monitoring_only": {
+                "type": "boolean"
+              },
+              "timezone": {
+                "type": "string",
+                "example": "Asia/Jerusalem"
+              },
+              "week_key": {
+                "type": "string",
+                "example": "2026-W51"
+              },
+              "week_starts_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "week_ends_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "next_reset_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "target_deliveries": {
+                "type": "integer",
+                "example": 6
+              },
+              "completed_deliveries": {
+                "type": "integer"
+              },
+              "remaining_deliveries": {
+                "type": "integer"
+              },
+              "target_met": {
+                "type": "boolean"
+              },
+              "in_program": {
+                "type": "boolean"
+              },
+              "counting_this_week": {
+                "type": "boolean"
+              },
+              "grace": {
+                "type": "object",
+                "properties": {
+                  "first_counting_week_starts_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                }
+              },
+              "exempt_this_week": {
+                "type": "boolean"
+              },
+              "restriction": {
+                "type": "object",
+                "properties": {
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "restriction_type": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "locked_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  },
+                  "explanation_submitted": {
+                    "type": "boolean"
+                  },
+                  "explanation_submitted_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                }
+              },
+              "failed_week": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "week_key": {
+                    "type": "string"
+                  },
+                  "target_deliveries": {
+                    "type": "integer"
+                  },
+                  "completed_deliveries": {
+                    "type": "integer"
+                  },
+                  "period_starts_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "period_ends_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              },
+              "first_enforceable_week_starts_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            }
+          }
+        }
+      },
+      "DeliveryManMonthlyLeaderboardResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Success"
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Feature disabled or no zone",
+                "properties": {
+                  "feature_enabled": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "no_zone",
+                      "invalid_month"
+                    ]
+                  },
+                  "timezone": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Leaderboard off for zone",
+                "properties": {
+                  "feature_enabled": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "leaderboard_enabled": {
+                    "type": "boolean"
+                  },
+                  "zone_id": {
+                    "type": "integer"
+                  },
+                  "month_key": {
+                    "type": "string"
+                  },
+                  "timezone": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Active leaderboard",
+                "properties": {
+                  "feature_enabled": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "leaderboard_enabled": {
+                    "type": "boolean"
+                  },
+                  "bonus_enabled": {
+                    "type": "boolean"
+                  },
+                  "zone_id": {
+                    "type": "integer"
+                  },
+                  "month_key": {
+                    "type": "string",
+                    "example": "2026-01"
+                  },
+                  "month_starts_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "month_ends_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "timezone": {
+                    "type": "string"
+                  },
+                  "top_couriers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "rank": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "delivery_count": {
+                          "type": "integer"
+                        },
+                        "is_you": {
+                          "type": "boolean"
+                        },
+                        "winner_badge": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  },
+                  "self": {
+                    "type": "object",
+                    "properties": {
+                      "rank": {
+                        "type": "integer",
+                        "nullable": true
+                      },
+                      "delivery_count": {
+                        "type": "integer"
+                      },
+                      "leader_delivery_count": {
+                        "type": "integer"
+                      },
+                      "gap_to_first": {
+                        "type": "integer"
+                      },
+                      "in_program": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "bonus_amount_nis": {
+                    "type": "string",
+                    "example": "500.00"
+                  },
+                  "period_finalized": {
+                    "type": "boolean"
+                  },
+                  "winner_status": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "bonus_grant_status": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "previous_month": {
+                    "type": "object",
+                    "nullable": true,
+                    "properties": {
+                      "month_key": {
+                        "type": "string"
+                      },
+                      "self_rank": {
+                        "type": "integer",
+                        "nullable": true
+                      },
+                      "self_delivery_count": {
+                        "type": "integer"
+                      },
+                      "finalized": {
+                        "type": "boolean"
+                      },
+                      "winner_status": {
+                        "type": "string",
+                        "nullable": true
+                      }
+                    }
+                  },
+                  "refresh_hint": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "DeliveryManWeeklyHighlightsResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Success"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "feature_available": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": "string",
+                "example": "no_zone"
+              },
+              "timezone": {
+                "type": "string",
+                "example": "Asia/Jerusalem"
+              },
+              "highlight": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "internal_id": {
+                    "type": "integer"
+                  },
+                  "zone_id": {
+                    "type": "integer"
+                  },
+                  "week_key": {
+                    "type": "string"
+                  },
+                  "period_id": {
+                    "type": "integer"
+                  },
+                  "published_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  },
+                  "acknowledged": {
+                    "type": "boolean"
+                  },
+                  "acknowledged_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  },
+                  "metrics": {
+                    "type": "object",
+                    "properties": {
+                      "most_deliveries": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                          "courier_name": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "delivery_count": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "tie": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "fastest_delivery": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                          "courier_name": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "duration_seconds": {
+                            "type": "integer"
+                          },
+                          "distance_km": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "punch_card_achievers_count": {
+                        "type": "integer"
+                      }
+                    }
+                  },
+                  "broadcast_status": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "ChatUserInfo": {
         "type": "object",
         "properties": {
@@ -9655,7 +10109,7 @@
           "payment_method": {
             "type": "string",
             "example": "hyper_pay",
-            "description": "Must be hyper_pay for Hyp hosted checkout"
+            "description": "Must be `hyper_pay` for Hyp hosted checkout"
           },
           "callback": {
             "type": "string",
@@ -9673,14 +10127,13 @@
             "type": "string",
             "enum": [
               "redirect",
-              "embed",
-              "native_wallet"
+              "embed"
             ],
             "default": "redirect",
-            "description": "embed requires HYP_EMBED_CHECKOUT=1. native_wallet requires HYP_NATIVE_WALLET_CHECKOUT=1 and returns native_wallet_config."
+            "description": "`embed` requires server env HYP_EMBED_CHECKOUT=1; returns embedded_checkout_url"
           }
         },
-        "description": "Payment-first: include place-order fields without order_id."
+        "description": "Payment-first: include place-order fields (restaurant_id, cart, address, etc.) without order_id."
       },
       "ConsumerGeneratePaymentLinkResponse": {
         "type": "object",
@@ -9709,15 +10162,16 @@
             "type": "string",
             "enum": [
               "redirect",
-              "embed",
-              "native_wallet"
+              "embed"
             ]
           },
           "amount": {
-            "type": "number"
+            "type": "number",
+            "description": "Quoted or order amount (payment-first)"
           },
           "order_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Pending or linked order id when applicable"
           },
           "pending_order": {
             "type": "boolean"
@@ -9731,41 +10185,6 @@
           },
           "idempotent_replay": {
             "type": "boolean"
-          },
-          "native_wallet_config": {
-            "type": "object",
-            "description": "Present when checkout_mode is native_wallet",
-            "properties": {
-              "gateway": {
-                "type": "string",
-                "example": "hyp"
-              },
-              "gateway_merchant_id": {
-                "type": "string"
-              },
-              "google_pay_environment": {
-                "type": "string",
-                "enum": [
-                  "TEST",
-                  "PRODUCTION"
-                ]
-              },
-              "allowed_auth_methods": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "allowed_card_networks": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "next_step_native_wallet": {
-            "type": "string"
           }
         }
       },
@@ -11285,6 +11704,1140 @@
           }
         }
       },
+      "AdminSimpleMsgResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminDmWeeklyOverviewResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "current_week_key": {
+                "type": "string",
+                "example": "2026-W51"
+              },
+              "tracked_couriers": {
+                "type": "integer"
+              },
+              "target_met_count": {
+                "type": "integer"
+              },
+              "active_locked_couriers": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklySettingsGetResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "feature_enabled": {
+                "type": "boolean"
+              },
+              "enforcement_enabled": {
+                "type": "boolean"
+              },
+              "monitoring_only": {
+                "type": "boolean"
+              },
+              "target_deliveries": {
+                "type": "integer",
+                "enum": [
+                  5,
+                  6
+                ]
+              },
+              "timezone": {
+                "type": "string",
+                "example": "Asia/Jerusalem"
+              },
+              "next_reset_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "feature_activated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "settings_note": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklySettingsPatchBody": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "feature_enabled": {
+            "type": "boolean"
+          },
+          "enforcement_enabled": {
+            "type": "boolean"
+          },
+          "target_deliveries": {
+            "type": "integer",
+            "enum": [
+              5,
+              6
+            ]
+          }
+        }
+      },
+      "AdminDmWeeklySettingsPatchResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AdminDmWeeklySettingsGetResponse"
+          }
+        ],
+        "properties": {
+          "msg": {
+            "type": "string",
+            "example": "Settings updated"
+          }
+        }
+      },
+      "AdminDmWeeklyPerformanceListResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "period": {
+                "type": "object",
+                "properties": {
+                  "week_key": {
+                    "type": "string"
+                  },
+                  "week_starts_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "week_ends_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "target_deliveries": {
+                    "type": "integer"
+                  },
+                  "closed_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                }
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "delivery_man_id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "phone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "zone_id": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "zone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "completed_deliveries": {
+                      "type": "integer"
+                    },
+                    "target_deliveries": {
+                      "type": "integer"
+                    },
+                    "remaining_deliveries": {
+                      "type": "integer"
+                    },
+                    "target_met": {
+                      "type": "boolean"
+                    },
+                    "week_key": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              },
+              "page": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyLockedListResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "restriction_id": {
+                      "type": "integer"
+                    },
+                    "delivery_man_id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "phone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "failed_week_key": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "completed_deliveries": {
+                      "type": "integer"
+                    },
+                    "required_deliveries": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "explanation_text": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "explanation_submitted_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "locked_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              },
+              "page": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyExemptionListResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "delivery_man_id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "phone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "vacation",
+                        "reserve_duty"
+                      ]
+                    },
+                    "exempt_starts_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "exempt_ends_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "admin_notes": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "created_by_admin_id": {
+                      "type": "integer"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              },
+              "page": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyExemptionCreateBody": {
+        "type": "object",
+        "required": [
+          "delivery_man_id",
+          "reason",
+          "exempt_starts_at",
+          "exempt_ends_at"
+        ],
+        "properties": {
+          "delivery_man_id": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "vacation",
+              "reserve_duty"
+            ]
+          },
+          "exempt_starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "exempt_ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "admin_notes": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "AdminDmWeeklyExemptionCreateResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string",
+            "example": "Exemption created"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyPeriodHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "week_key": {
+                      "type": "string"
+                    },
+                    "week_starts_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "week_ends_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "target_deliveries": {
+                      "type": "integer"
+                    },
+                    "closed_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              },
+              "page": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyUnlockBody": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        }
+      },
+      "AdminDmMonthlyZoneRewardsResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "zone_id": {
+                  "type": "integer"
+                },
+                "zone_name": {
+                  "type": "string"
+                },
+                "leaderboard_enabled": {
+                  "type": "boolean"
+                },
+                "bonus_enabled": {
+                  "type": "boolean"
+                },
+                "bonus_amount_nis": {
+                  "type": "string",
+                  "example": "500.00"
+                },
+                "leaderboard_activated_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyZoneRewardPatchBody": {
+        "type": "object",
+        "properties": {
+          "leaderboard_enabled": {
+            "type": "boolean"
+          },
+          "bonus_enabled": {
+            "type": "boolean"
+          },
+          "bonus_amount_nis": {
+            "type": "string",
+            "example": "750.00"
+          }
+        }
+      },
+      "AdminDmMonthlyZoneRewardPatchResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string",
+            "example": "Saved"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "zone_id": {
+                "type": "integer"
+              },
+              "leaderboard_enabled": {
+                "type": "boolean"
+              },
+              "bonus_enabled": {
+                "type": "boolean"
+              },
+              "bonus_amount_nis": {
+                "type": "string"
+              },
+              "leaderboard_activated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyLeaderboardResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "period": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "zone_id": {
+                    "type": "integer"
+                  },
+                  "month_key": {
+                    "type": "string",
+                    "example": "2026-01"
+                  },
+                  "month_starts_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "month_ends_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "finalized_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  },
+                  "winner_status": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "bonus_enabled_snapshot": {
+                    "type": "boolean"
+                  },
+                  "bonus_amount_nis": {
+                    "type": "string"
+                  },
+                  "grant_status": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "leader_delivery_count": {
+                    "type": "integer"
+                  },
+                  "tied_first_count": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "delivery_man_id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "rank": {
+                      "type": "integer"
+                    },
+                    "completed_deliveries": {
+                      "type": "integer"
+                    },
+                    "is_winner": {
+                      "type": "boolean"
+                    },
+                    "winner_badge": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              },
+              "timezone": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyWinnersResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "period_id": {
+                      "type": "integer"
+                    },
+                    "zone_id": {
+                      "type": "integer"
+                    },
+                    "zone_name": {
+                      "type": "string"
+                    },
+                    "month_key": {
+                      "type": "string"
+                    },
+                    "winner_status": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "winning_delivery_count": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "bonus_amount_nis": {
+                      "type": "string"
+                    },
+                    "grant_status": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "winner_delivery_man_id": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "finalized_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyPendingRewardsResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "period_id": {
+                      "type": "integer"
+                    },
+                    "zone_id": {
+                      "type": "integer"
+                    },
+                    "zone_name": {
+                      "type": "string"
+                    },
+                    "month_key": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "delivery_man_id": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "courier_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "winning_delivery_count": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "bonus_amount_nis": {
+                      "type": "string"
+                    },
+                    "winner_status": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyApproveBody": {
+        "type": "object",
+        "properties": {
+          "delivery_man_id": {
+            "type": "integer",
+            "description": "Required when grant status is tie_pending_review"
+          },
+          "admin_notes": {
+            "type": "string"
+          },
+          "credit_now": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "AdminDmMonthlyGrantActionResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "wallet_transaction_id": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightWeeksResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "week_key": {
+                  "type": "string"
+                },
+                "week_starts_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "week_ends_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightSettingsResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "zone_id": {
+                  "type": "integer"
+                },
+                "zone_name": {
+                  "type": "string"
+                },
+                "auto_broadcast_enabled": {
+                  "type": "boolean"
+                },
+                "fastest_highlight_enabled": {
+                  "type": "boolean"
+                },
+                "highlights_activated_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightZonePatchBody": {
+        "type": "object",
+        "properties": {
+          "auto_broadcast_enabled": {
+            "type": "boolean"
+          },
+          "fastest_highlight_enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightZonePatchResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string",
+            "example": "Saved"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "zone_id": {
+                "type": "integer"
+              },
+              "auto_broadcast_enabled": {
+                "type": "boolean"
+              },
+              "fastest_highlight_enabled": {
+                "type": "boolean"
+              },
+              "highlights_activated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "period": {
+                "type": "object",
+                "properties": {
+                  "week_key": {
+                    "type": "string"
+                  },
+                  "week_starts_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "week_ends_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "closed_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                }
+              },
+              "snapshot": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "highlight_public_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "most_deliveries": {
+                    "type": "object",
+                    "properties": {
+                      "courier_name": {
+                        "type": "string",
+                        "nullable": true
+                      },
+                      "delivery_count": {
+                        "type": "integer",
+                        "nullable": true
+                      },
+                      "tie": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "fastest_delivery": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "skipped": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "courier_name": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "duration_seconds": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "distance_km": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "punch_card_achievers_count": {
+                    "type": "integer"
+                  },
+                  "broadcast_status": {
+                    "type": "string"
+                  },
+                  "broadcast_count": {
+                    "type": "integer"
+                  },
+                  "last_broadcast_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  },
+                  "published_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                }
+              },
+              "settings": {
+                "type": "object",
+                "properties": {
+                  "auto_broadcast_enabled": {
+                    "type": "boolean"
+                  },
+                  "fastest_highlight_enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightBroadcastBody": {
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "zone_id": {
+                      "type": "integer"
+                    },
+                    "week_key": {
+                      "type": "string"
+                    },
+                    "broadcast_status": {
+                      "type": "string"
+                    },
+                    "broadcast_count": {
+                      "type": "integer"
+                    },
+                    "last_broadcast_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "published_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
       "RestaurantPauseType": {
         "type": "string",
         "enum": [
@@ -11482,6 +13035,216 @@
             "type": "string",
             "format": "date-time",
             "example": "2026-11-25T14:00:05.123Z"
+          }
+        }
+      },
+      "OrderScheduleContract": {
+        "type": "object",
+        "description": "Shared scheduling metadata on admin alerts, admin/driver order APIs, and realtime payloads.",
+        "properties": {
+          "scheduled": {
+            "type": "boolean",
+            "description": "`orders.scheduled`"
+          },
+          "schedule_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "ISO-8601 UTC; customer-selected slot when scheduled"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Order placement time (ISO-8601 UTC)"
+          },
+          "is_preorder": {
+            "type": "boolean",
+            "description": "True when marketplace delivery preorder rules apply (`schedule_at` sufficiently after `created_at`)"
+          },
+          "schedule_timezone": {
+            "type": "string",
+            "example": "Asia/Jerusalem",
+            "description": "Business timezone used for `schedule_display`"
+          },
+          "schedule_display": {
+            "type": "string",
+            "nullable": true,
+            "example": "Sunday, 20/12/2026 at 19:30",
+            "description": "Human-readable slot in `schedule_timezone`; null when not a preorder banner case"
+          }
+        }
+      },
+      "AdminPendingOrderAlertItem": {
+        "type": "object",
+        "description": "One unchecked alert row; identical payload to Socket.IO `admin_incoming_order`.",
+        "required": [
+          "event_id",
+          "order_id",
+          "restaurant_id",
+          "restaurant_name",
+          "order_amount",
+          "order_type",
+          "order_status",
+          "scheduled",
+          "is_preorder",
+          "schedule_timezone"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "example": "admin_incoming_order:100201",
+            "description": "Dedupe key for modal queue and socket handlers"
+          },
+          "order_id": {
+            "type": "integer",
+            "example": 100201
+          },
+          "restaurant_id": {
+            "type": "integer"
+          },
+          "restaurant_name": {
+            "type": "string"
+          },
+          "order_amount": {
+            "type": "number"
+          },
+          "order_type": {
+            "type": "string",
+            "example": "delivery"
+          },
+          "payment_method": {
+            "type": "string",
+            "nullable": true
+          },
+          "order_status": {
+            "type": "string",
+            "example": "confirmed"
+          }
+        },
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OrderScheduleContract"
+          }
+        ]
+      },
+      "AdminIncomingOrderSocketPayload": {
+        "description": "Socket.IO event name `admin_incoming_order`. Room: `admin:notifications`. Same fields as AdminPendingOrderAlertItem.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AdminPendingOrderAlertItem"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "string",
+                "description": "String form on socket wire (admin poll uses number)"
+              }
+            }
+          }
+        ]
+      },
+      "AdminNewOrderAlertData": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Business setting `admin_order_notification`"
+          },
+          "new_order": {
+            "type": "integer",
+            "description": "Count of unchecked eligible marketplace orders"
+          },
+          "play_sound": {
+            "type": "boolean",
+            "description": "True when `new_order > 0` and notifications enabled"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "restaurant_order"
+            ],
+            "description": "Present when `enabled` is true"
+          },
+          "latest_order_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Newest unchecked order id, if any"
+          },
+          "latest_schedule": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderScheduleContract"
+              }
+            ]
+          },
+          "pending_alerts": {
+            "type": "array",
+            "maxItems": 25,
+            "items": {
+              "$ref": "#/components/schemas/AdminPendingOrderAlertItem"
+            }
+          }
+        }
+      },
+      "AdminNewOrderAlertResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/AdminNewOrderAlertData"
+          }
+        }
+      },
+      "AdminAcknowledgeOrderResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Acknowledged"
+          }
+        }
+      },
+      "DeliveryManSocketOrderRequestPayload": {
+        "type": "object",
+        "description": "Socket.IO event `order_request` — includes driver card fields plus OrderScheduleContract.",
+        "properties": {
+          "order_id": {
+            "type": "string"
+          },
+          "restaurant_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "order_amount": {
+            "type": "number"
+          },
+          "scheduled": {
+            "type": "boolean"
+          },
+          "schedule_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "is_preorder": {
+            "type": "boolean"
+          },
+          "schedule_timezone": {
+            "type": "string"
+          },
+          "schedule_display": {
+            "type": "string",
+            "nullable": true
           }
         }
       }
@@ -11778,6 +13541,62 @@
       },
       "ApiError500": {
         "description": "Server error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "status": false,
+              "msg": "Request failed"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing or invalid JWT",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "status": false,
+              "msg": "Unauthorized"
+            }
+          }
+        }
+      },
+      "ForbiddenSuperAdmin": {
+        "description": "Not a Super Admin",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "status": false,
+              "msg": "Forbidden"
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Validation or business rule failure",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "status": false,
+              "msg": "zone_id required"
+            }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "Internal server error",
         "content": {
           "application/json": {
             "schema": {
@@ -21447,46 +23266,8 @@
           }
         },
         "tags": [
-          "Consumer Digital Payment (HyperPay)",
           "Consumer Orders"
-        ],
-        "summary": "Attach verified paid checkout to existing unpaid order",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "order_id",
-                  "payment_request_id"
-                ],
-                "properties": {
-                  "order_id": {
-                    "oneOf": [
-                      {
-                        "type": "integer"
-                      },
-                      {
-                        "type": "string",
-                        "pattern": "^\\d+$"
-                      }
-                    ]
-                  },
-                  "payment_request_id": {
-                    "type": "string",
-                    "format": "uuid"
-                  }
-                }
-              }
-            }
-          }
-        }
+        ]
       }
     },
     "/consumer/order/complete-checkout-payment": {
@@ -21717,39 +23498,13 @@
           }
         },
         "tags": [
-          "Consumer Digital Payment (HyperPay)",
           "Consumer Orders"
-        ],
-        "summary": "Complete legacy payment-first checkout after HYP success",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "payment_request_id"
-                ],
-                "properties": {
-                  "payment_request_id": {
-                    "type": "string",
-                    "format": "uuid"
-                  }
-                }
-              }
-            }
-          }
-        }
+        ]
       }
     },
     "/consumer/order/generate-payment-link": {
       "post": {
-        "description": "Requires a logged-in **registered** customer (guest JWT is rejected).\n\nReturns `redirect_link` and `payment_request_id`. Optional `checkout_mode: embed` (server `HYP_EMBED_CHECKOUT=1`) adds `embedded_checkout_url`.\n\n**Payment-first:** omit `order_id`; send full checkout body + `hyper_pay`. Optional header `Idempotency-Key`.\n\n**B2:** pass `order_id` for an existing unpaid order.\n\nPoll `GET /consumer/order/payment-status` after Hyp — do not trust `flag=success` alone.\n\n**Payment-first (no order_id):** full checkout body + hyper_pay; may return order_id when pending-order checkout is enabled server-side.\n**B2:** pass order_id for unpaid order.\n**Embed:** checkout_mode embed when HYP_EMBED_CHECKOUT=1 — returns embedded_checkout_url; see GET /payment/hyperpay/embed.\n\n**Payment-first (no order_id):** full checkout body + hyper_pay; may return order_id when pending-order checkout is enabled server-side.\n**B2:** pass order_id for unpaid order.\n**Embed:** checkout_mode embed when HYP_EMBED_CHECKOUT=1 — returns embedded_checkout_url; see GET /payment/hyperpay/embed.\n****Native wallets:** checkout_mode native_wallet when HYP_NATIVE_WALLET_CHECKOUT=1 — returns native_wallet_config; POST /consumer/order/hyperpay/native-wallet with wallet_token.",
+        "description": "Requires a logged-in **registered** customer (guest JWT is rejected).\n\nCreates or reuses a row in `payment_requests` and returns `redirect_link` (`/payment/hyperpay/pay?payment_id=…` → 302 to Hyp).\n\n**Payment-first:** omit `order_id`; send full checkout body (same as place order). Optional header `Idempotency-Key`.\n\n**Embed (optional):** `checkout_mode: \"embed\"` when server `HYP_EMBED_CHECKOUT=1` — response includes `embedded_checkout_url` for WebView.\n\n**B2:** pass `order_id` for an existing unpaid order.\n\n`payment_method` must be `hyper_pay`. `callback` is app deep link or web URL (`flag=success|fail|pending`). Poll `GET /consumer/order/payment-status` after checkout.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
@@ -21766,14 +23521,33 @@
         ],
         "responses": {
           "200": {
-            "description": "Open `redirect_link` in WebView or browser.",
+            "description": "Open `redirect_link` and/or `embedded_checkout_url`. Poll payment-status after Hyp completes.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConsumerGeneratePaymentLinkResponse"
                 },
-                "example": {
-                  "redirect_link": "https://backend-prod.gizra.app/payment/hyperpay/pay?payment_id=550e8400-e29b-41d4-a716-446655440000"
+                "examples": {
+                  "redirect": {
+                    "value": {
+                      "redirect_link": "https://backend-prod.gizra.app/payment/hyperpay/pay?payment_id=550e8400-e29b-41d4-a716-446655440000",
+                      "payment_request_id": "550e8400-e29b-41d4-a716-446655440000",
+                      "checkout_mode": "redirect"
+                    }
+                  },
+                  "embed": {
+                    "value": {
+                      "redirect_link": "https://backend-prod.gizra.app/payment/hyperpay/pay?payment_id=550e8400-e29b-41d4-a716-446655440000",
+                      "payment_request_id": "550e8400-e29b-41d4-a716-446655440000",
+                      "embedded_checkout_url": "https://backend-prod.gizra.app/payment/hyperpay/embed?session=eyJ...",
+                      "checkout_mode": "embed",
+                      "order_id": "100042",
+                      "pending_order": true,
+                      "amount": 45.5,
+                      "checkout_flow": "payment_first",
+                      "next_step": "payment_only_then_backend_auto_activates"
+                    }
+                  }
                 }
               }
             }
@@ -21807,15 +23581,25 @@
             }
           },
           "403": {
-            "description": "Validation error",
+            "description": "Validation error or embedded checkout disabled",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
-                "example": {
-                  "status": false,
-                  "msg": "order_id is required"
+                "examples": {
+                  "embedDisabled": {
+                    "value": {
+                      "status": false,
+                      "msg": "Embedded checkout is not enabled on this server"
+                    }
+                  },
+                  "invalidMode": {
+                    "value": {
+                      "status": false,
+                      "msg": "Invalid checkout_mode"
+                    }
+                  }
                 }
               }
             }
@@ -21830,6 +23614,20 @@
                 "example": {
                   "status": false,
                   "msg": "Order not found or already paid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency-Key conflict (different checkout payload)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Idempotency-Key was already used with a different checkout payload"
                 }
               }
             }
@@ -21855,7 +23653,7 @@
         "tags": [
           "Consumer Digital Payment (HyperPay)"
         ],
-        "summary": "Create HyperPay checkout URL for an unpaid order",
+        "summary": "Create HyperPay checkout session (redirect and/or embed)",
         "security": [
           {
             "bearerAuth": []
@@ -21868,76 +23666,274 @@
               "schema": {
                 "$ref": "#/components/schemas/ConsumerGeneratePaymentLinkRequest"
               },
-              "example": {
-                "order_id": 100001,
-                "payment_method": "hyper_pay",
-                "callback": "myapp://payment-result",
-                "payment_platform": "app"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/consumer/order/payment-status": {
-      "get": {
-        "tags": [
-          "Consumer Digital Payment (HyperPay)"
-        ],
-        "summary": "Checkout payment lifecycle status",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "payment_request_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Status envelope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "boolean"
-                    },
-                    "payment_request_id": {
-                      "type": "string"
-                    },
-                    "payment_status": {
-                      "type": "string",
-                      "enum": [
-                        "awaiting_payment",
-                        "unresolved",
-                        "failed",
-                        "paid_processing",
-                        "confirmed"
-                      ]
-                    },
-                    "order_id": {
-                      "type": "string",
-                      "nullable": true
-                    },
-                    "message": {
-                      "type": "string"
-                    }
+              "examples": {
+                "paymentFirstEmbed": {
+                  "summary": "Payment-first with embedded checkout",
+                  "value": {
+                    "restaurant_id": 4,
+                    "payment_method": "hyper_pay",
+                    "checkout_mode": "embed",
+                    "callback": "gizra://payment-result",
+                    "payment_platform": "app",
+                    "order_type": "delivery",
+                    "distance": 2.5,
+                    "delivery_address_id": 12
+                  }
+                },
+                "orderFirstRedirect": {
+                  "summary": "B2 — existing unpaid order",
+                  "value": {
+                    "order_id": 100001,
+                    "payment_method": "hyper_pay",
+                    "callback": "myapp://payment-result",
+                    "payment_platform": "app"
                   }
                 }
               }
             }
           }
         }
+      }
+    },
+    "/consumer/order/hyperpay/native-wallet": {
+      "post": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "msg": "Payment successful",
+                  "payment_request_id": 1,
+                  "payment_status": "confirmed",
+                  "order_id": 1
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "msg": {
+                      "type": "string",
+                      "example": "Payment successful"
+                    },
+                    "payment_request_id": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "payment_status": {
+                      "type": "string",
+                      "example": "confirmed"
+                    },
+                    "order_id": {
+                      "type": "number",
+                      "example": 1
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "msg": "Payment successful",
+                    "payment_request_id": 1,
+                    "payment_status": "confirmed",
+                    "order_id": 1
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment Required"
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Consumer Orders"
+        ]
+      }
+    },
+    "/consumer/order/payment-status": {
+      "get": {
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Consumer Orders"
+        ]
       }
     },
     "/consumer/order/track": {
@@ -22081,7 +24077,6 @@
           }
         },
         "tags": [
-          "Consumer Digital Payment (HyperPay)",
           "Consumer Orders"
         ],
         "security": [
@@ -31815,46 +33810,6 @@
         }
       }
     },
-    "/payment/hyperpay/embed": {
-      "get": {
-        "summary": "Embedded HyperPay checkout (HTML + iframe)",
-        "description": "Public page: validates `session` from `embedded_checkout_url`, renders Hyp iframe. Poll payment-status from the app after pay.",
-        "tags": [
-          "Consumer Digital Payment (HyperPay)"
-        ],
-        "parameters": [
-          {
-            "name": "session",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Signed checkout session from embedded_checkout_url"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "HTML checkout wrapper with Hyp iframe"
-          },
-          "400": {
-            "description": "Missing session"
-          },
-          "403": {
-            "description": "Invalid session"
-          },
-          "404": {
-            "description": "Not found or embed disabled"
-          },
-          "409": {
-            "description": "Payment already completed"
-          },
-          "410": {
-            "description": "Session expired or payment superseded"
-          }
-        }
-      }
-    },
     "/payment/hyperpay/pay": {
       "get": {
         "description": "Public endpoint. Validates unpaid `payment_requests` row, signs request with HyperPay, responds **302** to `https://pay.hyp.co.il/p/…`.\n\nMobile apps usually receive this URL as `redirect_link` from generate-payment-link.",
@@ -31970,6 +33925,218 @@
           "description": "Same backend host as the API (no /api prefix). Set env API_PUBLIC_URL to this host for HyperPay Success/Error URLs."
         }
       ]
+    },
+    "/payment/hyperpay/embed": {
+      "get": {
+        "description": "Public HTTPS page that validates a short-lived `session` token from `embedded_checkout_url`, signs Hyp APISign server-side, and renders an iframe to `https://pay.hyp.co.il/p/…`. Requires `HYP_EMBED_CHECKOUT=1` when the session was minted. Does not expose API credentials. Success/failure still handled by `/payment/hyperpay/success` and `/failed` — poll `GET /api/consumer/order/payment-status` from the app.",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Signed checkout session from `embedded_checkout_url`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML wrapper with Hyp payment iframe (RTL Hebrew UI shell)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing session — HTML error page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing authentication token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid session — HTML error page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Embed disabled or payment not found — HTML error page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Payment already completed — HTML error page"
+          },
+          "410": {
+            "description": "Expired session or superseded payment — HTML error page"
+          },
+          "500": {
+            "description": "Hyp signing error — HTML error page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Embedded HyperPay checkout (HTML + iframe)",
+        "tags": [
+          "Consumer Digital Payment (HyperPay)"
+        ]
+      },
+      "servers": [
+        {
+          "url": "/",
+          "description": "Same backend host as the API (no /api prefix)."
+        }
+      ]
+    },
+    "/payment/hyperpay/embed-dev-launcher": {
+      "get": {
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing authentication token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
     },
     "/consumer/config/place-autocomplete": {
       "get": {
@@ -32587,141 +34754,6 @@
           },
           "400": {
             "description": "Invalid signature"
-          }
-        }
-      }
-    },
-    "/consumer/order/hyperpay/native-wallet": {
-      "post": {
-        "tags": [
-          "Consumer Digital Payment (HyperPay)"
-        ],
-        "summary": "Submit native Google Pay / Apple Pay wallet token (Hyp Soft API)",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Strongly recommended. Retries with the same key return the original outcome without a second charge."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "payment_request_id",
-                  "wallet_type",
-                  "wallet_token"
-                ],
-                "properties": {
-                  "payment_request_id": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "wallet_type": {
-                    "type": "string",
-                    "enum": [
-                      "google_pay",
-                      "apple_pay"
-                    ]
-                  },
-                  "wallet_token": {
-                    "type": "string",
-                    "description": "JSON string: Google Pay PaymentData object, or Apple Pay `{\"paymentData\":{...}}` per Hyp native PDF."
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Payment confirmed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "boolean"
-                    },
-                    "payment_status": {
-                      "type": "string",
-                      "enum": [
-                        "confirmed"
-                      ]
-                    },
-                    "payment_request_id": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "order_id": {
-                      "type": "string",
-                      "nullable": true
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "402": {
-            "description": "Declined or invalid wallet payment",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "boolean"
-                    },
-                    "payment_status": {
-                      "type": "string",
-                      "enum": [
-                        "failed"
-                      ]
-                    },
-                    "msg": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Unresolved payment — poll payment-status; do not resubmit token until resolved",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "boolean"
-                    },
-                    "payment_status": {
-                      "type": "string",
-                      "enum": [
-                        "unresolved"
-                      ]
-                    },
-                    "msg": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
           }
         }
       }

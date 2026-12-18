@@ -15,7 +15,8 @@ export type WhatsappMessageType =
   | 'super_admin_stuck_order'
   | 'driver_order_request'
   | 'restaurant_daily_sales'
-  | 'restaurant_pos_unacked_escalation';
+  | 'restaurant_pos_unacked_escalation'
+  | 'app_store_review';
 
 export type WhatsappLocale = 'he' | 'en';
 
@@ -33,6 +34,7 @@ export const MARKETING_MESSAGE_TYPES: ReadonlySet<WhatsappMessageType> = new Set
   'abandoned_cart',
   'coupon_winner',
   'marketing_broadcast',
+  'app_store_review',
 ]);
 
 export const TRANSACTIONAL_MESSAGE_TYPES: ReadonlySet<WhatsappMessageType> = new Set([

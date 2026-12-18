@@ -748,6 +748,17 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
       });
 
       if (status === 'delivered') {
+        const { creditWeeklyDeliveryIfEligible } = await import(
+          '../../utils/deliveryman/weeklyTarget/credits'
+        );
+        await creditWeeklyDeliveryIfEligible(tx, row);
+        const { creditMonthlyDeliveryIfEligible } = await import(
+          '../../utils/deliveryman/monthlyLeaderboard/credits'
+        );
+        await creditMonthlyDeliveryIfEligible(tx, row);
+      }
+
+      if (status === 'delivered') {
         await tx.restaurants.update({
           where: { id: BigInt(Number(row.restaurant_id)) },
           data: { order_count: { increment: 1 }, updated_at: now },

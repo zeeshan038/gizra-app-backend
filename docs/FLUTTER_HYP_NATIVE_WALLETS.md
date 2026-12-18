@@ -305,6 +305,8 @@ if (pay.statusCode == 409 && pay.body['payment_status'] == 'unresolved') {
 
 ## Hybrid: wallets + card
 
+**UX split (intentional):** tap **Google Pay / Apple Pay** → `checkout_mode: native_wallet` → native sheet only. Tap **Place order** with HYP (card) → `checkout_mode: embed` → WebView (“Complete payment”). A WebView after Place order is **not** a wallet bug.
+
 | Method | Implementation |
 |--------|----------------|
 | Google / Apple Pay | Native buttons → `hyperpay/native-wallet` |
@@ -321,8 +323,25 @@ if (pay.statusCode == 409 && pay.body['payment_status'] == 'unresolved') {
 - [ ] Handle **402**, **409 unresolved**, poll until `confirmed` or `failed`  
 - [ ] Double-tap wallet button — single charge / idempotent **200**  
 - [ ] Android TEST vs PRODUCTION matches `google_pay_environment`  
-- [ ] iOS Apple Pay certificate per Hyp PDF  
+- [ ] iOS Apple Pay certificate per Hyp PDF (API does **not** send `apple_pay_merchant_id` yet — hide button until PassKit + Hyp CSR/certs are in the app)  
 - [ ] No WebView on wallet path  
+
+### Android smoke test (one Google Pay tap, debug build)
+
+1. Checkout with HYP selected; use the **Google Pay** button — **not** Place order.  
+2. In logcat / `flutter run`, capture (tokens are already redacted in app logs):
+   - `[HYP checkout] checkout_mode=native_wallet native_wallet_config=true opens_webview=false http=200 payment_request_id=…`
+   - `[HYP wallet submit] wallet_type=google_pay payment_request_id=… wallet_token=(redacted) http=… payment_status=…`
+   - Response line for `POST /consumer/order/hyperpay/native-wallet` (status only; **never** paste `wallet_token`).
+
+| `native-wallet` HTTP | Meaning |
+|----------------------|---------|
+| **200** + `payment_status: confirmed` + `order_id` | Charge succeeded |
+| **402** | Declined |
+| **409** + `unresolved` | Hyp/timeout ambiguous — poll `payment-status`; do not submit a new token |
+| **403** | Native wallet off on server or validation failed |
+
+Share status code + JSON body (redact secrets) with backend if charge fails.
 
 ---
 

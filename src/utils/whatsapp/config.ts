@@ -42,6 +42,11 @@ export function isWhatsappCouponEnabled(): boolean {
   return isWhatsappMasterEnabled() && envFlag('WHATSAPP_COUPON_ENABLED', false);
 }
 
+/** Post-delivery app store review WhatsApp (also requires admin panel toggle). */
+export function isWhatsappAppReviewEnvEnabled(): boolean {
+  return isWhatsappMasterEnabled() && envFlag('WHATSAPP_APP_REVIEW_ENABLED', false);
+}
+
 /** WhatsApp to restaurant on new order (pending acceptance). */
 export function isWhatsappRestaurantNewOrderEnabled(): boolean {
   return isWhatsappMasterEnabled() && envFlag('WHATSAPP_RESTAURANT_NEW_ORDER_ENABLED', false);
@@ -202,6 +207,10 @@ const CONTENT_SID_ENV: Record<WhatsappMessageType, Record<WhatsappLocale, string
   restaurant_pos_unacked_escalation: {
     he: 'TWILIO_CONTENT_SID_POS_UNACKED_ESCALATION_HE',
     en: 'TWILIO_CONTENT_SID_POS_UNACKED_ESCALATION_EN',
+  },
+  app_store_review: {
+    he: 'TWILIO_CONTENT_SID_APP_STORE_REVIEW_HE',
+    en: 'TWILIO_CONTENT_SID_APP_STORE_REVIEW_EN',
   },
 };
 

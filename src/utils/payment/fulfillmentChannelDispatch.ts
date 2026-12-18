@@ -47,6 +47,8 @@ async function runSocketChannel(payload: NewOrderPushPayload): Promise<void> {
     schedule_at: payload.schedule_at,
     reminder: payload.reminder,
   });
+  const { emitAdminIncomingOrderById } = await import('../admin/orders/adminIncomingOrderEmit');
+  await emitAdminIncomingOrderById(payload.order_id);
 }
 
 async function runCustomerOrderNotificationLeg(orderId: string): Promise<void> {

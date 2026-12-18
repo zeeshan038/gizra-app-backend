@@ -16,7 +16,7 @@ Bare `npx prisma migrate deploy` on the host may install **Prisma 8**, which rej
 
 ```sh
 cd ~/gizra-dev   # gizra-backend checkout on server
-npm run deploy:dev          # preferred — migrate runs inside Docker (Prisma 5)
+npm run deploy:dev          
 ```
 
 Host-only migrate (requires `npm ci` once, or use pinned CLI):

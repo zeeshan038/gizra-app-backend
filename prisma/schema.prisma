@@ -2129,6 +2129,249 @@ model zones {
   road_distance_multiplier             Float?                 @default(1.25)
 }
 
+/// Israel calendar week (Sun 00:00 – next Sun 00:00). `target_deliveries` snapshotted at period open.
+model dm_weekly_periods {
+  id                BigInt    @id @default(autoincrement())
+  week_key          String    @unique @db.VarChar(16)
+  week_starts_at    DateTime  @db.Timestamptz(6)
+  week_ends_at      DateTime  @db.Timestamptz(6)
+  target_deliveries Int
+  closed_at         DateTime? @db.Timestamptz(6)
+  created_at        DateTime? @db.Timestamptz(6)
+  updated_at        DateTime? @db.Timestamptz(6)
+
+  performances   dm_weekly_performance[]
+  credits        dm_weekly_delivery_credits[]
+  restrictions   dm_operational_restrictions[]
+}
+
+/// One row per courier per week (counts finalized on period close).
+model dm_weekly_performance {
+  id                BigInt    @id @default(autoincrement())
+  period_id         BigInt
+  delivery_man_id   BigInt
+  delivery_count    Int       @default(0)
+  target_deliveries Int
+  target_met        Boolean   @default(false)
+  finalized_at      DateTime? @db.Timestamptz(6)
+  created_at        DateTime? @db.Timestamptz(6)
+  updated_at        DateTime? @db.Timestamptz(6)
+
+  period dm_weekly_periods @relation(fields: [period_id], references: [id], onDelete: Cascade)
+
+  @@unique([period_id, delivery_man_id], map: "dm_weekly_performance_period_dm_unique")
+  @@index([delivery_man_id], map: "dm_weekly_performance_delivery_man_id_index")
+}
+
+/// Exactly one performance credit per order globally.
+model dm_weekly_delivery_credits {
+  id              BigInt   @id @default(autoincrement())
+  order_id        BigInt   @unique(map: "dm_weekly_delivery_credits_order_id_unique")
+  delivery_man_id BigInt
+  period_id       BigInt
+  delivered_at    DateTime @db.Timestamptz(6)
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  period dm_weekly_periods @relation(fields: [period_id], references: [id], onDelete: Cascade)
+
+  @@index([period_id, delivery_man_id], map: "dm_weekly_delivery_credits_period_dm_index")
+}
+
+/// Weekly punch-card lock (separate from delivery_men.status).
+model dm_operational_restrictions {
+  id                       BigInt    @id @default(autoincrement())
+  delivery_man_id          BigInt
+  restriction_type         String    @db.VarChar(64)
+  period_id                BigInt?
+  active                   Boolean   @default(true)
+  locked_at                DateTime  @db.Timestamptz(6)
+  explanation_text         String?
+  explanation_submitted_at DateTime? @db.Timestamptz(6)
+  unlocked_at              DateTime? @db.Timestamptz(6)
+  unlocked_by_admin_id     BigInt?
+  unlock_reason            String?
+  created_at               DateTime? @db.Timestamptz(6)
+  updated_at               DateTime? @db.Timestamptz(6)
+
+  period dm_weekly_periods? @relation(fields: [period_id], references: [id], onDelete: SetNull)
+  events dm_restriction_events[]
+
+  @@unique([delivery_man_id, restriction_type, period_id], map: "dm_operational_restrictions_dm_type_period_unique")
+  @@index([delivery_man_id, active], map: "dm_operational_restrictions_dm_active_index")
+}
+
+model dm_restriction_events {
+  id              BigInt    @id @default(autoincrement())
+  restriction_id  BigInt?
+  delivery_man_id BigInt
+  event_type      String    @db.VarChar(64)
+  actor_type      String    @db.VarChar(32)
+  actor_id        BigInt?
+  notes           String?
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+
+  restriction dm_operational_restrictions? @relation(fields: [restriction_id], references: [id], onDelete: SetNull)
+
+  @@index([delivery_man_id], map: "dm_restriction_events_delivery_man_id_index")
+}
+
+/// Vacation / reserve duty — does not auto-unlock active restrictions.
+model dm_weekly_exemptions {
+  id                    BigInt    @id @default(autoincrement())
+  delivery_man_id       BigInt
+  reason                String    @db.VarChar(64)
+  exempt_starts_at      DateTime  @db.Timestamptz(6)
+  exempt_ends_at        DateTime  @db.Timestamptz(6)
+  admin_notes           String?
+  created_by_admin_id   BigInt
+  created_at            DateTime? @db.Timestamptz(6)
+  updated_at            DateTime? @db.Timestamptz(6)
+
+  @@index([delivery_man_id], map: "dm_weekly_exemptions_delivery_man_id_index")
+  @@index([exempt_starts_at, exempt_ends_at], map: "dm_weekly_exemptions_range_index")
+}
+
+/// Per-zone monthly leaderboard / bonus toggles (automation off by default).
+model dm_zone_monthly_reward_settings {
+  id                     BigInt    @id @default(autoincrement())
+  zone_id                BigInt    @unique(map: "dm_zone_monthly_reward_settings_zone_unique")
+  leaderboard_enabled    Boolean   @default(false)
+  bonus_enabled          Boolean   @default(false)
+  bonus_amount_nis       Decimal   @default(0.00) @db.Decimal(12, 2)
+  leaderboard_activated_at DateTime? @db.Timestamptz(6)
+  created_at             DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime  @default(now()) @db.Timestamptz(6)
+}
+
+/// Israel calendar month competition snapshot per zone (`month_key` = YYYY-MM).
+model dm_monthly_zone_periods {
+  id                           BigInt    @id @default(autoincrement())
+  zone_id                      BigInt
+  month_key                    String    @db.VarChar(7)
+  month_starts_at              DateTime  @db.Timestamptz(6)
+  month_ends_at                DateTime  @db.Timestamptz(6)
+  leaderboard_enabled_snapshot Boolean   @default(false)
+  bonus_enabled_snapshot       Boolean   @default(false)
+  bonus_amount_nis_snapshot    Decimal   @default(0.00) @db.Decimal(12, 2)
+  finalized_at                 DateTime? @db.Timestamptz(6)
+  winner_status                String?   @db.VarChar(32)
+  created_at                   DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                   DateTime  @default(now()) @db.Timestamptz(6)
+
+  credits   dm_monthly_delivery_credits[]
+  rankings  dm_monthly_zone_rankings[]
+  bonus_grant dm_monthly_bonus_grants?
+
+  @@unique([zone_id, month_key], map: "dm_monthly_zone_periods_zone_month_unique")
+  @@index([month_ends_at], map: "dm_monthly_zone_periods_month_ends_index")
+}
+
+/// One leaderboard credit per order (zone at delivery time). Independent of weekly feature.
+model dm_monthly_delivery_credits {
+  id              BigInt   @id @default(autoincrement())
+  order_id        BigInt   @unique(map: "dm_monthly_delivery_credits_order_id_unique")
+  delivery_man_id BigInt
+  zone_id         BigInt
+  period_id       BigInt
+  delivered_at    DateTime @db.Timestamptz(6)
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  period dm_monthly_zone_periods @relation(fields: [period_id], references: [id], onDelete: Cascade)
+
+  @@index([period_id, delivery_man_id], map: "dm_monthly_delivery_credits_period_dm_index")
+  @@index([zone_id, delivered_at], map: "dm_monthly_delivery_credits_zone_delivered_index")
+}
+
+/// Finalized monthly ranks per zone period.
+model dm_monthly_zone_rankings {
+  id              BigInt   @id @default(autoincrement())
+  period_id       BigInt
+  delivery_man_id BigInt
+  delivery_count  Int      @default(0)
+  rank            Int
+  is_tied_first   Boolean  @default(false)
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  period dm_monthly_zone_periods @relation(fields: [period_id], references: [id], onDelete: Cascade)
+
+  @@unique([period_id, delivery_man_id], map: "dm_monthly_zone_rankings_period_dm_unique")
+  @@index([period_id, rank], map: "dm_monthly_zone_rankings_period_rank_index")
+}
+
+/// One bonus workflow per zone-month; idempotent credit via status + idempotency_key.
+model dm_monthly_bonus_grants {
+  id                     BigInt    @id @default(autoincrement())
+  period_id              BigInt    @unique(map: "dm_monthly_bonus_grants_period_unique")
+  delivery_man_id        BigInt?
+  winning_delivery_count Int?
+  bonus_amount_nis       Decimal   @db.Decimal(12, 2)
+  status                 String    @db.VarChar(32)
+  idempotency_key        String    @unique(map: "dm_monthly_bonus_grants_idempotency_unique") @db.VarChar(64)
+  approved_by_admin_id   BigInt?
+  approved_at            DateTime? @db.Timestamptz(6)
+  credited_at            DateTime? @db.Timestamptz(6)
+  wallet_transaction_id  BigInt?
+  admin_notes            String?
+  created_at             DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime  @default(now()) @db.Timestamptz(6)
+
+  period dm_monthly_zone_periods @relation(fields: [period_id], references: [id], onDelete: Cascade)
+}
+
+/// Per-zone weekly highlights broadcast toggles (auto OFF by default).
+model dm_zone_weekly_highlight_settings {
+  id                         BigInt    @id @default(autoincrement())
+  zone_id                    BigInt    @unique(map: "dm_zone_weekly_highlight_settings_zone_unique")
+  auto_broadcast_enabled     Boolean   @default(false)
+  fastest_highlight_enabled  Boolean   @default(false)
+  highlights_activated_at    DateTime? @db.Timestamptz(6)
+  created_at                 DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime  @default(now()) @db.Timestamptz(6)
+}
+
+/// Snapshot of weekly zone highlights after Israel week close (unique per zone + period).
+model dm_weekly_zone_highlights {
+  id                         BigInt    @id @default(autoincrement())
+  zone_id                    BigInt
+  period_id                  BigInt
+  week_key                   String    @db.VarChar(16)
+  highlight_public_id        String    @unique(map: "dm_weekly_zone_highlights_public_id_unique") @db.VarChar(36)
+  most_deliveries_dm_id      BigInt?
+  most_deliveries_count      Int?
+  most_deliveries_tie        Boolean   @default(false)
+  fastest_order_id           BigInt?
+  fastest_dm_id              BigInt?
+  fastest_duration_seconds   Int?
+  fastest_distance_km        Decimal?  @db.Decimal(8, 3)
+  fastest_highlight_skipped  Boolean   @default(false)
+  punch_card_achievers_count Int       @default(0)
+  calculated_at              DateTime  @db.Timestamptz(6)
+  published_at               DateTime? @db.Timestamptz(6)
+  broadcast_status           String    @default("calculated") @db.VarChar(32)
+  auto_broadcasted           Boolean   @default(false)
+  last_broadcast_at          DateTime? @db.Timestamptz(6)
+  last_broadcast_by_admin_id BigInt?
+  broadcast_count            Int       @default(0)
+  created_at                 DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime  @default(now()) @db.Timestamptz(6)
+
+  acknowledgements dm_weekly_highlight_acknowledgements[]
+
+  @@unique([zone_id, period_id], map: "dm_weekly_zone_highlights_zone_period_unique")
+  @@index([week_key], map: "dm_weekly_zone_highlights_week_key_index")
+}
+
+model dm_weekly_highlight_acknowledgements {
+  id              BigInt   @id @default(autoincrement())
+  highlight_id    BigInt
+  delivery_man_id BigInt
+  acknowledged_at DateTime @default(now()) @db.Timestamptz(6)
+
+  highlight dm_weekly_zone_highlights @relation(fields: [highlight_id], references: [id], onDelete: Cascade)
+
+  @@unique([highlight_id, delivery_man_id], map: "dm_weekly_highlight_ack_dm_unique")
+}
+
 enum advertisements_add_type {
   video_promotion
   restaurant_promotion

@@ -1,0 +1,367 @@
+{
+  "tags": [
+    {
+      "name": "Admin Order Alerts",
+      "description": "Super Admin panel incoming-order alerts (sound + modal). **Poll:** `GET /admin/orders/new-order-alert`. **Realtime:** Socket.IO event `admin_incoming_order` on room `admin:notifications` (same payload shape as `pending_alerts[]` items). Connect with admin JWT (`role_id` + `admins` row). **Ack:** `POST /admin/orders/{orderId}/acknowledge` or open order detail — does **not** bulk-clear on list. Scheduling fields use shared `OrderScheduleContract` (`is_preorder` = marketplace delivery preorder per `isMarketplaceDeliveryPreorder`, display in business TZ)."
+    },
+    {
+      "name": "Delivery Man Orders",
+      "description": "Driver order cards and detail include `OrderScheduleContract` fields (`is_preorder`, `schedule_display`, …). Socket event `order_request` uses the same scheduling keys on the payload — refetch `GET /delivery-man/orders/latest` after the event. See `docs/FLUTTER_DRIVER_SCHEDULED_BANNER.md`."
+    }
+  ],
+  "paths": {
+    "/admin/orders/new-order-alert": {
+      "get": {
+        "summary": "Poll unchecked marketplace orders (alert fallback)",
+        "description": "Used when Socket.IO is disconnected and as initial bootstrap. Respects business setting `admin_order_notification`. When disabled, returns `enabled: false` and zero counts. When enabled, counts orders matching unchecked marketplace alert rules (not schedule-window gated). Returns at most **25** newest rows in `pending_alerts` (same shape as socket `admin_incoming_order`). Does **not** set `orders.checked`.",
+        "tags": ["Admin Order Alerts"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": false,
+        "responses": {
+          "200": {
+            "description": "Alert state",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminNewOrderAlertResponse" },
+                "examples": {
+                  "notifications_off": {
+                    "summary": "Global admin order notification disabled",
+                    "value": {
+                      "status": true,
+                      "data": {
+                        "enabled": false,
+                        "new_order": 0,
+                        "play_sound": false
+                      }
+                    }
+                  },
+                  "with_preorder": {
+                    "summary": "Unchecked orders including scheduled preorder",
+                    "value": {
+                      "status": true,
+                      "data": {
+                        "enabled": true,
+                        "new_order": 2,
+                        "latest_order_id": 100201,
+                        "latest_schedule": {
+                          "scheduled": true,
+                          "schedule_at": "2026-12-20T17:30:00.000Z",
+                          "created_at": "2026-12-18T10:15:00.000Z",
+                          "is_preorder": true,
+                          "schedule_timezone": "Asia/Jerusalem",
+                          "schedule_display": "Sunday, 20/12/2026 at 19:30"
+                        },
+                        "play_sound": true,
+                        "type": "restaurant_order",
+                        "pending_alerts": [
+                          {
+                            "event_id": "admin_incoming_order:100201",
+                            "order_id": 100201,
+                            "restaurant_id": 5,
+                            "restaurant_name": "Quatta Cafe",
+                            "order_amount": 89.5,
+                            "order_type": "delivery",
+                            "payment_method": "cash_on_delivery",
+                            "order_status": "confirmed",
+                            "scheduled": true,
+                            "schedule_at": "2026-12-20T17:30:00.000Z",
+                            "created_at": "2026-12-18T10:15:00.000Z",
+                            "is_preorder": true,
+                            "schedule_timezone": "Asia/Jerusalem",
+                            "schedule_display": "Sunday, 20/12/2026 at 19:30"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/admin/orders/{orderId}/acknowledge": {
+      "post": {
+        "summary": "Mark one order alert as seen",
+        "description": "Sets `orders.checked = true` for the given order only (modal close without opening detail). Idempotent for already-checked orders. Opening **GET** `/admin/orders/{orderId}` also marks checked. Listing **GET** `/admin/orders` does **not** bulk-acknowledge.",
+        "tags": ["Admin Order Alerts"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "minimum": 1 },
+            "description": "Gizra `orders.id`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order marked checked",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminAcknowledgeOrderResponse" },
+                "example": { "status": true, "msg": "Acknowledged" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid order id or not acknowledgeable",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "example": { "status": false, "msg": "Invalid order id" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "Order not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "example": { "status": false, "msg": "Order not found" }
+              }
+            }
+          },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/admin/orders": {
+      "get": {
+        "description": "Paginated admin order list. Each row includes **OrderScheduleContract** fields (`scheduled`, `schedule_at`, `is_preorder`, `schedule_display`, …). Does **not** set `orders.checked` when the list is opened."
+      }
+    },
+    "/admin/orders/{orderId}": {
+      "get": {
+        "description": "Order detail for the admin panel. Response includes **OrderScheduleContract** fields. Opening detail marks `orders.checked = true` for this order."
+      }
+    },
+    "/delivery-man/orders/latest": {
+      "get": {
+        "description": "Incoming order request cards. Each item is `DeliveryManOrderSummary` plus **OrderScheduleContract** (`is_preorder`, `schedule_display`, …). On Socket event `order_request`, refetch this endpoint."
+      }
+    },
+    "/delivery-man/orders/active": {
+      "get": {
+        "description": "Active delivery cards — same scheduling fields as `/delivery-man/orders/latest`."
+      }
+    },
+    "/delivery-man/orders/{id}": {
+      "get": {
+        "description": "Order request / active delivery screen. Detail object includes **OrderScheduleContract** fields for scheduled preorders."
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Unauthorized": {
+        "description": "Missing or invalid JWT",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" },
+            "example": { "status": false, "msg": "Unauthorized" }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "Internal server error",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" },
+            "example": { "status": false, "msg": "Request failed" }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean", "example": false },
+          "msg": { "type": "string" }
+        }
+      },
+      "OrderScheduleContract": {
+        "type": "object",
+        "description": "Shared scheduling metadata on admin alerts, admin/driver order APIs, and realtime payloads.",
+        "properties": {
+          "scheduled": {
+            "type": "boolean",
+            "description": "`orders.scheduled`"
+          },
+          "schedule_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "ISO-8601 UTC; customer-selected slot when scheduled"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Order placement time (ISO-8601 UTC)"
+          },
+          "is_preorder": {
+            "type": "boolean",
+            "description": "True when marketplace delivery preorder rules apply (`schedule_at` sufficiently after `created_at`)"
+          },
+          "schedule_timezone": {
+            "type": "string",
+            "example": "Asia/Jerusalem",
+            "description": "Business timezone used for `schedule_display`"
+          },
+          "schedule_display": {
+            "type": "string",
+            "nullable": true,
+            "example": "Sunday, 20/12/2026 at 19:30",
+            "description": "Human-readable slot in `schedule_timezone`; null when not a preorder banner case"
+          }
+        }
+      },
+      "AdminPendingOrderAlertItem": {
+        "type": "object",
+        "description": "One unchecked alert row; identical payload to Socket.IO `admin_incoming_order`.",
+        "required": [
+          "event_id",
+          "order_id",
+          "restaurant_id",
+          "restaurant_name",
+          "order_amount",
+          "order_type",
+          "order_status",
+          "scheduled",
+          "is_preorder",
+          "schedule_timezone"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "example": "admin_incoming_order:100201",
+            "description": "Dedupe key for modal queue and socket handlers"
+          },
+          "order_id": { "type": "integer", "example": 100201 },
+          "restaurant_id": { "type": "integer" },
+          "restaurant_name": { "type": "string" },
+          "order_amount": { "type": "number" },
+          "order_type": { "type": "string", "example": "delivery" },
+          "payment_method": { "type": "string", "nullable": true },
+          "order_status": { "type": "string", "example": "confirmed" }
+        },
+        "allOf": [{ "$ref": "#/components/schemas/OrderScheduleContract" }]
+      },
+      "AdminIncomingOrderSocketPayload": {
+        "description": "Socket.IO event name `admin_incoming_order`. Room: `admin:notifications`. Same fields as AdminPendingOrderAlertItem.",
+        "allOf": [
+          { "$ref": "#/components/schemas/AdminPendingOrderAlertItem" },
+          {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "string",
+                "description": "String form on socket wire (admin poll uses number)"
+              }
+            }
+          }
+        ]
+      },
+      "AdminNewOrderAlertData": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Business setting `admin_order_notification`"
+          },
+          "new_order": {
+            "type": "integer",
+            "description": "Count of unchecked eligible marketplace orders"
+          },
+          "play_sound": {
+            "type": "boolean",
+            "description": "True when `new_order > 0` and notifications enabled"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["restaurant_order"],
+            "description": "Present when `enabled` is true"
+          },
+          "latest_order_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Newest unchecked order id, if any"
+          },
+          "latest_schedule": {
+            "nullable": true,
+            "allOf": [{ "$ref": "#/components/schemas/OrderScheduleContract" }]
+          },
+          "pending_alerts": {
+            "type": "array",
+            "maxItems": 25,
+            "items": { "$ref": "#/components/schemas/AdminPendingOrderAlertItem" }
+          }
+        }
+      },
+      "AdminNewOrderAlertResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean", "example": true },
+          "data": { "$ref": "#/components/schemas/AdminNewOrderAlertData" }
+        }
+      },
+      "AdminAcknowledgeOrderResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean", "example": true },
+          "msg": { "type": "string", "example": "Acknowledged" }
+        }
+      },
+      "DeliveryManOrderListResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean", "example": true },
+          "msg": { "type": "string", "example": "Success" },
+          "data": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                { "$ref": "#/components/schemas/DeliveryManOrderSummary" },
+                { "$ref": "#/components/schemas/OrderScheduleContract" }
+              ]
+            }
+          }
+        }
+      },
+      "DeliveryManOrderDetailResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean", "example": true },
+          "msg": { "type": "string", "example": "Success" },
+          "data": {
+            "allOf": [
+              { "$ref": "#/components/schemas/DeliveryManOrderDetail" },
+              { "$ref": "#/components/schemas/OrderScheduleContract" }
+            ]
+          }
+        }
+      },
+      "DeliveryManSocketOrderRequestPayload": {
+        "type": "object",
+        "description": "Socket.IO event `order_request` — includes driver card fields plus OrderScheduleContract.",
+        "properties": {
+          "order_id": { "type": "string" },
+          "restaurant_name": { "type": "string", "nullable": true },
+          "order_amount": { "type": "number" },
+          "scheduled": { "type": "boolean" },
+          "schedule_at": { "type": "string", "format": "date-time", "nullable": true },
+          "is_preorder": { "type": "boolean" },
+          "schedule_timezone": { "type": "string" },
+          "schedule_display": { "type": "string", "nullable": true }
+        }
+      }
+    }
+  }
+}

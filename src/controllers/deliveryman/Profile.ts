@@ -173,6 +173,23 @@ export const activeStatus = async (req: Request, res: Response): Promise<any> =>
       return res.status(404).json({ status: false, msg: 'Delivery man not found' });
     }
 
+    if (!dm.active) {
+      try {
+        const { assertCourierNotWeeklyTargetLocked } = await import(
+          '../../utils/deliveryman/weeklyTarget/restrictions'
+        );
+        await assertCourierNotWeeklyTargetLocked(Number(delivery_man_id));
+      } catch (e: unknown) {
+        const { WeeklyTargetLockedError, weeklyTargetLockedHttpBody } = await import(
+          '../../utils/deliveryman/weeklyTarget/errors'
+        );
+        if (e instanceof WeeklyTargetLockedError) {
+          return res.status(403).json(weeklyTargetLockedHttpBody());
+        }
+        throw e;
+      }
+    }
+
     const updatedDm = await prisma.delivery_men.update({
       where: { id: BigInt(delivery_man_id as string) },
       data: { active: !dm.active, updated_at: new Date() },
