@@ -33,6 +33,7 @@ import {
   resolveFoodSellingTime,
 } from '../../utils/consumer/foodSellingTime';
 import { isMarketplaceDeliveryPreorder } from '../../utils/order/marketplacePreorder';
+import { sanitizeOrderNoteForPlacement } from '../../utils/order/orderNoteDelivery';
 import {
   FoodStockInsufficientError,
   foodStockErrorMessage,
@@ -1423,6 +1424,12 @@ export async function executePlaceOrder(params: {
     }
   }
 
+  const placementNotes = sanitizeOrderNoteForPlacement(
+    payload.order_note,
+    deliverySnapshot.json,
+    payload.delivery_instruction
+  );
+
   let orderStatus = fulfillmentHold ? 'pending_payment' : 'pending';
   let paymentStatus = 'unpaid';
   let storedPaymentMethod = payload.payment_method;
@@ -1502,7 +1509,7 @@ export async function executePlaceOrder(params: {
         order_type: payload.order_type,
         delivery_charge: deliveryFee.delivery_charge,
         original_delivery_charge: deliveryFee.original_delivery_charge,
-        order_note: payload.order_note ?? null,
+        order_note: placementNotes.order_note,
         delivery_address_id: deliverySnapshot.delivery_address_id,
         delivery_address: deliverySnapshot.json,
         schedule_at: scheduleAt,
@@ -1514,7 +1521,7 @@ export async function executePlaceOrder(params: {
         distance: distanceKmForOrder,
         tax_status: taxResult.tax_status,
         tax_percentage: taxPercent,
-        delivery_instruction: payload.delivery_instruction ?? null,
+        delivery_instruction: placementNotes.delivery_instruction,
         unavailable_item_note: payload.unavailable_item_note ?? null,
         cutlery: payload.cutlery ?? false,
         additional_charge: additionalCharge,

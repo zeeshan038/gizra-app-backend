@@ -15,6 +15,10 @@ import {
 import {
   passesDriverPoolSchedulePolicy,
 } from '../src/utils/deliveryman/orderHelpers';
+import {
+  orderNoteLooksLikeDeliveryAddress,
+  resolveDriverFacingOrderNotes,
+} from '../src/utils/order/orderNoteDelivery';
 import type { orders } from '@prisma/client';
 
 const TZ = 'Asia/Jerusalem';
@@ -132,6 +136,39 @@ function testScheduledInWhereStillFiltersPending() {
   console.log('OK orderScheduledInWhere structure');
 }
 
+function testOrderNoteNotAddress() {
+  const parsed = {
+    address:
+      'Punjab Cash and Carry, Abbasi Plaza, Shalimar Market، Soan Gardens Block E Islamabad, 46000, Pakistan',
+    road: '2',
+    house: '2',
+    floor: '7th',
+    contact_person_number: '123456789',
+  };
+  const badNote = `${parsed.address} | Street: 2 | House: 2 | Floor: 7th | Phone: 123456789`;
+  assert.strictEqual(orderNoteLooksLikeDeliveryAddress(badNote, parsed), true);
+  const notes = resolveDriverFacingOrderNotes({
+    order_note: badNote,
+    delivery_instruction: null,
+    deliveryParsed: parsed,
+  });
+  assert.strictEqual(notes.order_note, null);
+  const withDriverNote = resolveDriverFacingOrderNotes({
+    order_note: badNote,
+    delivery_instruction: 'Ring the bell',
+    deliveryParsed: parsed,
+  });
+  assert.strictEqual(withDriverNote.delivery_instruction, 'Ring the bell');
+  const realNote = resolveDriverFacingOrderNotes({
+    order_note: 'Extra ketchup please',
+    delivery_instruction: null,
+    deliveryParsed: parsed,
+  });
+  assert.strictEqual(realNote.order_note, 'Extra ketchup please');
+  console.log('OK order_note vs delivery address');
+}
+
+testOrderNoteNotAddress();
 testFormatDisplay();
 testAsapVsPreorderContract();
 testTomorrowPreorder();

@@ -27,6 +27,7 @@ import { isOrderIgnoredByDeliveryMan } from './ignoredPoolOrders';
 import { mapOrderCookingTimeForApi } from '../vendor/order/cookingTime';
 import { mapOrderIdentityFields } from '../order/orderIdentity';
 import { mapOrderScheduleContractWithBusinessTz } from '../order/scheduleContract';
+import { resolveDriverFacingOrderNotes } from '../order/orderNoteDelivery';
 
 const DEFAULT_RESTAURANT_IMAGE = 'default_logo.png';
 const DEFAULT_CUSTOMER_IMAGE = 'def.png';
@@ -260,6 +261,12 @@ export async function buildDeliveryManOrderDetail(
   const vendorId =
     restaurant?.vendor_id != null ? Number(restaurant.vendor_id).toString() : null;
 
+  const driverNotes = resolveDriverFacingOrderNotes({
+    order_note: order.order_note,
+    delivery_instruction: order.delivery_instruction,
+    deliveryParsed,
+  });
+
   return {
     id: order.id.toString(),
     user_id: order.user_id != null ? Number(order.user_id).toString() : null,
@@ -274,9 +281,9 @@ export async function buildDeliveryManOrderDetail(
     ...scheduleFields,
     is_manual_dispatch: Boolean(order.is_manual_dispatch),
     ...identity,
-    order_note: order.order_note,
-    /** Customer "Note to Driver" (הערה לשליח) from checkout. */
-    delivery_instruction: order.delivery_instruction ?? null,
+    order_note: driverNotes.order_note,
+    /** Customer "Note to Driver" (הערה לשליח) from checkout — not the delivery address. */
+    delivery_instruction: driverNotes.delivery_instruction,
     dispatch_summary: order.is_manual_dispatch
       ? {
           title: 'Gizra ride — restaurant requested driver',

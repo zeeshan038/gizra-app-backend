@@ -15,6 +15,7 @@ import { isMarketplaceDeliveryPreorder } from '../order/marketplacePreorder';
 import { getDefaultRestaurantTimeZone } from '../consumer/restaurantAvailability';
 import type { OrderScheduleContract } from '../order/scheduleContract';
 import { mapOrderScheduleContract } from '../order/scheduleContract';
+import { resolveDriverFacingOrderNotes } from '../order/orderNoteDelivery';
 
 export const DM_ACTIVE_ORDER_STATUSES = [
   'accepted',
@@ -304,6 +305,11 @@ export async function mapOrdersForDeliveryManList(
     const cookingTime = mapOrderCookingTimeForApi(order);
     const cardIdentity = driverOrderListCardIdentity(order);
     const scheduleFields = mapOrderScheduleContract(order, tz);
+    const driverNotes = resolveDriverFacingOrderNotes({
+      order_note: order.order_note,
+      delivery_instruction: order.delivery_instruction,
+      deliveryParsed: parsed,
+    });
 
     return {
       id,
@@ -341,8 +347,8 @@ export async function mapOrdersForDeliveryManList(
         driverRestaurantImageUrl(restaurantImageStored, DEFAULT_RESTAURANT_IMAGE) ?? '',
       customer_image_url:
         resolveDriverOrderPartyImageUrl(customerImageStored, DEFAULT_CUSTOMER_IMAGE) ?? '',
-      delivery_instruction: order.delivery_instruction ?? null,
-      order_note: order.order_note ?? null,
+      delivery_instruction: driverNotes.delivery_instruction,
+      order_note: driverNotes.order_note,
       ...cardIdentity,
       ...cookingTime,
     };

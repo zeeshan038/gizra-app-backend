@@ -95,6 +95,18 @@ Suggested copy (match Super Admin):
 
 ---
 
+## Order notes vs address
+
+| Field | Use in driver UI |
+|-------|------------------|
+| `customer.address` / `delivery_address_parsed` | Drop-off location |
+| `delivery_instruction` | **Note to driver** (הערה לשליח) from checkout |
+| `order_note` | Optional order / restaurant note — **not** the formatted address |
+
+Some consumer app versions mistakenly sent the piped address string (`… \| Street: … \| House: …`) in `order_note`. The API now strips that duplicate on **GET detail / latest / active** and on new **place order** writes. Prefer `delivery_instruction` for driver messaging; treat `order_note: null` as “no extra note”.
+
+---
+
 ## Backward compatibility
 
 - Older backends: omit `is_preorder` — hide banner or treat as false; do not infer from `schedule_at` alone.
