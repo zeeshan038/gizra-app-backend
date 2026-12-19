@@ -20,6 +20,7 @@ import {
   resolveSoftWalletTrustLevel,
   validateSoftWalletFinancialResponse,
 } from './hyperPaySoftWalletVerification';
+import { recordManualReviewException } from './hypCheckoutRecoveryEligibility';
 import {
   findPaymentRequestById,
   markPaymentRequestPaid,
@@ -53,6 +54,7 @@ export type ProcessNativeWalletResult =
     }
   | { ok: false; status: 'error'; httpStatus: number; message: string };
 
+/** Validate JSON shape only; forward the client string unchanged to Hyp WalletToken. */
 function parseWalletToken(token: string, walletType: NativeWalletType): string {
   const trimmed = token.trim();
   if (!trimmed) throw new Error('wallet_token is required');
@@ -66,12 +68,10 @@ function parseWalletToken(token: string, walletType: NativeWalletType): string {
     throw new Error('wallet_token must be a JSON object');
   }
   const obj = parsed as Record<string, unknown>;
-  if (walletType === 'apple_pay') {
-    if (!obj.paymentData) {
-      throw new Error('Apple Pay wallet_token must include paymentData (Hyp native format)');
-    }
+  if (walletType === 'apple_pay' && !obj.paymentData) {
+    throw new Error('Apple Pay wallet_token must include paymentData (Hyp native format)');
   }
-  return JSON.stringify(parsed);
+  return trimmed;
 }
 
 async function completeOrderCheckoutAfterSoftSuccess(
@@ -149,12 +149,17 @@ async function afterSoftFinancialSuccess(
     };
   }
 
-  const txnId = hypParams.Id != null ? String(hypParams.Id) : null;
+  const txnId = hypParams.Id != null ? String(hypParams.Id).trim() : '';
   if (!txnId) {
+    await recordManualReviewException(
+      payment,
+      'Soft wallet financial success without gateway transaction Id'
+    );
     return {
       ok: false,
-      status: 'failed',
-      message: confirm.ok ? confirm.message : 'Payment could not be confirmed',
+      status: 'unresolved',
+      message:
+        'Payment outcome is uncertain (missing gateway transaction Id). Poll payment-status; do not resubmit until resolved.',
       payment_request_id: payment.id,
     };
   }
@@ -318,17 +323,23 @@ export async function processNativeWalletPayment(
 
   const validation = validateSoftWalletFinancialResponse(payment, hypParams);
   if (!validation.ok) {
+    const ambiguous = validation.disposition === 'unresolved';
+    if (ambiguous) {
+      await recordManualReviewException(payment, validation.message);
+    }
     await finishNativeWalletAttempt({
       attemptId,
-      status: 'failed',
+      status: ambiguous ? 'unresolved' : 'failed',
       lastError: validation.message,
       hypTransactionId: hypParams.Id != null ? String(hypParams.Id) : null,
-      clearChannel: true,
+      clearChannel: !ambiguous,
     });
     return {
       ok: false,
-      status: 'failed',
-      message: validation.message,
+      status: ambiguous ? 'unresolved' : 'failed',
+      message: ambiguous
+        ? `${validation.message} Poll GET /consumer/order/payment-status.`
+        : validation.message,
       payment_request_id: payment.id,
     };
   }

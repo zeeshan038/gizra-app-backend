@@ -63,6 +63,7 @@
     "test:app-feedback": "node ./node_modules/ts-node/dist/bin.js scripts/test-app-feedback.ts",
     "test:app-feedback:integration": "node ./node_modules/ts-node/dist/bin.js scripts/test-app-feedback-integration.ts",
     "test:whatsapp-abandoned-cart-app-review": "node ./node_modules/ts-node/dist/bin.js scripts/test-whatsapp-abandoned-cart-app-review.ts",
+    "test:twilio-app-review-live": "node ./node_modules/ts-node/dist/bin.js scripts/test-twilio-app-review-live.ts",
     "test:delivery-distance-restriction-e2e": "node ./node_modules/ts-node/dist/bin.js scripts/test-delivery-distance-time-restriction-e2e.ts",
     "test:delivery-driving-distance": "node ./node_modules/ts-node/dist/bin.js scripts/test-delivery-driving-distance.ts",
     "test:dm-weekly-target": "node ./node_modules/ts-node/dist/bin.js scripts/test-dm-weekly-target.ts",

@@ -57,10 +57,44 @@ function testSoftWalletTimeoutError() {
   console.log('OK soft wallet timeout error class');
 }
 
+function testGooglePayTokenForwardedUnchanged() {
+  const raw =
+    '{"apiVersion":2,"apiVersionMinor":0,"paymentMethodData":{"type":"CARD","description":"Test"}}';
+  const params = new URLSearchParams({
+    action: 'soft',
+    WalletToken: raw,
+  });
+  assert.equal(params.get('WalletToken'), raw);
+  const once = `${'https://pay.hyp.co.il/p/?'}${params.toString()}`;
+  assert.ok(once.includes('WalletToken='), 'WalletToken in query');
+  assert.ok(!once.includes('WalletToken=%257B'), 'must not double-encode JSON');
+  console.log('OK Google Pay WalletToken single URL encoding');
+}
+
+function testSoftValidationMissingIdUnresolved() {
+  Object.assign(process.env, {
+    HYP_MASOF: '0012345678',
+    HYP_FINANCIAL_SUCCESS_CCODES: '0',
+    HYP_GOOGLE_PAY_ENVIRONMENT: 'TEST',
+  });
+  const payment = {
+    id: 'pay-1',
+    payment_amount: 10,
+  } as PaymentRequestRow;
+  const noId = { Order: 'pay-1', CCode: '0', Amount: '10', Masof: '0012345678', Coin: '1' };
+  const result = validateSoftWalletFinancialResponse(payment, noId);
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.disposition, 'unresolved');
+  }
+  console.log('OK missing Id → unresolved disposition');
+}
+
 async function testSoftValidationAndTrust() {
   Object.assign(process.env, {
     HYP_MASOF: '0012345678',
     HYP_FINANCIAL_SUCCESS_CCODES: '0',
+    HYP_GOOGLE_PAY_ENVIRONMENT: 'TEST',
   });
   const payment = {
     id: 'pay-1',
@@ -79,10 +113,11 @@ async function testSoftValidationAndTrust() {
     ok: true,
     trust: 'binding_only',
   });
-  assert.equal(
-    validateSoftWalletFinancialResponse(payment, { ...okParams, Amount: '11' }).ok,
-    false
-  );
+  const amountMismatch = validateSoftWalletFinancialResponse(payment, { ...okParams, Amount: '11' });
+  assert.equal(amountMismatch.ok, false);
+  if (!amountMismatch.ok) {
+    assert.equal(amountMismatch.disposition, 'unresolved');
+  }
 
   const trustNoSign = await resolveSoftWalletTrustLevel(okParams);
   assert.equal(trustNoSign, 'binding_only');
@@ -331,6 +366,8 @@ async function main() {
   testChargeChannelRead();
   testSoftResponseMapping();
   testSoftWalletTimeoutError();
+  testGooglePayTokenForwardedUnchanged();
+  testSoftValidationMissingIdUnresolved();
   await testSoftValidationAndTrust();
   testStaleMsDefault();
   testConcurrentFingerprintCollision();

@@ -23,7 +23,6 @@ import {
 } from './notificationOutboxRollout';
 import { finishNativeWalletAttempt } from './hypNativeWalletAttempt';
 import { activateVerifiedPaidOrderPayment } from './hypOrderPaymentActivation';
-import { clearHypChargeChannel } from './hypCheckoutChargeChannel';
 
 let timer: NodeJS.Timeout | null = null;
 let running = false;
@@ -352,7 +351,14 @@ async function reconcileUnresolvedNativeWalletAttempts(limit = 25): Promise<void
         hyperPayLog('reconcile_native_wallet_paid', { payment_id: payment.id });
         continue;
       }
-      await clearHypChargeChannel(payment.id);
+      await recordManualReviewException(
+        payment,
+        'Unresolved native wallet attempt — financial outcome unknown; checkout remains blocked'
+      );
+      hyperPayLog('reconcile_native_wallet_still_unresolved', {
+        payment_id: payment.id,
+        attempt_id: row.attempt_id.toString(),
+      });
     } catch (e) {
       hyperPayLog('reconcile_native_wallet_failed', {
         payment_id: row.payment_request_id,

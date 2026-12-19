@@ -10127,10 +10127,11 @@
             "type": "string",
             "enum": [
               "redirect",
-              "embed"
+              "embed",
+              "native_wallet"
             ],
             "default": "redirect",
-            "description": "`embed` requires server env HYP_EMBED_CHECKOUT=1; returns embedded_checkout_url"
+            "description": "embed requires HYP_EMBED_CHECKOUT=1. native_wallet requires HYP_NATIVE_WALLET_CHECKOUT=1 and returns native_wallet_config."
           }
         },
         "description": "Payment-first: include place-order fields (restaurant_id, cart, address, etc.) without order_id."
@@ -10162,7 +10163,8 @@
             "type": "string",
             "enum": [
               "redirect",
-              "embed"
+              "embed",
+              "native_wallet"
             ]
           },
           "amount": {
@@ -10185,6 +10187,41 @@
           },
           "idempotent_replay": {
             "type": "boolean"
+          },
+          "native_wallet_config": {
+            "type": "object",
+            "description": "Present when checkout_mode is native_wallet",
+            "properties": {
+              "gateway": {
+                "type": "string",
+                "example": "hyp"
+              },
+              "gateway_merchant_id": {
+                "type": "string"
+              },
+              "google_pay_environment": {
+                "type": "string",
+                "enum": [
+                  "TEST",
+                  "PRODUCTION"
+                ]
+              },
+              "allowed_auth_methods": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "allowed_card_networks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "next_step_native_wallet": {
+            "type": "string"
           }
         }
       },
@@ -23266,8 +23303,46 @@
           }
         },
         "tags": [
+          "Consumer Digital Payment (HyperPay)",
           "Consumer Orders"
-        ]
+        ],
+        "summary": "Attach verified paid checkout to existing unpaid order",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "order_id",
+                  "payment_request_id"
+                ],
+                "properties": {
+                  "order_id": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^\\d+$"
+                      }
+                    ]
+                  },
+                  "payment_request_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/consumer/order/complete-checkout-payment": {
@@ -23498,13 +23573,39 @@
           }
         },
         "tags": [
+          "Consumer Digital Payment (HyperPay)",
           "Consumer Orders"
-        ]
+        ],
+        "summary": "Complete legacy payment-first checkout after HYP success",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "payment_request_id"
+                ],
+                "properties": {
+                  "payment_request_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/consumer/order/generate-payment-link": {
       "post": {
-        "description": "Requires a logged-in **registered** customer (guest JWT is rejected).\n\nCreates or reuses a row in `payment_requests` and returns `redirect_link` (`/payment/hyperpay/pay?payment_id=…` → 302 to Hyp).\n\n**Payment-first:** omit `order_id`; send full checkout body (same as place order). Optional header `Idempotency-Key`.\n\n**Embed (optional):** `checkout_mode: \"embed\"` when server `HYP_EMBED_CHECKOUT=1` — response includes `embedded_checkout_url` for WebView.\n\n**B2:** pass `order_id` for an existing unpaid order.\n\n`payment_method` must be `hyper_pay`. `callback` is app deep link or web URL (`flag=success|fail|pending`). Poll `GET /consumer/order/payment-status` after checkout.",
+        "description": "Requires a logged-in **registered** customer (guest JWT is rejected).\n\nCreates or reuses a row in `payment_requests` and returns `redirect_link` (`/payment/hyperpay/pay?payment_id=…` → 302 to Hyp).\n\n**Payment-first:** omit `order_id`; send full checkout body (same as place order). Optional header `Idempotency-Key`.\n\n**Embed (optional):** `checkout_mode: \"embed\"` when server `HYP_EMBED_CHECKOUT=1` — response includes `embedded_checkout_url` for WebView.\n\n**B2:** pass `order_id` for an existing unpaid order.\n\n`payment_method` must be `hyper_pay`. `callback` is app deep link or web URL (`flag=success|fail|pending`). Poll `GET /consumer/order/payment-status` after checkout.\n\n**Payment-first (no order_id):** full checkout body + hyper_pay; may return order_id when pending-order checkout is enabled server-side.\n**B2:** pass order_id for unpaid order.\n**Embed:** checkout_mode embed when HYP_EMBED_CHECKOUT=1 — returns embedded_checkout_url; see GET /payment/hyperpay/embed.\n****Native wallets:** checkout_mode native_wallet when HYP_NATIVE_WALLET_CHECKOUT=1 — returns native_wallet_config; POST /consumer/order/hyperpay/native-wallet with wallet_token.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
@@ -23697,243 +23798,198 @@
     },
     "/consumer/order/hyperpay/native-wallet": {
       "post": {
-        "description": "",
-        "parameters": [
+        "tags": [
+          "Consumer Digital Payment (HyperPay)"
+        ],
+        "summary": "Submit native Google Pay / Apple Pay wallet token (Hyp Soft API)",
+        "security": [
           {
-            "name": "idempotency-key",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
+            "bearerAuth": []
           }
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strongly recommended. Retries with the same key return the original outcome without a second charge."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "payment_request_id",
+                  "wallet_type",
+                  "wallet_token"
+                ],
+                "properties": {
+                  "payment_request_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "wallet_type": {
+                    "type": "string",
+                    "enum": [
+                      "google_pay",
+                      "apple_pay"
+                    ]
+                  },
+                  "wallet_token": {
+                    "type": "string",
+                    "description": "JSON string: Google Pay PaymentData object, or Apple Pay `{\"paymentData\":{...}}` per Hyp native PDF."
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Payment confirmed",
             "content": {
               "application/json": {
-                "example": {
-                  "status": true,
-                  "msg": "Payment successful",
-                  "payment_request_id": 1,
-                  "payment_status": "confirmed",
-                  "order_id": 1
-                },
                 "schema": {
                   "type": "object",
                   "properties": {
                     "status": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "msg": {
-                      "type": "string",
-                      "example": "Payment successful"
-                    },
-                    "payment_request_id": {
-                      "type": "number",
-                      "example": 1
+                      "type": "boolean"
                     },
                     "payment_status": {
                       "type": "string",
-                      "example": "confirmed"
+                      "enum": [
+                        "confirmed"
+                      ]
+                    },
+                    "payment_request_id": {
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "order_id": {
-                      "type": "number",
-                      "example": 1
+                      "type": "string",
+                      "nullable": true
                     }
-                  },
-                  "example": {
-                    "status": true,
-                    "msg": "Payment successful",
-                    "payment_request_id": 1,
-                    "payment_status": "confirmed",
-                    "order_id": 1
                   }
                 }
               }
             }
           },
-          "400": {
-            "description": "Bad Request - Invalid input or missing parameters",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "example": {
-                  "status": false,
-                  "msg": "Bad Request"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "example": {
-                  "status": false,
-                  "msg": "Unauthorized"
-                }
-              }
-            }
-          },
           "402": {
-            "description": "Payment Required"
-          },
-          "403": {
-            "description": "Forbidden - You do not have permission to access this resource",
+            "description": "Declined or invalid wallet payment",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "example": {
-                  "status": false,
-                  "msg": "Forbidden"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found - The requested resource could not be found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "example": {
-                  "status": false,
-                  "msg": "Not Found"
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean"
+                    },
+                    "payment_status": {
+                      "type": "string",
+                      "enum": [
+                        "failed"
+                      ]
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
           },
           "409": {
-            "description": "Conflict"
-          },
-          "500": {
-            "description": "Internal Server Error - Something went wrong on the server",
+            "description": "Unresolved payment — poll payment-status; do not resubmit token until resolved",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "example": {
-                  "status": false,
-                  "msg": "Internal Server Error"
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean"
+                    },
+                    "payment_status": {
+                      "type": "string",
+                      "enum": [
+                        "unresolved"
+                      ]
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
-        },
-        "tags": [
-          "Consumer Orders"
-        ]
+        }
       }
     },
     "/consumer/order/payment-status": {
       "get": {
-        "description": "",
+        "tags": [
+          "Consumer Digital Payment (HyperPay)"
+        ],
+        "summary": "Checkout payment lifecycle status",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "payment_request_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Status envelope",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                },
-                "example": {
-                  "status": true,
-                  "msg": "Operation successful"
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean"
+                    },
+                    "payment_request_id": {
+                      "type": "string"
+                    },
+                    "payment_status": {
+                      "type": "string",
+                      "enum": [
+                        "awaiting_payment",
+                        "unresolved",
+                        "failed",
+                        "paid_processing",
+                        "confirmed"
+                      ]
+                    },
+                    "order_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "example": {
-                  "status": false,
-                  "msg": "Bad Request"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "example": {
-                  "status": false,
-                  "msg": "Unauthorized"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "example": {
-                  "status": false,
-                  "msg": "Forbidden"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "example": {
-                  "status": false,
-                  "msg": "Not Found"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error - Something went wrong on the server",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "example": {
-                  "status": false,
-                  "msg": "Internal Server Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
-        },
-        "tags": [
-          "Consumer Orders"
-        ]
+        }
       }
     },
     "/consumer/order/track": {
@@ -24077,6 +24133,7 @@
           }
         },
         "tags": [
+          "Consumer Digital Payment (HyperPay)",
           "Consumer Orders"
         ],
         "security": [

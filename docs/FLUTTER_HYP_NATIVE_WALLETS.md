@@ -118,7 +118,7 @@ Content-Type: application/json
 
 **Server requirement:** `HYP_NATIVE_WALLET_CHECKOUT=1` on the API. If disabled → **403** on generate or wallet submit.
 
-`google_pay_environment` is `TEST` when the server uses a sandbox/test terminal; otherwise `PRODUCTION`.
+`google_pay_environment` comes from server env **`HYP_GOOGLE_PAY_ENVIRONMENT`** (`TEST` or `PRODUCTION`) — not inferred client-side.
 
 ---
 

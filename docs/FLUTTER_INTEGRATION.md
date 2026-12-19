@@ -7,6 +7,8 @@
 
 This document covers **card checkout** for the customer app: the existing **full-screen redirect** flow (all app versions) and the optional **embedded iframe** flow (Phase 1, server flag required).
 
+**Native Google Pay / Apple Pay on the checkout screen (no WebView, Hyp Soft API):** do **not** use this file alone. Follow **[FLUTTER_HYP_NATIVE_WALLETS.md](./FLUTTER_HYP_NATIVE_WALLETS.md)** (`checkout_mode: native_wallet`, `POST /consumer/order/hyperpay/native-wallet`). Use this document only for the separate **credit card** button (`redirect` or `embed`).
+
 For COD, wallet, and place-order field details, see also `FRONTEND_CHECKOUT_AND_PAYMENT.md` and `CONSUMER_PAYMENT_INTEGRATION.md`.
 
 OpenAPI: `swagger-customer.json` / `gizra_customer.openapi.json` — tag **Consumer Digital Payment (HyperPay)** (`checkout_mode`, `embedded_checkout_url`, `GET /payment/hyperpay/embed`).

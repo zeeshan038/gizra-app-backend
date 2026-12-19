@@ -1,7 +1,10 @@
 import { hyperPayVerifyCallback } from './hyperPayService';
 import { hyperPayLog } from './hyperPayLogger';
 import type { PaymentRequestRow } from './paymentRequestRepository';
-import { validateHyperPayCallbackBinding } from './hypPaymentValidation';
+import {
+  isHyperPayFinancialSuccessCCode,
+  validateHyperPayCallbackBinding,
+} from './hypPaymentValidation';
 
 /**
  * Soft wallet responses are authoritative for Id/Order/Amount/CCode when VERIFY is not available.
@@ -11,15 +14,61 @@ export type SoftWalletTrustLevel = 'verify_ok' | 'binding_only' | 'verify_failed
 
 export type SoftWalletValidationResult =
   | { ok: true; trust: SoftWalletTrustLevel }
-  | { ok: false; httpStatus: number; message: string };
+  | {
+      ok: false;
+      /** When Hyp may have captured funds despite an incomplete response — keep checkout blocked. */
+      disposition: 'failed' | 'unresolved';
+      httpStatus: number;
+      message: string;
+    };
 
+const AMBIGUOUS_BINDING_REASONS = [
+  'Missing gateway transaction Id',
+  'Missing or invalid payment amount',
+  'Payment amount mismatch',
+  'Missing HYP Order reference',
+] as const;
+
+function dispositionForBindingFailure(reason: string, httpStatus: number): 'failed' | 'unresolved' {
+  if (AMBIGUOUS_BINDING_REASONS.some((r) => reason === r || reason.includes(r))) {
+    return 'unresolved';
+  }
+  if (httpStatus === 402) return 'failed';
+  return 'failed';
+}
+
+/**
+ * Validates Soft API financial success per Hyp native integration:
+ * - `Sign` optional (VERIFY only when present).
+ * - `Order` may be omitted — caller should set `hypParams.Order` from payment id before validating.
+ * - `Masof` optional — enforced only when Hyp includes it in the response.
+ */
 export function validateSoftWalletFinancialResponse(
   payment: PaymentRequestRow,
   hypParams: Record<string, unknown>
 ): SoftWalletValidationResult {
+  const ccode = hypParams.CCode ?? hypParams.ccode;
+  if (ccode != null && isHyperPayFinancialSuccessCCode(ccode)) {
+    const binding = validateHyperPayCallbackBinding(payment, hypParams);
+    if (!binding.ok) {
+      return {
+        ok: false,
+        disposition: dispositionForBindingFailure(binding.reason, binding.httpStatus),
+        httpStatus: binding.httpStatus,
+        message: binding.reason,
+      };
+    }
+    return { ok: true, trust: 'binding_only' };
+  }
+
   const binding = validateHyperPayCallbackBinding(payment, hypParams);
   if (!binding.ok) {
-    return { ok: false, httpStatus: binding.httpStatus, message: binding.reason };
+    return {
+      ok: false,
+      disposition: dispositionForBindingFailure(binding.reason, binding.httpStatus),
+      httpStatus: binding.httpStatus,
+      message: binding.reason,
+    };
   }
   return { ok: true, trust: 'binding_only' };
 }
@@ -46,9 +95,10 @@ export async function resolveSoftWalletTrustLevel(
 }
 
 /**
- * HYP limitation: without Sign, live VERIFY cannot be used. Reconciliation must use
- * payment_requests.transaction_id + hyp_native_wallet_attempts, admin tools, or Hyp support
- * for transaction lookup — no getTrans helper is documented in this integration.
+ * HYP limitation: no documented transaction-status query for Soft wallet in this integration.
+ * Use admin native-wallet tools + Hyp support when checkout remains blocked on `unresolved`.
  */
+export const HYP_SOFT_TRANSACTION_LOOKUP_AVAILABLE = false;
+
 export const HYP_SOFT_VERIFY_LIMITATION_NOTE =
-  'Soft API responses without Sign cannot use APISign VERIFY; rely on in-response binding checks and reconciliation.';
+  'Soft API responses without Sign cannot use APISign VERIFY; no automated Hyp txn lookup is available — use admin native-wallet reconciliation.';

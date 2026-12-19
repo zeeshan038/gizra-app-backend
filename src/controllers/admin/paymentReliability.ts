@@ -188,6 +188,61 @@ export async function listUnresolvedPayments(req: Request, res: Response): Promi
   res.status(200).json({ status: true, data: rows });
 }
 
+export async function listNativeWalletUnresolvedAttempts(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const limit = Math.min(Number(req.query.limit) || 50, 200);
+  const { listUnresolvedNativeWalletAttempts } = await import(
+    '../../utils/payment/hypNativeWalletAdminReconcile'
+  );
+  const rows = await listUnresolvedNativeWalletAttempts(limit);
+  res.status(200).json({ status: true, data: rows });
+}
+
+export async function adminResolveNativeWalletAttempt(req: Request, res: Response): Promise<void> {
+  const attemptIdRaw = String(req.body?.attempt_id ?? req.params.attemptId ?? '').trim();
+  if (!/^\d+$/.test(attemptIdRaw)) {
+    res.status(400).json({ status: false, msg: 'Valid attempt_id required' });
+    return;
+  }
+  const resolution = String(req.body?.resolution ?? '').trim();
+  const adminId = req.user?.id != null ? String(req.user.id) : 'admin';
+  const detail = req.body?.detail != null ? String(req.body.detail) : undefined;
+  const { adminResolveNativeWalletAttempt: resolveAttempt } = await import(
+    '../../utils/payment/hypNativeWalletAdminReconcile'
+  );
+
+  const attemptId = BigInt(attemptIdRaw);
+  const result =
+    resolution === 'no_charge'
+      ? await resolveAttempt({ attemptId, resolution: 'no_charge', adminId, detail })
+      : resolution === 'confirm_paid'
+        ? await resolveAttempt({
+            attemptId,
+            resolution: 'confirm_paid',
+            adminId,
+            hypTransactionId: String(req.body?.hyp_transaction_id ?? '').trim(),
+            detail,
+          })
+        : { ok: false as const, httpStatus: 400, message: 'resolution must be no_charge or confirm_paid' };
+
+  if (!result.ok) {
+    res.status(result.httpStatus).json({ status: false, msg: result.message });
+    return;
+  }
+
+  const paymentRequestId =
+    String(req.body?.payment_request_id ?? '').trim() || undefined;
+  await auditAdminAction({
+    adminId,
+    action: `native_wallet_${resolution}`,
+    paymentRequestId,
+    detail: detail ?? resolution,
+  });
+  res.status(200).json({ status: true, msg: 'Native wallet attempt reconciled', data: result });
+}
+
 export async function listPaymentReliabilityAudit(req: Request, res: Response): Promise<void> {
   const limit = Math.min(Number(req.query.limit) || 50, 200);
   const rows = await prisma.$queryRaw<

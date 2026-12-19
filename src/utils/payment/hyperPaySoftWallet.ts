@@ -51,6 +51,7 @@ export async function hyperPaySoftWalletCharge(
     UTF8out: 'True',
     J5: 'False',
     MoreData: 'True',
+    // Single encoding: WalletToken is the raw JSON string; URLSearchParams applies HTTP query encoding once.
     WalletToken: walletTokenJson,
   };
 
