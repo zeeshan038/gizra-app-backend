@@ -13,8 +13,8 @@ import { createCarouselSessionToken, shuffleArray } from './carouselSession';
 import { isRestaurantDeliverableToCustomer } from './deliveryEligibility';
 
 export type ConsumerCarouselBanner = {
-  campaign_id: string;
-  restaurant_id: string;
+  campaign_id: number;
+  restaurant_id: number;
   restaurant_name: string;
   banner_url: string;
   headline: string;
@@ -176,8 +176,8 @@ export async function buildConsumerPromoStudioCarousel(params: {
     const restaurant = restaurantById.get(Number(c.restaurant_id));
     const bannerPath = c.banner_image?.trim() ?? '';
     return {
-      campaign_id: c.id.toString(),
-      restaurant_id: c.restaurant_id.toString(),
+      campaign_id: Number(c.id),
+      restaurant_id: Number(c.restaurant_id),
       restaurant_name: restaurant?.name ?? '',
       banner_url: publicMediaUrl(bannerPath) ?? bannerPath ?? '',
       headline: c.headline,

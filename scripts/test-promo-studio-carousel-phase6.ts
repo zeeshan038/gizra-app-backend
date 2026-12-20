@@ -189,25 +189,28 @@ async function main() {
   assertOk('carousel enabled', carousel.enabled);
   assertOk('rotation cap', carousel.banners.length <= 2, `got ${carousel.banners.length}`);
   const ids = new Set(carousel.banners.map((b) => b.campaign_id));
-  assertOk('open restaurant included', ids.has(cOpen.id.toString()));
+  assertOk('open restaurant included', ids.has(Number(cOpen.id)));
   await upsertBusinessSettings({ promo_studio_max_active_banners: '15' });
   const wide = await buildConsumerPromoStudioCarousel({ zoneIds: [zoneId], coords: null });
   assertOk(
     'multi-zone secondary included',
-    wide.banners.some((b) => b.campaign_id === cMulti.id.toString())
+    wide.banners.some((b) => b.campaign_id === Number(cMulti.id))
   );
   await upsertBusinessSettings({ promo_studio_max_active_banners: '2' });
-  const closedInCarousel = carousel.banners.some((b) => b.restaurant_id === String(closedId));
+  const closedInCarousel = carousel.banners.some((b) => b.restaurant_id === closedId);
   assertOk('closed excluded', !closedInCarousel);
-  const pausedInCarousel = carousel.banners.some((b) => b.restaurant_id === String(pausedId));
+  const pausedInCarousel = carousel.banners.some((b) => b.restaurant_id === pausedId);
   assertOk('paused excluded', !pausedInCarousel);
-  assertOk('pinned first when present', carousel.banners[0]?.campaign_id === cPinned.id.toString());
+  assertOk(
+    'pinned first when present',
+    carousel.banners[0]?.campaign_id === Number(cPinned.id)
+  );
   assertOk('fields present', Boolean(carousel.banners[0]?.banner_url && carousel.banners[0]?.sponsored_label));
 
   const orders = new Set<string>();
   for (let i = 0; i < 12; i += 1) {
     const r = await buildConsumerPromoStudioCarousel({ zoneIds: [zoneId], coords: null });
-    orders.add(r.banners.map((b) => b.campaign_id).join(','));
+    orders.add(r.banners.map((b) => String(b.campaign_id)).join(','));
   }
   assertOk('shuffle varies', orders.size >= 2, `unique orderings=${orders.size}`);
 

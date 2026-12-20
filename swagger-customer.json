@@ -13485,6 +13485,218 @@
             "$ref": "#/components/schemas/PromoStudioAdminCampaignListData"
           }
         }
+      },
+      "PromoStudioCarouselBanner": {
+        "type": "object",
+        "required": [
+          "campaign_id",
+          "restaurant_id",
+          "restaurant_name",
+          "banner_url",
+          "headline",
+          "sponsored_label",
+          "expires_at",
+          "is_pinned"
+        ],
+        "properties": {
+          "campaign_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "restaurant_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "restaurant_name": {
+            "type": "string"
+          },
+          "banner_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "sponsored_label": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "is_pinned": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PromoStudioCarouselData": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "max_rotation_banners",
+          "carousel_session_id",
+          "carousel_session_token",
+          "banners"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "max_rotation_banners": {
+            "type": "integer"
+          },
+          "carousel_session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "carousel_session_token": {
+            "type": "string"
+          },
+          "banners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromoStudioCarouselBanner"
+            }
+          }
+        }
+      },
+      "PromoStudioCarouselResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Sponsored carousel"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PromoStudioCarouselData"
+          }
+        }
+      },
+      "PromoStudioCarouselAnalyticsReason": {
+        "type": "string",
+        "enum": [
+          "duplicate_event",
+          "invalid_carousel_session",
+          "campaign_not_in_session",
+          "rate_limited",
+          "impressions_require_visible_true",
+          "campaign_not_live"
+        ]
+      },
+      "PromoStudioCarouselAnalyticsData": {
+        "type": "object",
+        "required": [
+          "recorded",
+          "duplicate"
+        ],
+        "properties": {
+          "recorded": {
+            "type": "boolean"
+          },
+          "duplicate": {
+            "type": "boolean"
+          },
+          "reason": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PromoStudioCarouselAnalyticsReason"
+              }
+            ]
+          }
+        }
+      },
+      "PromoStudioCarouselAnalyticsResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Event recorded"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PromoStudioCarouselAnalyticsData"
+          }
+        }
+      },
+      "PromoStudioCarouselAnalyticsRequest": {
+        "type": "object",
+        "required": [
+          "event_type",
+          "campaign_id",
+          "carousel_session_token",
+          "client_event_id"
+        ],
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "impression",
+              "click"
+            ]
+          },
+          "campaign_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "carousel_session_token": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 4000
+          },
+          "client_event_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "client_session": {
+            "type": "string",
+            "maxLength": 128,
+            "nullable": true
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "Required true when event_type is impression"
+          },
+          "zone_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            ]
+          },
+          "is_guest": {
+            "type": "boolean"
+          },
+          "guest_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       }
     },
     "parameters": {
@@ -30139,37 +30351,54 @@
     },
     "/consumer/promo-studio/carousel": {
       "get": {
-        "description": "Separate from GET /consumer/banners and GET /consumer/advertisements. Requires customer zone_id. Optional latitude/longitude headers or query for delivery eligibility. Does not record impressions.",
+        "description": "Separate from GET /consumer/banners and GET /consumer/advertisements. Requires customer zone_id (query). Optional latitude/longitude via query **or** headers (same as GET /consumer/restaurants/popular). Returns HTTP 200 with empty banners when Promo Studio is disabled or no eligible campaigns. Does not record impressions.",
         "responses": {
           "200": {
-            "description": "Carousel session token plus banners (empty when disabled or none eligible)",
+            "description": "Carousel session token plus banners (enabled=false and banners=[] when feature off or none eligible)",
             "content": {
               "application/json": {
-                "example": {
-                  "status": true,
-                  "msg": "Sponsored carousel",
-                  "data": "…"
-                },
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "msg": {
-                      "type": "string",
-                      "example": "Sponsored carousel"
-                    },
-                    "data": {
-                      "type": "string",
-                      "example": "…"
+                  "$ref": "#/components/schemas/PromoStudioCarouselResponse"
+                },
+                "examples": {
+                  "withBanners": {
+                    "summary": "Eligible campaigns",
+                    "value": {
+                      "status": true,
+                      "msg": "Sponsored carousel",
+                      "data": {
+                        "enabled": true,
+                        "max_rotation_banners": 3,
+                        "carousel_session_id": "550e8400-e29b-41d4-a716-446655440000",
+                        "carousel_session_token": "eyJzaWQiOiJhYmMiLCJjYW1wYWlnbnMiOlsxLDJdLCJ6b25lcyI6WzJdLCJleHAiOjE3MDAwMDAwMDB9.signature",
+                        "banners": [
+                          {
+                            "campaign_id": 42,
+                            "restaurant_id": 7,
+                            "restaurant_name": "Pita Bar",
+                            "banner_url": "https://cdn.example/promo-studio/restaurants/7/campaigns/42/banners/banner.png",
+                            "headline": "שווארמה חמה",
+                            "sponsored_label": "ממומן",
+                            "expires_at": "2026-12-27T12:00:00.000Z",
+                            "is_pinned": true
+                          }
+                        ]
+                      }
                     }
                   },
-                  "example": {
-                    "status": true,
-                    "msg": "Sponsored carousel",
-                    "data": "…"
+                  "disabled": {
+                    "summary": "Promo Studio off or no banners",
+                    "value": {
+                      "status": true,
+                      "msg": "Sponsored carousel",
+                      "data": {
+                        "enabled": false,
+                        "max_rotation_banners": 3,
+                        "carousel_session_id": "00000000-0000-0000-0000-000000000001",
+                        "carousel_session_token": "eyJzaWQiOiJhYmMiLCJjYW1wYWlnbnMiOltdLCJ6b25lcyI6WzJdLCJleHAiOjE3MDAwMDAwMDB9.signature",
+                        "banners": []
+                      }
+                    }
                   }
                 }
               }
@@ -30204,7 +30433,7 @@
             }
           },
           "403": {
-            "description": "Missing zone_id",
+            "description": "Missing or invalid zone_id",
             "content": {
               "application/json": {
                 "schema": {
@@ -30261,6 +30490,22 @@
           },
           {
             "name": "latitude",
+            "in": "query",
+            "schema": {
+              "type": "number"
+            },
+            "description": "Customer latitude (or send header latitude)"
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "schema": {
+              "type": "number"
+            },
+            "description": "Customer longitude (or send header longitude)"
+          },
+          {
+            "name": "latitude",
             "in": "header",
             "schema": {
               "type": "number"
@@ -30278,38 +30523,37 @@
     },
     "/consumer/promo-studio/carousel/analytics": {
       "post": {
-        "description": "Requires carousel_session_token from GET carousel. Impressions only when visible=true. Deduplicated by client_event_id per session. Bearer JWT or guest_id with is_guest=true.",
+        "description": "Requires carousel_session_token from GET carousel. Impressions require visible=true. Deduplicated by client_event_id per session. Auth: (1) Bearer customer or guest JWT, OR (2) body is_guest=true with guest_id and no Bearer header.",
         "responses": {
           "200": {
-            "description": "Recorded or ignored (duplicate/rate limit)",
+            "description": "Event recorded or ignored (HTTP 200 either way)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "msg": {
-                      "type": "number",
-                      "example": 0
-                    },
-                    "data": {
-                      "type": "string",
-                      "example": "…"
+                  "$ref": "#/components/schemas/PromoStudioCarouselAnalyticsResponse"
+                },
+                "examples": {
+                  "recorded": {
+                    "value": {
+                      "status": true,
+                      "msg": "Event recorded",
+                      "data": {
+                        "recorded": true,
+                        "duplicate": false
+                      }
                     }
                   },
-                  "example": {
-                    "status": true,
-                    "msg": 0,
-                    "data": "…"
+                  "ignoredDuplicate": {
+                    "value": {
+                      "status": true,
+                      "msg": "Event ignored",
+                      "data": {
+                        "recorded": false,
+                        "duplicate": true,
+                        "reason": "duplicate_event"
+                      }
+                    }
                   }
-                },
-                "example": {
-                  "status": true,
-                  "msg": 0,
-                  "data": "…"
                 }
               }
             }
@@ -30329,7 +30573,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Neither valid Bearer nor is_guest=true with guest_id",
             "content": {
               "application/json": {
                 "schema": {
@@ -30395,54 +30639,15 @@
         "security": [
           {
             "bearerAuth": []
-          }
+          },
+          {}
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "required": [
-                  "event_type",
-                  "campaign_id",
-                  "carousel_session_token",
-                  "client_event_id"
-                ],
-                "properties": {
-                  "event_type": {
-                    "type": "string",
-                    "enum": [
-                      "impression",
-                      "click"
-                    ]
-                  },
-                  "campaign_id": {
-                    "type": "integer"
-                  },
-                  "carousel_session_token": {
-                    "type": "string"
-                  },
-                  "client_event_id": {
-                    "type": "string"
-                  },
-                  "client_session": {
-                    "type": "string"
-                  },
-                  "visible": {
-                    "type": "boolean",
-                    "description": "Required true for impression"
-                  },
-                  "zone_id": {
-                    "type": "integer"
-                  },
-                  "is_guest": {
-                    "type": "boolean"
-                  },
-                  "guest_id": {
-                    "type": "integer"
-                  }
-                }
+                "$ref": "#/components/schemas/PromoStudioCarouselAnalyticsRequest"
               }
             }
           }

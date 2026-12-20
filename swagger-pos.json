@@ -13410,6 +13410,218 @@
             "$ref": "#/components/schemas/PromoStudioAdminCampaignListData"
           }
         }
+      },
+      "PromoStudioCarouselBanner": {
+        "type": "object",
+        "required": [
+          "campaign_id",
+          "restaurant_id",
+          "restaurant_name",
+          "banner_url",
+          "headline",
+          "sponsored_label",
+          "expires_at",
+          "is_pinned"
+        ],
+        "properties": {
+          "campaign_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "restaurant_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "restaurant_name": {
+            "type": "string"
+          },
+          "banner_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "sponsored_label": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "is_pinned": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PromoStudioCarouselData": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "max_rotation_banners",
+          "carousel_session_id",
+          "carousel_session_token",
+          "banners"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "max_rotation_banners": {
+            "type": "integer"
+          },
+          "carousel_session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "carousel_session_token": {
+            "type": "string"
+          },
+          "banners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromoStudioCarouselBanner"
+            }
+          }
+        }
+      },
+      "PromoStudioCarouselResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Sponsored carousel"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PromoStudioCarouselData"
+          }
+        }
+      },
+      "PromoStudioCarouselAnalyticsReason": {
+        "type": "string",
+        "enum": [
+          "duplicate_event",
+          "invalid_carousel_session",
+          "campaign_not_in_session",
+          "rate_limited",
+          "impressions_require_visible_true",
+          "campaign_not_live"
+        ]
+      },
+      "PromoStudioCarouselAnalyticsData": {
+        "type": "object",
+        "required": [
+          "recorded",
+          "duplicate"
+        ],
+        "properties": {
+          "recorded": {
+            "type": "boolean"
+          },
+          "duplicate": {
+            "type": "boolean"
+          },
+          "reason": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PromoStudioCarouselAnalyticsReason"
+              }
+            ]
+          }
+        }
+      },
+      "PromoStudioCarouselAnalyticsResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Event recorded"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PromoStudioCarouselAnalyticsData"
+          }
+        }
+      },
+      "PromoStudioCarouselAnalyticsRequest": {
+        "type": "object",
+        "required": [
+          "event_type",
+          "campaign_id",
+          "carousel_session_token",
+          "client_event_id"
+        ],
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "impression",
+              "click"
+            ]
+          },
+          "campaign_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "carousel_session_token": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 4000
+          },
+          "client_event_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "client_session": {
+            "type": "string",
+            "maxLength": 128,
+            "nullable": true
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "Required true when event_type is impression"
+          },
+          "zone_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            ]
+          },
+          "is_guest": {
+            "type": "boolean"
+          },
+          "guest_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       }
     },
     "parameters": {
