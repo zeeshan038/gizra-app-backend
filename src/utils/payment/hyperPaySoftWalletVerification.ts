@@ -5,6 +5,7 @@ import {
   isHyperPayFinancialSuccessCCode,
   validateHyperPayCallbackBinding,
 } from './hypPaymentValidation';
+import { getNativeWalletHypMasof } from './hypNativeWalletConfig';
 
 /**
  * Soft wallet responses are authoritative for Id/Order/Amount/CCode when VERIFY is not available.
@@ -49,7 +50,9 @@ export function validateSoftWalletFinancialResponse(
 ): SoftWalletValidationResult {
   const ccode = hypParams.CCode ?? hypParams.ccode;
   if (ccode != null && isHyperPayFinancialSuccessCCode(ccode)) {
-    const binding = validateHyperPayCallbackBinding(payment, hypParams);
+    const binding = validateHyperPayCallbackBinding(payment, hypParams, {
+      expectedMasof: getNativeWalletHypMasof(),
+    });
     if (!binding.ok) {
       return {
         ok: false,
@@ -61,7 +64,9 @@ export function validateSoftWalletFinancialResponse(
     return { ok: true, trust: 'binding_only' };
   }
 
-  const binding = validateHyperPayCallbackBinding(payment, hypParams);
+  const binding = validateHyperPayCallbackBinding(payment, hypParams, {
+    expectedMasof: getNativeWalletHypMasof(),
+  });
   if (!binding.ok) {
     return {
       ok: false,

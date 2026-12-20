@@ -15,6 +15,8 @@ import {
   computeAvailableBalanceMilli,
   toMilli,
 } from '../../utils/customerWallet/customerWalletService';
+import { CustomerWalletError } from '../../utils/customerWallet/errors';
+import { ledgerIdempotencyKey } from '../../utils/customerWallet/constants';
 import { createWalletTransaction } from '../../utils/consumer/walletTransactions';
 import {
   assertPaidCheckoutPayment,
@@ -1574,13 +1576,25 @@ export async function executePlaceOrder(params: {
     }
 
     if (payload.payment_method === 'wallet' && !isGuest) {
-      await createWalletTransaction(tx, {
-        userId,
-        amount: orderAmount,
-        transactionType: 'order_place',
-        reference: Number(created.id),
-        skipStatusCheck: true,
-      });
+      try {
+        await createWalletTransaction(tx, {
+          userId,
+          amount: orderAmount,
+          transactionType: 'order_place',
+          reference: Number(created.id),
+          idempotencyKey: ledgerIdempotencyKey(
+            'debit',
+            'order_place',
+            String(created.id)
+          ),
+          skipStatusCheck: true,
+        });
+      } catch (e) {
+        if (e instanceof CustomerWalletError && e.code === 'insufficient_balance') {
+          throw new PlaceOrderError('Insufficient wallet balance', 203, 'order_amount');
+        }
+        throw e;
+      }
     }
 
     const { shouldEnqueueMarketplaceFulfillmentOutbox, ensureMarketplaceFulfillmentOutboxInTx } =

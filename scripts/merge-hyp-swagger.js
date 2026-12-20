@@ -55,7 +55,11 @@ function patchCheckoutModeEnums(components) {
       description: 'Present when checkout_mode is native_wallet',
       properties: {
         gateway: { type: 'string', example: 'hyp' },
-        gateway_merchant_id: { type: 'string' },
+        gateway_merchant_id: { type: 'string', description: 'Hyp masof for gatewayMerchantId + Soft API' },
+        google_merchant_id: {
+          type: 'string',
+          description: 'Google Pay & Wallet Console merchant id (merchantInfo.merchantId)',
+        },
         google_pay_environment: { type: 'string', enum: ['TEST', 'PRODUCTION'] },
         allowed_auth_methods: { type: 'array', items: { type: 'string' } },
         allowed_card_networks: { type: 'array', items: { type: 'string' } },

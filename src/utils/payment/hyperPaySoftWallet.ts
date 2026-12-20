@@ -1,4 +1,5 @@
 import { getHyperPayConfig, HYP_CHECKOUT_COIN } from './hyperPayConfig';
+import { getNativeWalletHypMasof, getNativeWalletHypPassP } from './hypNativeWalletConfig';
 import { hyperPayLog } from './hyperPayLogger';
 import type { PaymentRequestRow } from './paymentRequestRepository';
 
@@ -26,7 +27,9 @@ export async function hyperPaySoftWalletCharge(
   payment: PaymentRequestRow,
   walletTokenJson: string
 ): Promise<Record<string, string>> {
-  const { baseUrl, masof, passP } = getHyperPayConfig();
+  const { baseUrl } = getHyperPayConfig();
+  const masof = getNativeWalletHypMasof();
+  const passP = getNativeWalletHypPassP();
   const payer = payment.payer_information ? JSON.parse(payment.payer_information) : {};
   const fullName = String(payer.name ?? 'Customer').trim();
   const nameParts = fullName.split(/\s+/);

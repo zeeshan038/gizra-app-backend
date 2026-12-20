@@ -22,7 +22,8 @@ export type HypCallbackValidationResult =
 
 export function validateHyperPayCallbackBinding(
   payment: PaymentRequestRow,
-  hypParams: Record<string, unknown>
+  hypParams: Record<string, unknown>,
+  options?: { expectedMasof?: string }
 ): HypCallbackValidationResult {
   const orderRef = hypParams.Order ?? hypParams.order;
   if (orderRef == null || String(orderRef).trim() === '') {
@@ -37,8 +38,8 @@ export function validateHyperPayCallbackBinding(
     return { ok: false, reason: 'Missing gateway transaction Id', httpStatus: 400 };
   }
 
-  const { masof } = getHyperPayConfig();
-  if (hypParams.Masof != null && String(hypParams.Masof).trim() !== masof) {
+  const expectedMasof = options?.expectedMasof?.trim() || getHyperPayConfig().masof;
+  if (hypParams.Masof != null && String(hypParams.Masof).trim() !== expectedMasof) {
     return { ok: false, reason: 'Merchant identity mismatch', httpStatus: 400 };
   }
 

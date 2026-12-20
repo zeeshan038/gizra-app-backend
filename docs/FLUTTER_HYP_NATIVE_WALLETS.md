@@ -98,6 +98,7 @@ Content-Type: application/json
   "native_wallet_config": {
     "gateway": "hyp",
     "gateway_merchant_id": "4502319132",
+    "google_merchant_id": "BCR2DN6D6LCKD5AB",
     "google_pay_environment": "PRODUCTION",
     "allowed_auth_methods": ["CRYPTOGRAM_3DS"],
     "allowed_card_networks": ["MASTERCARD", "VISA", "AMEX", "DISCOVER"]
@@ -111,7 +112,8 @@ Content-Type: application/json
 |-------|----------------|
 | `payment_request_id` | Required for wallet submit + status poll |
 | `native_wallet_config` | Google Pay / Apple Pay SDK parameters |
-| `gateway_merchant_id` | Hyp terminal / GPay `gatewayMerchantId` |
+| `gateway_merchant_id` | Hyp terminal (masof) → GPay `gatewayMerchantId` (must match Soft API) |
+| `google_merchant_id` | Google Pay Console id → `merchantInfo.merchantId` (**not** Hyp masof) |
 | `google_pay_environment` | `TEST` or `PRODUCTION` |
 | `allowed_auth_methods` | Use **CRYPTOGRAM_3DS** only (per Hyp) |
 | `redirect_link` | Optional **card** fallback (hosted page) — not for wallets |
@@ -119,6 +121,19 @@ Content-Type: application/json
 **Server requirement:** `HYP_NATIVE_WALLET_CHECKOUT=1` on the API. If disabled → **403** on generate or wallet submit.
 
 `google_pay_environment` comes from server env **`HYP_GOOGLE_PAY_ENVIRONMENT`** (`TEST` or `PRODUCTION`) — not inferred client-side.
+
+### Production Hyp terminal for native wallet only (recommended on dev)
+
+Google Pay is often enabled on the **production** Hyp masof, while embed/card checkout still uses the **test** terminal. Configure **two** terminals on the API:
+
+| Env | Purpose |
+|-----|--------|
+| `HYP_MASOF` / `HYP_PASSP` | Hosted redirect + embed (e.g. test `0010362018`) |
+| `HYP_NATIVE_WALLET_MASOF` / `HYP_NATIVE_WALLET_PASSP` | Native GPay + Soft API (e.g. prod `4502319132`) |
+| `HYP_GOOGLE_PAY_ENVIRONMENT=PRODUCTION` | Must match production wallet / Console integration |
+| `HYP_GOOGLE_MERCHANT_ID` | Pay & Wallet Console id (e.g. `BCR2DN6D6LCKD5AB`) |
+
+`native_wallet_config.gateway_merchant_id` always comes from **`HYP_NATIVE_WALLET_MASOF`** when set — not from `HYP_MASOF`.
 
 ---
 
@@ -128,7 +143,11 @@ Content-Type: application/json
 
 - Gateway: **`hyp`**
 - `gatewayMerchantId`: `native_wallet_config.gateway_merchant_id`
+- `merchantInfo.merchantId`: `native_wallet_config.google_merchant_id`
+- `merchantInfo.merchantName`: `Gizra` (or localized)
 - `environment`: map from `google_pay_environment`
+- `transactionInfo.totalPrice`: checkout `amount` from generate-payment-link (string, e.g. `"0.10"`)
+- `transactionInfo.totalPriceStatus`: `FINAL`
 - Auth methods: `CRYPTOGRAM_3DS` only
 - Card networks: from `allowed_card_networks`
 
