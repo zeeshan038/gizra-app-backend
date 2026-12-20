@@ -1430,14 +1430,15 @@ model restaurant_tag {
 }
 
 model restaurant_wallets {
-  id               BigInt    @id(map: "idx_17535_primary") @default(autoincrement())
-  vendor_id        Decimal   @db.Decimal
-  total_earning    Decimal   @default(0.00) @db.Decimal(24, 2)
-  total_withdrawn  Decimal   @default(0.00) @db.Decimal(24, 2)
-  pending_withdraw Decimal   @default(0.00) @db.Decimal(24, 2)
-  collected_cash   Decimal   @default(0.00) @db.Decimal(24, 2)
-  created_at       DateTime? @db.Timestamptz(6)
-  updated_at       DateTime? @db.Timestamptz(6)
+  id                        BigInt    @id(map: "idx_17535_primary") @default(autoincrement())
+  vendor_id                 Decimal   @db.Decimal
+  total_earning             Decimal   @default(0.00) @db.Decimal(24, 2)
+  total_withdrawn           Decimal   @default(0.00) @db.Decimal(24, 2)
+  pending_withdraw          Decimal   @default(0.00) @db.Decimal(24, 2)
+  collected_cash            Decimal   @default(0.00) @db.Decimal(24, 2)
+  total_advertising_settled Decimal   @default(0.00) @db.Decimal(24, 2)
+  created_at                DateTime? @db.Timestamptz(6)
+  updated_at                DateTime? @db.Timestamptz(6)
 }
 
 model restaurant_zone {
@@ -2370,6 +2371,264 @@ model dm_weekly_highlight_acknowledgements {
   highlight dm_weekly_zone_highlights @relation(fields: [highlight_id], references: [id], onDelete: Cascade)
 
   @@unique([highlight_id, delivery_man_id], map: "dm_weekly_highlight_ack_dm_unique")
+}
+
+/// Promo Studio — per-restaurant advertising credit balance (not restaurant_wallets).
+model restaurant_ad_credit_accounts {
+  id                 BigInt    @id @default(autoincrement())
+  restaurant_id      BigInt    @unique(map: "restaurant_ad_credit_accounts_restaurant_unique")
+  available_credits  Int       @default(0)
+  reserved_credits   Int       @default(0)
+  free_trial_granted Boolean   @default(false)
+  created_at         DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime  @default(now()) @db.Timestamptz(6)
+
+  transactions  restaurant_ad_credit_transactions[]
+  reservations  restaurant_ad_credit_reservations[]
+
+  @@index([restaurant_id], map: "restaurant_ad_credit_accounts_restaurant_id_index")
+}
+
+/// Immutable ledger for advertising credit movements.
+model restaurant_ad_credit_transactions {
+  id                  BigInt                                @id @default(autoincrement())
+  account_id          BigInt
+  restaurant_id       BigInt
+  kind                restaurant_ad_credit_transaction_kind
+  amount              Int
+  available_after     Int
+  reserved_after      Int
+  idempotency_key     String                                @unique(map: "restaurant_ad_credit_tx_idempotency_unique") @db.VarChar(191)
+  campaign_reference  String?                               @db.VarChar(191)
+  reservation_id      BigInt?
+  created_by_type     String?                               @db.VarChar(32)
+  created_by_id       BigInt?
+  note                String?                               @db.VarChar(255)
+  created_at          DateTime                              @default(now()) @db.Timestamptz(6)
+
+  account     restaurant_ad_credit_accounts     @relation(fields: [account_id], references: [id], onDelete: Restrict)
+  reservation restaurant_ad_credit_reservations? @relation(fields: [reservation_id], references: [id], onDelete: SetNull)
+
+  @@index([account_id, created_at], map: "restaurant_ad_credit_tx_account_created_index")
+  @@index([restaurant_id, created_at], map: "restaurant_ad_credit_tx_restaurant_created_index")
+}
+
+/// Holds 1 credit while a campaign/ad is pending approval.
+model restaurant_ad_credit_reservations {
+  id                      BigInt                                    @id @default(autoincrement())
+  account_id              BigInt
+  restaurant_id           BigInt
+  campaign_reference      String                                    @unique(map: "restaurant_ad_credit_res_campaign_ref_unique") @db.VarChar(191)
+  status                  restaurant_ad_credit_reservation_status   @default(pending)
+  credits_amount          Int                                       @default(1)
+  reserve_idempotency_key String                                    @unique(map: "restaurant_ad_credit_res_reserve_idem_unique") @db.VarChar(191)
+  consume_idempotency_key String?                                   @unique(map: "restaurant_ad_credit_res_consume_idem_unique") @db.VarChar(191)
+  release_idempotency_key String?                                   @unique(map: "restaurant_ad_credit_res_release_idem_unique") @db.VarChar(191)
+  created_at              DateTime                                  @default(now()) @db.Timestamptz(6)
+  updated_at              DateTime                                  @default(now()) @db.Timestamptz(6)
+  consumed_at             DateTime?                                 @db.Timestamptz(6)
+  released_at             DateTime?                                 @db.Timestamptz(6)
+
+  account      restaurant_ad_credit_accounts       @relation(fields: [account_id], references: [id], onDelete: Restrict)
+  transactions restaurant_ad_credit_transactions[]
+
+  @@index([account_id, status], map: "restaurant_ad_credit_res_account_status_index")
+  @@index([restaurant_id, status], map: "restaurant_ad_credit_res_restaurant_status_index")
+}
+
+enum restaurant_ad_credit_transaction_kind {
+  free_trial_grant
+  manual_bonus
+  package_purchase
+  reserve
+  consume
+  release
+}
+
+enum restaurant_ad_credit_reservation_status {
+  pending
+  consumed
+  released
+}
+
+/// Promo Studio restaurant promotional campaigns (separate from legacy `campaigns` / ads).
+model promo_studio_campaigns {
+  id                          BigInt                        @id @default(autoincrement())
+  restaurant_id               BigInt
+  headline                    String                        @db.VarChar(35)
+  dish_image                  String?                       @db.VarChar(191)
+  banner_image                String?                       @db.VarChar(191)
+  duration_days               Int                           @default(7)
+  status                      promo_studio_campaign_status  @default(draft)
+  credit_reservation_reference String                       @unique(map: "promo_studio_campaigns_credit_ref_unique") @db.VarChar(191)
+  credit_reservation_id       BigInt?
+  submitted_at                DateTime?                     @db.Timestamptz(6)
+  approved_at                 DateTime?                     @db.Timestamptz(6)
+  rejected_at                 DateTime?                     @db.Timestamptz(6)
+  starts_at                   DateTime?                     @db.Timestamptz(6)
+  expires_at                  DateTime?                     @db.Timestamptz(6)
+  rejection_reason            String?                       @db.VarChar(500)
+  is_pinned                   Boolean                       @default(false)
+  impressions_count           BigInt                        @default(0)
+  clicks_count                BigInt                        @default(0)
+  approved_by_admin_id        BigInt?
+  rejected_by_admin_id        BigInt?
+  submission_admin_notified_at DateTime?                    @db.Timestamptz(6)
+  submission_notify_event_id  String?                       @unique(map: "promo_studio_campaigns_notify_event_unique") @db.VarChar(64)
+  menu_food_id                BigInt?
+  dish_image_source           String?                       @db.VarChar(32)
+  banner_generation_model     String?                       @db.VarChar(64)
+  banner_generated_at         DateTime?                     @db.Timestamptz(6)
+  created_at                  DateTime                      @default(now()) @db.Timestamptz(6)
+  updated_at                  DateTime                      @default(now()) @db.Timestamptz(6)
+  deleted_at                  DateTime?                     @db.Timestamptz(6)
+  deleted_by_id               BigInt?
+  deleted_by_actor            String?                       @db.VarChar(16)
+  deletion_reason             String?                       @db.VarChar(500)
+  ended_early_at              DateTime?                     @db.Timestamptz(6)
+  promo_studio_banner_generations promo_studio_banner_generations[]
+
+  @@index([restaurant_id, status], map: "promo_studio_campaigns_restaurant_status_index")
+  @@index([deleted_at], map: "promo_studio_campaigns_deleted_at_idx")
+  @@index([status, expires_at], map: "promo_studio_campaigns_status_expires_index")
+  @@index([is_pinned, status], map: "promo_studio_campaigns_pinned_status_index")
+}
+
+enum promo_studio_campaign_status {
+  draft
+  pending
+  active
+  rejected
+  expired
+}
+
+model promo_studio_ad_packages {
+  id               BigInt   @id @default(autoincrement())
+  slug             String   @unique(map: "promo_studio_ad_packages_slug_unique") @db.VarChar(64)
+  name             String   @db.VarChar(120)
+  credits          Int
+  net_price_agorot Int      @default(0)
+  is_most_popular  Boolean  @default(false)
+  is_free_trial    Boolean  @default(false)
+  is_active        Boolean  @default(true)
+  sort_order       Int      @default(0)
+  created_at       DateTime @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime @default(now()) @db.Timestamptz(6)
+  purchases        promo_studio_package_purchases[]
+}
+
+enum promo_studio_package_purchase_status {
+  pending_approval
+  approved
+  rejected
+  cancelled
+}
+
+model promo_studio_package_purchases {
+  id                         BigInt                             @id @default(autoincrement())
+  restaurant_id              BigInt
+  package_id                 BigInt
+  idempotency_key            String                             @unique(map: "promo_studio_package_purchases_idem_unique") @db.VarChar(191)
+  status                     promo_studio_package_purchase_status @default(pending_approval)
+  package_slug               String                             @db.VarChar(64)
+  package_name               String                             @db.VarChar(120)
+  credits                    Int
+  net_price_agorot           Int
+  vat_rate_bps               Int
+  vat_amount_agorot          Int
+  total_agorot               Int
+  remaining_deduction_agorot Int                                @default(0)
+  settlement_consent_at      DateTime                           @db.Timestamptz(6)
+  approved_at                DateTime?                          @db.Timestamptz(6)
+  rejected_at                DateTime?                          @db.Timestamptz(6)
+  rejection_reason           String?                            @db.VarChar(500)
+  approved_by_admin_id       BigInt?
+  credit_grant_idempotency_key String?                          @unique(map: "promo_studio_package_purchases_grant_idem_unique") @db.VarChar(191)
+  created_at                 DateTime                           @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime                           @default(now()) @db.Timestamptz(6)
+  package                    promo_studio_ad_packages           @relation(fields: [package_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  allocations                promo_studio_settlement_deduction_allocations[]
+
+  @@index([restaurant_id, status], map: "promo_studio_package_purchases_restaurant_status_idx")
+}
+
+enum promo_studio_deduction_plan_status {
+  pending
+  finalized
+  released
+}
+
+model promo_studio_disbursement_deduction_plans {
+  id                    BigInt   @id @default(autoincrement())
+  disbursement_detail_id BigInt  @unique(map: "promo_studio_disb_deduction_plan_detail_unique")
+  restaurant_id         BigInt
+  gross_payout_agorot   Int
+  planned_deduction_agorot Int
+  net_payout_agorot     Int
+  status                promo_studio_deduction_plan_status @default(pending)
+  finalized_at          DateTime? @db.Timestamptz(6)
+  released_at           DateTime? @db.Timestamptz(6)
+  created_at            DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([restaurant_id, status], map: "promo_studio_disb_deduction_plan_restaurant_status_idx")
+}
+
+model promo_studio_wallet_ad_settlement_entries {
+  id                    BigInt   @id @default(autoincrement())
+  restaurant_id         BigInt
+  disbursement_detail_id BigInt  @unique(map: "promo_studio_wallet_ad_settlement_detail_unique")
+  amount_agorot         Int
+  idempotency_key       String   @unique(map: "promo_studio_wallet_ad_settlement_idem_unique") @db.VarChar(191)
+  created_at            DateTime @default(now()) @db.Timestamptz(6)
+}
+
+model promo_studio_settlement_deduction_allocations {
+  id                    BigInt   @id @default(autoincrement())
+  idempotency_key       String   @unique(map: "promo_studio_settlement_deduction_alloc_idem_unique") @db.VarChar(191)
+  restaurant_id         BigInt
+  purchase_id           BigInt
+  disbursement_detail_id BigInt
+  amount_agorot         Int
+  created_at            DateTime @default(now()) @db.Timestamptz(6)
+  purchase              promo_studio_package_purchases @relation(fields: [purchase_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([restaurant_id, created_at(sort: Desc)], map: "promo_studio_settlement_deduction_alloc_restaurant_idx")
+}
+
+model promo_studio_banner_generations {
+  id            BigInt   @id @default(autoincrement())
+  restaurant_id BigInt
+  campaign_id   BigInt
+  model         String?  @db.VarChar(64)
+  status        String   @db.VarChar(32)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  campaign      promo_studio_campaigns @relation(fields: [campaign_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([restaurant_id, created_at(sort: Desc)], map: "promo_studio_banner_gen_restaurant_created_idx")
+  @@index([campaign_id, created_at(sort: Desc)], map: "promo_studio_banner_gen_campaign_created_idx")
+}
+
+enum promo_studio_carousel_event_type {
+  impression
+  click
+}
+
+model promo_studio_carousel_analytics_events {
+  id                  BigInt                         @id @default(autoincrement())
+  campaign_id         BigInt
+  event_type          promo_studio_carousel_event_type
+  event_key           String                         @unique(map: "promo_studio_carousel_analytics_event_key_unique") @db.VarChar(191)
+  carousel_session_id String                         @db.VarChar(64)
+  client_session      String?                        @db.VarChar(128)
+  client_event_id     String                         @db.VarChar(128)
+  user_id             BigInt?
+  guest_id            BigInt?
+  zone_id             Int?
+  created_at          DateTime                       @default(now()) @db.Timestamptz(6)
+
+  @@index([campaign_id, created_at(sort: Desc)], map: "promo_studio_carousel_analytics_campaign_created_idx")
+  @@index([carousel_session_id, created_at(sort: Desc)], map: "promo_studio_carousel_analytics_session_created_idx")
 }
 
 enum advertisements_add_type {

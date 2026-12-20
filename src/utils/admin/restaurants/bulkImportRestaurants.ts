@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import prisma from '../../../config/database';
 import { provisionAccountStorage } from '../../accountStorage';
 import { normalizeStoredMedia } from '../../mediaStorage';
+import { onRestaurantCreatedGrantFreeTrial } from '../../promoStudio/adCreditService';
 
 const REQUIRED_IMPORT_FIELDS = [
   'ownerFirstName',
@@ -226,6 +227,8 @@ export async function bulkImportRestaurantsFromRows(
           },
         });
       }
+
+      await onRestaurantCreatedGrantFreeTrial(tx, rid);
 
       imported += 1;
     }

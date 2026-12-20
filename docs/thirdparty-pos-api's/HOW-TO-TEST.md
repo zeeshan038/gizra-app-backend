@@ -2,6 +2,8 @@
 
 Use **Swagger UI** (recommended). Postman/curl still work as backups. You do **not** need the live Play Store app for this.
 
+For **idempotent HaTaboon / partner onboarding** (dry-run, credential file, dev guards), see **`SANDBOX-POS-PARTNER-ONBOARDING.md`**.
+
 ## Setup in Admin Panel (preferred)
 
 1. Login to Admin Panel as Super Admin  

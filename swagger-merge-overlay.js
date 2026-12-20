@@ -27,6 +27,7 @@ const VENDOR_DISPATCH_OVERLAY_FILE = path.join(
 const TEMPORARY_PAUSE_OVERLAY_FILE = path.join(__dirname, 'swagger.temporary-pause.overlay.json');
 const APP_FEEDBACK_OVERLAY_FILE = path.join(__dirname, 'swagger.app-feedback.overlay.json');
 const SCHEDULED_ORDERS_OVERLAY_FILE = path.join(__dirname, 'swagger.scheduled-orders.overlay.json');
+const PROMO_STUDIO_OVERLAY_FILE = path.join(__dirname, 'swagger.promo-studio.overlay.json');
 
 function normalizePathKey(routePath) {
   if (!routePath) return routePath;
@@ -221,6 +222,15 @@ function loadOverlay() {
     mergeComponents(main, scheduledOrders.components);
     if (Array.isArray(scheduledOrders.tags) && scheduledOrders.tags.length) {
       main.tags = [...(main.tags || []), ...scheduledOrders.tags];
+    }
+  }
+
+  const promoStudio = loadOverlayFile(PROMO_STUDIO_OVERLAY_FILE, 'swagger.promo-studio.overlay.json');
+  if (promoStudio) {
+    main.paths = { ...(main.paths || {}), ...(promoStudio.paths || {}) };
+    mergeComponents(main, promoStudio.components);
+    if (Array.isArray(promoStudio.tags) && promoStudio.tags.length) {
+      main.tags = [...(main.tags || []), ...promoStudio.tags];
     }
   }
 

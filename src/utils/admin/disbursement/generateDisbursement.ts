@@ -2,21 +2,28 @@ import { Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
 import { getBusinessSetting } from '../../consumer/businessSettings';
 import { decimalToNumber, roundMoney, toDecimal } from '../../vendor/walletHelpers';
+import { restaurantDisbursementAmount } from '../../vendor/restaurantWithdrawable';
+import {
+  previewAdvertisingDeductionFromIls,
+  recordDisbursementDeductionPlan,
+} from '../../promoStudio/settlement/deductionService';
+import { agorotToIls } from '../../promoStudio/money';
 
 function dec(value: number | string | bigint): Prisma.Decimal {
   return new Prisma.Decimal(value.toString());
 }
 
-function disbursementAmount(wallet: {
+function deliveryManDisbursementAmount(wallet: {
   total_earning: unknown;
   total_withdrawn: unknown;
   pending_withdraw: unknown;
   collected_cash: unknown;
 }): number {
-  const totalEarning = decimalToNumber(wallet.total_earning as any);
+  const totalEarning = decimalToNumber(wallet.total_earning as never);
   const totalWithdraw =
-    decimalToNumber(wallet.total_withdrawn as any) + decimalToNumber(wallet.pending_withdraw as any);
-  const cash = decimalToNumber(wallet.collected_cash as any);
+    decimalToNumber(wallet.total_withdrawn as never) +
+    decimalToNumber(wallet.pending_withdraw as never);
+  const cash = decimalToNumber(wallet.collected_cash as never);
   if (totalEarning > totalWithdraw + cash) {
     return roundMoney(totalEarning - totalWithdraw - cash);
   }
@@ -49,6 +56,8 @@ export async function generateRestaurantDisbursement() {
   const details: Array<{
     restaurant_id: number;
     amount: number;
+    grossAmount: number;
+    deductionPreview: Awaited<ReturnType<typeof previewAdvertisingDeductionFromIls>>;
     payment_method: number;
   }> = [];
 
@@ -58,8 +67,17 @@ export async function generateRestaurantDisbursement() {
     });
     if (!wallet) continue;
 
-    const amount = disbursementAmount(wallet);
-    if (!(amount > minAmount)) continue;
+    const grossAmount = restaurantDisbursementAmount(wallet);
+    if (!(grossAmount > minAmount)) continue;
+
+    const deductionPreview = await previewAdvertisingDeductionFromIls(
+      Number(restaurant.id),
+      grossAmount
+    );
+    const amount = roundMoney(agorotToIls(deductionPreview.net_payout_agorot));
+    const hasDeductionOnly =
+      amount <= 0 && deductionPreview.planned_deduction_agorot > 0 && grossAmount > minAmount;
+    if (amount <= 0 && !hasDeductionOnly) continue;
 
     const method = await prisma.disbursement_withdrawal_methods.findFirst({
       where: {
@@ -73,6 +91,8 @@ export async function generateRestaurantDisbursement() {
     details.push({
       restaurant_id: Number(restaurant.id),
       amount,
+      grossAmount,
+      deductionPreview,
       payment_method: Number(method.id),
     });
   }
@@ -101,7 +121,9 @@ export async function generateRestaurantDisbursement() {
     });
 
     for (const detail of details) {
-      await tx.disbursement_details.create({
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`promo_studio:disburse_gen:${detail.restaurant_id}`}))`;
+
+      const createdDetail = await tx.disbursement_details.create({
         data: {
           disbursement_id: dec(batch.id),
           restaurant_id: dec(detail.restaurant_id),
@@ -114,6 +136,15 @@ export async function generateRestaurantDisbursement() {
         },
       });
 
+      await recordDisbursementDeductionPlan(
+        {
+          disbursementDetailId: Number(createdDetail.id),
+          restaurantId: detail.restaurant_id,
+          preview: detail.deductionPreview,
+        },
+        tx
+      );
+
       const restaurant = restaurants.find((r) => Number(r.id) === detail.restaurant_id);
       if (!restaurant) continue;
       const wallet = await tx.restaurant_wallets.findFirst({
@@ -123,7 +154,7 @@ export async function generateRestaurantDisbursement() {
       await tx.restaurant_wallets.update({
         where: { id: wallet.id },
         data: {
-          pending_withdraw: { increment: toDecimal(detail.amount) },
+          pending_withdraw: { increment: toDecimal(detail.grossAmount) },
           updated_at: now,
         },
       });
@@ -165,7 +196,7 @@ export async function generateDeliveryManDisbursement() {
     });
     if (!wallet) continue;
 
-    const amount = disbursementAmount(wallet);
+    const amount = deliveryManDisbursementAmount(wallet);
     if (!(amount > minAmount)) continue;
 
     const method = await prisma.disbursement_withdrawal_methods.findFirst({

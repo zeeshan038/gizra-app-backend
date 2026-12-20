@@ -1,0 +1,202 @@
+import { promo_studio_campaign_status } from '@prisma/client';
+import prisma from '../../../config/database';
+import { publicMediaUrl } from '../../mediaStorage';
+import { restaurantIdsInCustomerZones } from '../../consumer/restaurantZoneEligibility';
+import {
+  availabilityMapForRestaurants,
+  DISCOVER_RESTAURANT_SELECT,
+} from '../../consumer/restaurantDiscoverHelpers';
+import { getPromoStudioSettings } from '../settings';
+import { isPromoStudioCampaignLive } from '../campaignLifecycle';
+import { sponsoredLabelForHeadline } from '../banner/mediaAccess';
+import { createCarouselSessionToken, shuffleArray } from './carouselSession';
+import { isRestaurantDeliverableToCustomer } from './deliveryEligibility';
+
+export type ConsumerCarouselBanner = {
+  campaign_id: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  banner_url: string;
+  headline: string;
+  sponsored_label: string;
+  expires_at: string;
+  is_pinned: boolean;
+};
+
+export type ConsumerCarouselResult = {
+  enabled: boolean;
+  max_rotation_banners: number;
+  carousel_session_id: string;
+  carousel_session_token: string;
+  banners: ConsumerCarouselBanner[];
+};
+
+type CampaignRow = {
+  id: bigint;
+  restaurant_id: bigint;
+  headline: string;
+  banner_image: string | null;
+  expires_at: Date | null;
+  is_pinned: boolean;
+  status: string;
+  approved_at: Date | null;
+};
+
+async function filterDeliverableRestaurantIds(params: {
+  restaurantIds: number[];
+  destinationLat: number;
+  destinationLng: number;
+}): Promise<Set<number>> {
+  const eligible = new Set<number>();
+  await Promise.all(
+    params.restaurantIds.map(async (restaurantId) => {
+      const ok = await isRestaurantDeliverableToCustomer({
+        restaurantId,
+        destinationLat: params.destinationLat,
+        destinationLng: params.destinationLng,
+      });
+      if (ok) eligible.add(restaurantId);
+    })
+  );
+  return eligible;
+}
+
+function emptyCarousel(maxRotation: number): ConsumerCarouselResult {
+  const session = createCarouselSessionToken({ zoneIds: [], campaignIds: [] });
+  return {
+    enabled: false,
+    max_rotation_banners: maxRotation,
+    carousel_session_id: session.carousel_session_id,
+    carousel_session_token: session.carousel_session_token,
+    banners: [],
+  };
+}
+
+export async function buildConsumerPromoStudioCarousel(params: {
+  zoneIds: number[];
+  coords: { lat: number; lng: number } | null;
+}): Promise<ConsumerCarouselResult> {
+  const settings = await getPromoStudioSettings();
+  const maxRotation = settings.maxActiveBanners;
+
+  if (!settings.enabled) {
+    return emptyCarousel(maxRotation);
+  }
+
+  const zoneRestaurantIds = await restaurantIdsInCustomerZones(params.zoneIds);
+  if (!zoneRestaurantIds.length) {
+    return { ...emptyCarousel(maxRotation), enabled: true };
+  }
+
+  const now = new Date();
+  const campaigns = await prisma.promo_studio_campaigns.findMany({
+    where: {
+      status: 'active',
+      deleted_at: null,
+      approved_at: { not: null },
+      expires_at: { gt: now },
+      banner_image: { not: null },
+      restaurant_id: { in: zoneRestaurantIds.map((id) => BigInt(id)) },
+    },
+    select: {
+      id: true,
+      restaurant_id: true,
+      headline: true,
+      banner_image: true,
+      expires_at: true,
+      is_pinned: true,
+      status: true,
+      approved_at: true,
+    },
+  });
+
+  const liveCampaigns = campaigns.filter((c) =>
+    isPromoStudioCampaignLive({
+      status: c.status as promo_studio_campaign_status,
+      expires_at: c.expires_at,
+      now,
+    })
+  ) as CampaignRow[];
+
+  if (!liveCampaigns.length) {
+    return { ...emptyCarousel(maxRotation), enabled: true };
+  }
+
+  const restaurantIds = [...new Set(liveCampaigns.map((c) => Number(c.restaurant_id)))];
+  const restaurants = await prisma.restaurants.findMany({
+    where: {
+      id: { in: restaurantIds.map((id) => BigInt(id)) },
+      status: true,
+      active: true,
+      delivery: true,
+    },
+    select: {
+      ...DISCOVER_RESTAURANT_SELECT,
+      zone_id: true,
+    },
+  });
+
+  const availabilityMap = await availabilityMapForRestaurants(restaurants);
+  let openRestaurantIds = new Set(
+    restaurants
+      .filter((r) => availabilityMap.get(r.id.toString())?.can_order === true)
+      .map((r) => Number(r.id))
+  );
+
+  if (params.coords) {
+    const deliverable = await filterDeliverableRestaurantIds({
+      restaurantIds: [...openRestaurantIds],
+      destinationLat: params.coords.lat,
+      destinationLng: params.coords.lng,
+    });
+    openRestaurantIds = deliverable;
+  }
+
+  const restaurantById = new Map(restaurants.map((r) => [Number(r.id), r]));
+  const eligibleCampaigns = liveCampaigns.filter((c) =>
+    openRestaurantIds.has(Number(c.restaurant_id))
+  );
+
+  if (!eligibleCampaigns.length) {
+    return { ...emptyCarousel(maxRotation), enabled: true };
+  }
+
+  const pinned = eligibleCampaigns.find((c) => c.is_pinned);
+  const nonPinned = eligibleCampaigns.filter((c) => !c.is_pinned);
+  const shuffled = shuffleArray(nonPinned);
+  const ordered: CampaignRow[] = [];
+  if (pinned) ordered.push(pinned);
+  for (const c of shuffled) {
+    if (pinned && c.id === pinned.id) continue;
+    ordered.push(c);
+  }
+  const rotated = ordered.slice(0, maxRotation);
+
+  const banners: ConsumerCarouselBanner[] = rotated.map((c) => {
+    const restaurant = restaurantById.get(Number(c.restaurant_id));
+    const bannerPath = c.banner_image?.trim() ?? '';
+    return {
+      campaign_id: c.id.toString(),
+      restaurant_id: c.restaurant_id.toString(),
+      restaurant_name: restaurant?.name ?? '',
+      banner_url: publicMediaUrl(bannerPath) ?? bannerPath ?? '',
+      headline: c.headline,
+      sponsored_label: sponsoredLabelForHeadline(c.headline),
+      expires_at: c.expires_at!.toISOString(),
+      is_pinned: Boolean(c.is_pinned),
+    };
+  });
+
+  const session = createCarouselSessionToken({
+    zoneIds: params.zoneIds,
+    campaignIds: rotated.map((c) => Number(c.id)),
+  });
+
+  return {
+    enabled: true,
+    max_rotation_banners: maxRotation,
+    carousel_session_id: session.carousel_session_id,
+    carousel_session_token: session.carousel_session_token,
+    banners,
+  };
+}

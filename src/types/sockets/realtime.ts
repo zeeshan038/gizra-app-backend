@@ -4,6 +4,8 @@ export const SocketEvents = {
   NEW_ORDER: 'new_order',
   /** Super Admin — marketplace incoming order (not vendor POS). */
   ADMIN_INCOMING_ORDER: 'admin_incoming_order',
+  /** Super Admin — Promo Studio campaign submitted for approval. */
+  ADMIN_PROMO_STUDIO_CAMPAIGN_SUBMITTED: 'admin_promo_studio_campaign_submitted',
   ORDER_REQUEST: 'order_request',
   ORDER_STATUS_CHANGED: 'order_status_changed',
   CHAT_MESSAGE: 'chat_message',
@@ -65,6 +67,17 @@ export type OrderRequestPayload = {
   is_preorder?: boolean;
   schedule_timezone?: string;
   schedule_display?: string | null;
+};
+
+/** Super Admin — Promo Studio pending campaign (dedupe with `event_id`). */
+export type AdminPromoStudioCampaignSubmittedPayload = {
+  event_id: string;
+  campaign_id: string;
+  restaurant_id: number;
+  restaurant_name: string;
+  headline: string;
+  submitted_at: string;
+  dedupe_token?: string;
 };
 
 /** Super Admin realtime incoming order — dedupe with `event_id`. */

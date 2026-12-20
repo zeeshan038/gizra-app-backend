@@ -4,6 +4,7 @@ import { provisionAccountStorage } from '../../accountStorage';
 import { isPointInZone } from '../../zone/db';
 import { RESTAURANT_TRANSLATION_TYPE } from '../../../types/vendor/restaurantSetup';
 import { parseStoredFoodAddonIds } from '../../vendor/catalog/foodAddonHelpers';
+import { onRestaurantCreatedGrantFreeTrial } from '../../promoStudio/adCreditService';
 
 const FOOD_TRANSLATION_TYPE = 'App\\Models\\Food';
 const CATEGORY_TRANSLATION_TYPE = 'App\\Models\\Category';
@@ -618,6 +619,8 @@ export async function duplicateAdminRestaurant(
           }
         }
       }
+
+      await onRestaurantCreatedGrantFreeTrial(tx, newRestaurantId);
 
       return {
         vendor,

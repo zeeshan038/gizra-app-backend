@@ -1,0 +1,148 @@
+{
+  "generated_at": "2026-12-20T10:43:15.718Z",
+  "headline": "פיצה שנייה ב-50%",
+  "restaurant": {
+    "restaurantId": 9,
+    "restaurantName": "בבא גריל בשרים",
+    "foodId": 102,
+    "foodName": "שווארמה",
+    "imageUrl": "https://pub-123eb72190484f5c8964af032f82a3db.r2.dev/product/2026-07-16-6a59256b09a83.png"
+  },
+  "model": "gemini-3.1-flash-image-preview",
+  "banner_public_url": "https://pub-123eb72190484f5c8964af032f82a3db.r2.dev/promo-studio/restaurants/9/campaigns/13/banners/1e807343301e7d53da0193b81ac50104-1797763335326.jpg",
+  "local_preview": "/Users/zeeshan/Desktop/Desktop/Clients/Gaveril/Gizra/gizra-backend/docs/promo-studio-live-verify/banner-13-live-verify-mxvpuy7h.jpg",
+  "checks": [
+    {
+      "name": "PROMO_STUDIO_BANNER_MOCK disabled",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "GEMINI_API_KEY present",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "CLOUDFLARE_PUBLIC_URL present",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "DATABASE_URL is local dev (5434)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "advisory lock held on same connection",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "advisory unlock on same connection",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no leaked advisory lock after transaction",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "existing restaurant dish selected",
+      "ok": true,
+      "detail": "בבא גריל בשרים (id=9, food=102)"
+    },
+    {
+      "name": "dish source URL loads",
+      "ok": true,
+      "detail": "https://pub-123eb72190484f5c8964af032f82a3db.r2.dev/product/2026-07-16-6a59256b09a83.png"
+    },
+    {
+      "name": "advisory lock released after generate",
+      "ok": true,
+      "detail": "before=0 after=0"
+    },
+    {
+      "name": "Gemini (non-mock) model recorded",
+      "ok": true,
+      "detail": "gemini-3.1-flash-image-preview"
+    },
+    {
+      "name": "banner_image stored path",
+      "ok": true,
+      "detail": "promo-studio/restaurants/9/campaigns/13/banners/1e807343301e7d53da0193b81ac50104-1797763335326.jpg"
+    },
+    {
+      "name": "R2 public URL HTTP 200",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "banner dimensions 1200x600",
+      "ok": true,
+      "detail": "1200x600"
+    },
+    {
+      "name": "aspect ratio 2:1",
+      "ok": true,
+      "detail": "2.000"
+    },
+    {
+      "name": "local preview written",
+      "ok": true,
+      "detail": "/Users/zeeshan/Desktop/Desktop/Clients/Gaveril/Gizra/gizra-backend/docs/promo-studio-live-verify/banner-13-live-verify-mxvpuy7h.jpg"
+    },
+    {
+      "name": "credits unchanged by generation",
+      "ok": true,
+      "detail": "before={\"available\":2,\"reserved\":0} after={\"available\":2,\"reserved\":0}"
+    },
+    {
+      "name": "headline on campaign row",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "duplicate generate without regenerate rejected",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "failed generation (missing campaign)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "stale flow banner ready",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "stale draft blocked after submit",
+      "ok": false,
+      "detail": ""
+    },
+    {
+      "name": "rate limit enforced",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "concurrent generate serialized (one wins)",
+      "ok": true,
+      "detail": "success=2 ms=31041"
+    },
+    {
+      "name": "no lock leak after concurrent run",
+      "ok": true,
+      "detail": "locks=0"
+    },
+    {
+      "name": "Gemini failure surfaces cleanly",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "passed": 25,
+  "failed": 1
+}

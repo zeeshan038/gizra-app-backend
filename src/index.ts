@@ -20,6 +20,7 @@ import { startDmWeeklyTargetWorker } from './utils/deliveryman/weeklyTarget/clos
 import { startDmMonthlyLeaderboardWorker } from './utils/deliveryman/monthlyLeaderboard/finalizeWorker';
 import { startPaymentReconciliationWorker } from './utils/payment/paymentReconciliationWorker';
 import { startPosAckEscalationWorker } from './utils/pos/escalation/posAckEscalationWorker';
+import { startPromoStudioExpiryWorker } from './utils/promoStudio/expiryWorker';
 import swaggerUi from 'swagger-ui-express';
 import fs from 'fs';
 import path from 'path';
@@ -168,6 +169,7 @@ connectDB()
     startDmMonthlyLeaderboardWorker();
     startPaymentReconciliationWorker();
     startPosAckEscalationWorker();
+    startPromoStudioExpiryWorker();
     const httpServer = http.createServer(app);
     await initSocketServer(httpServer);
     httpServer.listen(port, () => {

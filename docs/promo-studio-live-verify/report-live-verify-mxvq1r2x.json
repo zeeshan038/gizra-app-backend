@@ -1,0 +1,103 @@
+{
+  "generated_at": "2026-12-20T10:52:57.815Z",
+  "headline": "פיצה שנייה ב-50%",
+  "restaurant": {
+    "restaurantId": 9,
+    "restaurantName": "בבא גריל בשרים",
+    "foodId": 102,
+    "foodName": "שווארמה",
+    "imageUrl": "https://pub-123eb72190484f5c8964af032f82a3db.r2.dev/product/2026-07-16-6a59256b09a83.png"
+  },
+  "model": "",
+  "banner_public_url": null,
+  "local_preview": null,
+  "checks": [
+    {
+      "name": "PROMO_STUDIO_BANNER_MOCK disabled",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "GEMINI_API_KEY present",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "CLOUDFLARE_PUBLIC_URL present",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "DATABASE_URL is local dev (5434)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "pg_advisory_xact_lock held in transaction",
+      "ok": false,
+      "detail": ""
+    },
+    {
+      "name": "pg_advisory_xact_lock released after commit",
+      "ok": true,
+      "detail": "auto on commit"
+    },
+    {
+      "name": "existing restaurant dish selected",
+      "ok": true,
+      "detail": "בבא גריל בשרים (id=9, food=102)"
+    },
+    {
+      "name": "dish source URL loads",
+      "ok": true,
+      "detail": "https://pub-123eb72190484f5c8964af032f82a3db.r2.dev/product/2026-07-16-6a59256b09a83.png"
+    },
+    {
+      "name": "live Gemini generation",
+      "ok": false,
+      "detail": "Gemini image generation timed out"
+    },
+    {
+      "name": "duplicate generate without regenerate rejected",
+      "ok": false,
+      "detail": "should conflict"
+    },
+    {
+      "name": "failed generation (missing campaign)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "stale flow banner ready",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "stale draft blocked after submit",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rate limit enforced",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "concurrent generate serialized (one wins)",
+      "ok": true,
+      "detail": "success=2 ms=30219"
+    },
+    {
+      "name": "no session advisory leak after concurrent run",
+      "ok": true,
+      "detail": "locks=0"
+    },
+    {
+      "name": "Gemini failure surfaces cleanly",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "passed": 14,
+  "failed": 3
+}
