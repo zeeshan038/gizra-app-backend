@@ -2006,6 +2006,52 @@ model wallet_transactions {
   delivery_man_id  Decimal?  @db.Decimal
 }
 
+/// Customer wallet spendable credit lots (Phase 2 — buckets under users.wallet_balance).
+model wallet_credit_buckets {
+  id                    BigInt    @id @default(autoincrement())
+  user_id               Decimal   @db.Decimal
+  original_amount       Decimal   @db.Decimal(24, 3)
+  remaining_amount      Decimal   @db.Decimal(24, 3)
+  credit_source         String    @db.VarChar(64)
+  description           String?   @db.VarChar(255)
+  expires_at            DateTime? @db.Timestamptz(6)
+  source_reference      String?   @db.VarChar(191)
+  idempotency_key       String?   @unique @db.VarChar(191)
+  wallet_transaction_id BigInt?
+  created_at            DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime  @default(now()) @db.Timestamptz(6)
+
+  allocations wallet_debit_allocations[]
+
+  @@index([user_id, expires_at], map: "wallet_credit_buckets_user_expiry_idx")
+  @@index([user_id, remaining_amount], map: "wallet_credit_buckets_user_remaining_idx")
+}
+
+/// Tracks which credit buckets funded a wallet debit (order payment, expiration, etc.).
+model wallet_debit_allocations {
+  id                    BigInt   @id @default(autoincrement())
+  wallet_transaction_id BigInt
+  credit_bucket_id      BigInt
+  amount                Decimal  @db.Decimal(24, 3)
+  created_at            DateTime @default(now()) @db.Timestamptz(6)
+
+  credit_bucket wallet_credit_buckets @relation(fields: [credit_bucket_id], references: [id], onDelete: Restrict)
+
+  @@index([wallet_transaction_id], map: "wallet_debit_alloc_wallet_tx_idx")
+  @@index([credit_bucket_id], map: "wallet_debit_alloc_bucket_idx")
+}
+
+/// Idempotent customer wallet ledger operations (credits, debits, refunds, expirations).
+model wallet_ledger_idempotency {
+  id                    BigInt   @id @default(autoincrement())
+  user_id               Decimal  @db.Decimal
+  idempotency_key       String   @unique @db.VarChar(191)
+  wallet_transaction_id BigInt
+  created_at            DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([user_id], map: "wallet_ledger_idempotency_user_idx")
+}
+
 model websockets_statistics_entries {
   id                      BigInt    @id(map: "idx_17847_primary") @default(autoincrement())
   app_id                  String    @db.VarChar(255)

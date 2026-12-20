@@ -282,11 +282,13 @@ export async function creditReferrerOnFirstDeliveredOrder(
   });
   if (!referrer?.status) return false;
 
+  const { ledgerIdempotencyKey } = await import('../customerWallet/constants');
   await createWalletTransaction(tx, {
     userId: referrerId,
     amount: rewardAmount,
     transactionType: 'referrer',
     reference: phoneRef,
+    idempotencyKey: ledgerIdempotencyKey('credit', 'referrer', phoneRef),
     skipStatusCheck: true,
   });
 

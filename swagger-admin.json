@@ -47,6 +47,10 @@
       "description": "Super Admin review, settings, and manual credit grants"
     },
     {
+      "name": "Admin Customer Wallet",
+      "description": "Super-admin customer **personal wallet** credits and reports. Ledger uses `wallet_transactions` + internal credit buckets (Phase 2). Credits are **idempotent** when the same admin `referance` is reused with `add-fund`."
+    },
+    {
       "name": "App Config (All Apps)"
     },
     {
@@ -3066,7 +3070,8 @@
             "nullable": true
           },
           "wallet_balance": {
-            "type": "number"
+            "type": "number",
+            "description": "Total customer wallet balance (₪). Matches sum of non-zero credit buckets; excludes already-expired promotional lots. Checkout uses spendable (non-expired) balance only — see tag Consumer Wallet."
           },
           "loyalty_point": {
             "type": "number"
@@ -13668,6 +13673,242 @@
             "format": "int64"
           }
         }
+      },
+      "ConsumerWalletTransaction": {
+        "type": "object",
+        "description": "One row from `wallet_transactions` (customer rows only; `delivery_man_id` is null).",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "10042"
+          },
+          "user_id": {
+            "type": "string",
+            "example": "149"
+          },
+          "transaction_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "credit": {
+            "type": "number",
+            "example": 0
+          },
+          "debit": {
+            "type": "number",
+            "example": 35.5
+          },
+          "admin_bonus": {
+            "type": "number",
+            "description": "Top-up bonus portion on `add_fund`",
+            "example": 0
+          },
+          "balance": {
+            "type": "number",
+            "description": "Running balance after this row",
+            "example": 12.5
+          },
+          "transaction_type": {
+            "type": "string",
+            "enum": [
+              "add_fund",
+              "add_fund_by_admin",
+              "order_place",
+              "order_refund",
+              "partial_payment",
+              "loyalty_point",
+              "referrer",
+              "CashBack",
+              "credit_expired"
+            ],
+            "example": "order_place"
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true,
+            "description": "Order id, wallet payment id, phone (referrer), or bucket id for expiration",
+            "example": "100636"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConsumerWalletTransactionsResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "total_size": {
+            "type": "integer",
+            "example": 3
+          },
+          "limit": {
+            "type": "integer",
+            "example": 20
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Page number starting at 1",
+            "example": 1
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsumerWalletTransaction"
+            }
+          }
+        }
+      },
+      "ConsumerWalletAddFundRequest": {
+        "type": "object",
+        "required": [
+          "amount",
+          "callback"
+        ],
+        "properties": {
+          "amount": {
+            "type": "number",
+            "minimum": 0.001,
+            "example": 50
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "hyper_pay"
+            ],
+            "default": "hyper_pay"
+          },
+          "callback": {
+            "type": "string",
+            "description": "App deep link after HyperPay",
+            "example": "gizra://wallet-result"
+          },
+          "payment_platform": {
+            "type": "string",
+            "enum": [
+              "app",
+              "web"
+            ],
+            "default": "app"
+          }
+        }
+      },
+      "ConsumerWalletAddFundResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "redirect_link": {
+            "type": "string",
+            "description": "Open in WebView; success hook credits wallet idempotently per wallet_payments row"
+          }
+        }
+      },
+      "ConsumerWalletBonusesResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "bonus_type": {
+                  "type": "string",
+                  "enum": [
+                    "percentage",
+                    "amount"
+                  ]
+                },
+                "bonus_amount": {
+                  "type": "number"
+                },
+                "minimum_add_amount": {
+                  "type": "number"
+                },
+                "maximum_bonus_amount": {
+                  "type": "number"
+                },
+                "start_date": {
+                  "type": "string",
+                  "format": "date",
+                  "nullable": true
+                },
+                "end_date": {
+                  "type": "string",
+                  "format": "date",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminCustomerWalletAddFundRequest": {
+        "type": "object",
+        "required": [
+          "customer_id",
+          "amount"
+        ],
+        "properties": {
+          "customer_id": {
+            "type": "integer",
+            "example": 149
+          },
+          "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "example": 25.5
+          },
+          "referance": {
+            "type": "string",
+            "maxLength": 191,
+            "description": "Optional note; also used for idempotency key when provided (API field name `referance` — legacy spelling)",
+            "example": "goodwill-2026-12"
+          }
+        }
+      },
+      "AdminCustomerWalletAddFundResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "wallet_transactions.id",
+                "example": "10042"
+              }
+            }
+          }
+        }
       }
     },
     "parameters": {
@@ -19575,7 +19816,7 @@
     },
     "/admin/customers/wallet/add-fund": {
       "post": {
-        "description": "",
+        "description": "Creates `add_fund_by_admin` ledger credit and a non-expiring personal credit bucket. Re-posting with the same `referance` returns the existing transaction (idempotent).",
         "parameters": [
           {
             "name": "authorization",
@@ -19587,55 +19828,27 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Credit applied",
             "content": {
               "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCustomerWalletAddFundResponse"
+                },
                 "example": {
                   "status": true,
                   "data": {
                     "id": "1"
-                  }
-                },
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "example": "1"
-                        }
-                      },
-                      "example": {
-                        "id": "1"
-                      }
-                    }
-                  },
-                  "example": {
-                    "status": true,
-                    "data": {
-                      "id": "1"
-                    }
                   }
                 }
               }
             }
           },
           "400": {
-            "description": "Bad Request",
+            "description": "Validation or customer not found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
-                },
-                "example": {
-                  "status": false,
-                  "msg": "Bad Request"
                 }
               }
             }
@@ -19698,67 +19911,81 @@
           }
         },
         "tags": [
-          "Admin"
-        ]
+          "Admin Customer Wallet"
+        ],
+        "summary": "Credit customer wallet (admin)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCustomerWalletAddFundRequest"
+              }
+            }
+          }
+        }
       }
     },
     "/admin/customers/wallet/report": {
       "get": {
-        "description": "",
+        "description": "Paginated `wallet_transactions` for customers (`delivery_man_id` null). Optional filters: date range, `transaction_type`, `customer_id`. Includes types such as `credit_expired` after Phase 2.",
         "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "from",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date"
             }
           },
           {
             "name": "to",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date"
             }
           },
           {
             "name": "transaction_type",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "example": "order_refund"
             }
           },
           {
             "name": "customer_id",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           },
           {
             "name": "page",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "default": 1
             }
           },
           {
             "name": "limit",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "default": 25
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Report payload with rows and aggregates",
             "content": {
               "application/json": {
                 "example": {
@@ -19863,7 +20090,13 @@
           }
         },
         "tags": [
-          "Admin"
+          "Admin Customer Wallet"
+        ],
+        "summary": "Customer wallet transaction report",
+        "security": [
+          {
+            "bearerAuth": []
+          }
         ]
       }
     },
@@ -34880,7 +35113,7 @@
     },
     "/admin/reports/customer-wallet": {
       "get": {
-        "description": "",
+        "description": "Same data domain as `/admin/customers/wallet/report` — legacy reports route.",
         "parameters": [
           {
             "name": "authorization",
@@ -35036,7 +35269,13 @@
           }
         },
         "tags": [
-          "Admin"
+          "Admin Customer Wallet"
+        ],
+        "summary": "Customer wallet report (reports module)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
         ]
       }
     },

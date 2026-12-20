@@ -24906,7 +24906,7 @@
     },
     "/consumer/order/place": {
       "post": {
-        "description": "Place a marketplace order (Figma checkout / legacy PHP parity). Default: line items loaded from server `carts` for the authenticated user or guest (`guest_id`). Buy-now: set `is_buy_now` true and send `cart` or `items`. Delivery requires `distance` plus either `delivery_address_id` (from GET /consumer/addresses) or inline `address`, `latitude`, `longitude`. Totals (tax, delivery, platform fee, tips) are calculated server-side. Prefer **POST /consumer/order/quote** for checkout UI. Triggers vendor FCM for Web Panel & POS.",
+        "description": "Place a marketplace order (Figma checkout / legacy PHP parity). Default: line items loaded from server `carts` for the authenticated user or guest (`guest_id`). Buy-now: set `is_buy_now` true and send `cart` or `items`. Delivery requires `distance` plus either `delivery_address_id` (from GET /consumer/addresses) or inline `address`, `latitude`, `longitude`. Totals (tax, delivery, platform fee, tips) are calculated server-side. Prefer **POST /consumer/order/quote** for checkout UI. Triggers vendor FCM for Web Panel & POS.\n\n**Wallet checkout:** `payment_method: \"wallet\"` (registered users only). Server debits **spendable** balance (non-expired buckets) in the same transaction as order create; `payment_status` is `paid`. **Full wallet only** — entire order total must be covered; partial wallet + card is not supported yet. Duplicate debits are prevented server-side per order id.",
         "responses": {
           "200": {
             "description": "Successful operation",
@@ -25158,55 +25158,8 @@
               }
             }
           },
-          "201": {
-            "description": "Order created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConsumerPlaceOrderResponse"
-                },
-                "example": {
-                  "status": true,
-                  "msg": "Order placed successfully",
-                  "message": "Order placed successfully",
-                  "order_id": "1001",
-                  "total_ammount": 43,
-                  "pricing_breakdown": {
-                    "subtotal": 40,
-                    "total_tax_amount": 2,
-                    "tax_added_to_total": 2,
-                    "tax_status": "excluded",
-                    "tax_percentage": 5,
-                    "tax_included": false,
-                    "delivery_charge": 1,
-                    "additional_charge": 0,
-                    "extra_packaging_amount": 0,
-                    "dm_tips": 0,
-                    "order_amount": 43
-                  },
-                  "data": {
-                    "id": "1001",
-                    "user_id": "7",
-                    "restaurant_id": "12",
-                    "order_amount": 45.5,
-                    "delivery_charge": 3,
-                    "total_tax_amount": 2.5,
-                    "additional_charge": 0,
-                    "dm_tips": 0,
-                    "payment_status": "unpaid",
-                    "order_status": "pending",
-                    "payment_method": "cash_on_delivery",
-                    "order_type": "delivery",
-                    "scheduled": false,
-                    "schedule_at": null,
-                    "created_at": "2026-01-15T10:30:00.000Z"
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed",
+          "203": {
+            "description": "Insufficient wallet balance (wallet payment only)",
             "content": {
               "application/json": {
                 "schema": {
@@ -25214,13 +25167,33 @@
                 },
                 "example": {
                   "status": false,
-                  "msg": "\"items\" must contain at least 1 items"
+                  "msg": "Insufficient wallet balance",
+                  "errors": [
+                    {
+                      "code": "order_amount",
+                      "message": "Insufficient wallet balance"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
                 }
               }
             }
           },
           "401": {
-            "description": "Unauthorized - consumer JWT required",
+            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
@@ -25234,37 +25207,15 @@
             }
           },
           "403": {
-            "description": "Business rule failed, **EMERGENCY_SERVICE_PAUSED** when admin paused the zone, or **DELIVERY_DISTANCE_TIME_RESTRICTED** for delivery orders during restricted hours",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiError"
-                    },
-                    {
-                      "$ref": "#/components/schemas/DeliveryDistanceTimeRestrictedError"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/ApiError"
                 },
-                "examples": {
-                  "emptyCart": {
-                    "value": {
-                      "status": false,
-                      "msg": "You cannot place an empty order"
-                    }
-                  },
-                  "deliveryDistanceTimeRestricted": {
-                    "value": {
-                      "status": false,
-                      "msg": "Main road blocked due to an accident — delivery limited to nearby addresses.",
-                      "code": "DELIVERY_DISTANCE_TIME_RESTRICTED",
-                      "description": "Main road blocked due to an accident — delivery limited to nearby addresses.",
-                      "max_distance_km": 10,
-                      "restriction_end_time": "20:30",
-                      "timezone": "Asia/Jerusalem"
-                    }
-                  }
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
                 }
               }
             }
@@ -25306,10 +25257,54 @@
         ],
         "requestBody": {
           "required": true,
+          "description": "Place order (cart from DB or buy-now line items). Matches placeOrderSchema in src/schemas/consumer/Order.ts.",
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ConsumerPlaceOrderBody"
+                "$ref": "#/components/schemas/PlaceOrderRequest"
+              },
+              "examples": {
+                "buyNowDelivery": {
+                  "summary": "Buy now — delivery with saved address",
+                  "value": {
+                    "restaurant_id": 12,
+                    "order_type": "delivery",
+                    "payment_method": "cash_on_delivery",
+                    "distance": 2.5,
+                    "delivery_fee": 12.5,
+                    "delivery_address_id": 3,
+                    "order_note": "Ring the bell",
+                    "dm_tips": 1,
+                    "cutlery": true,
+                    "is_buy_now": true,
+                    "items": [
+                      {
+                        "item_id": 101,
+                        "item_type": "Food",
+                        "quantity": 2,
+                        "price": 12.99,
+                        "add_on_ids": [],
+                        "add_on_qtys": [],
+                        "variations": [],
+                        "variation_options": [],
+                        "combo_selections": []
+                      }
+                    ],
+                    "guest_id": 55
+                  }
+                },
+                "cartCheckout": {
+                  "summary": "Checkout — cart already in DB",
+                  "value": {
+                    "restaurant_id": 12,
+                    "order_type": "delivery",
+                    "payment_method": "cash_on_delivery",
+                    "distance": 1.2,
+                    "delivery_fee": 8,
+                    "delivery_address_id": 3,
+                    "is_buy_now": false
+                  }
+                }
               }
             }
           }
@@ -25317,15 +25312,6 @@
         "security": [
           {
             "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
           }
         ]
       }
@@ -26455,29 +26441,44 @@
     },
     "/consumer/order/cancel": {
       "put": {
-        "description": "Cancel order while status is pending, failed, or already canceled. Sets canceled_by=customer and emits realtime order_status_changed. Legacy PHP: PUT customer/order/cancel.",
+        "description": "Cancel order while status is pending, failed, or already canceled. Sets canceled_by=customer and emits realtime order_status_changed. Legacy PHP: PUT customer/order/cancel.\n\n**Wallet refund:** If `wallet_add_refund` is enabled and order was paid, credits wallet (`order_refund`) **once per order** (idempotent). Restores promotional expiry/source from original wallet debit buckets when available.",
         "responses": {
           "200": {
-            "description": "Order canceled",
+            "description": "Order canceled (optional wallet refund message)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConsumerOrderCancelResponse"
                 },
-                "example": {
-                  "status": true,
-                  "msg": "Order canceled successfully",
-                  "message": "Order canceled successfully"
+                "examples": {
+                  "plain": {
+                    "value": {
+                      "status": true,
+                      "msg": "Order canceled successfully",
+                      "message": "Order canceled successfully"
+                    }
+                  },
+                  "walletRefund": {
+                    "value": {
+                      "status": true,
+                      "msg": "Order canceled successfully and refunded to wallet",
+                      "message": "Order canceled successfully and refunded to wallet"
+                    }
+                  }
                 }
               }
             }
           },
           "400": {
-            "description": "Validation error",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
                 }
               }
             }
@@ -26497,7 +26498,7 @@
             }
           },
           "403": {
-            "description": "Cannot cancel after confirm/processing",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -26505,17 +26506,21 @@
                 },
                 "example": {
                   "status": false,
-                  "msg": "You cannot cancel after the order is confirmed"
+                  "msg": "Forbidden"
                 }
               }
             }
           },
           "404": {
-            "description": "Order not found",
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
                 }
               }
             }
@@ -26526,6 +26531,10 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
                 }
               }
             }
@@ -26539,10 +26548,29 @@
         ],
         "requestBody": {
           "required": true,
+          "description": "Cancel a pending/failed order. Bearer JWT or is_guest + guest_id.",
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ConsumerOrderCancelBody"
+              },
+              "examples": {
+                "loggedIn": {
+                  "summary": "Logged-in customer",
+                  "value": {
+                    "order_id": "100072",
+                    "reason": "Changed my mind"
+                  }
+                },
+                "guest": {
+                  "summary": "Guest checkout",
+                  "value": {
+                    "is_guest": true,
+                    "guest_id": 55,
+                    "order_id": "100072",
+                    "reason": "Wrong address"
+                  }
+                }
               }
             }
           }
@@ -26550,11 +26578,6 @@
         "security": [
           {
             "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/ConsumerOrderListAuthHeader"
           }
         ]
       }
@@ -30132,50 +30155,48 @@
     },
     "/consumer/wallet/transactions": {
       "get": {
-        "description": "",
+        "description": "Paginated ledger for the authenticated customer. Filter with `type` maps to grouped `transaction_type` values (see `docs/FLUTTER_WALLET.md`). Includes **`credit_expired`** under `type=order` (promotional credit expired by background worker).",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "History page",
             "content": {
               "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerWalletTransactionsResponse"
+                },
                 "example": {
                   "status": true,
-                  "total_size": 42,
+                  "total_size": 2,
                   "limit": 20,
-                  "offset": 0,
-                  "data": "…"
-                },
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "boolean",
-                      "example": true
+                  "offset": 1,
+                  "data": [
+                    {
+                      "id": "101",
+                      "user_id": "149",
+                      "transaction_id": "a1b2c3d4-e89b-12d3-a456-426614174000",
+                      "credit": 0,
+                      "debit": 2,
+                      "admin_bonus": 0,
+                      "balance": 10,
+                      "transaction_type": "credit_expired",
+                      "reference": "55",
+                      "created_at": "2026-12-20T12:00:00.000Z",
+                      "updated_at": "2026-12-20T12:00:00.000Z"
                     },
-                    "total_size": {
-                      "type": "number",
-                      "example": 42
-                    },
-                    "limit": {
-                      "type": "number",
-                      "example": 20
-                    },
-                    "offset": {
-                      "type": "number",
-                      "example": 0
-                    },
-                    "data": {
-                      "type": "string",
-                      "example": "…"
+                    {
+                      "id": "100",
+                      "user_id": "149",
+                      "transaction_id": "b2c3d4e5-e89b-12d3-a456-426614174001",
+                      "credit": 0,
+                      "debit": 42,
+                      "admin_bonus": 0,
+                      "balance": 12,
+                      "transaction_type": "order_place",
+                      "reference": "100636",
+                      "created_at": "2026-12-20T11:00:00.000Z",
+                      "updated_at": "2026-12-20T11:00:00.000Z"
                     }
-                  },
-                  "example": {
-                    "status": true,
-                    "total_size": 42,
-                    "limit": 20,
-                    "offset": 0,
-                    "data": "…"
-                  }
+                  ]
                 }
               }
             }
@@ -30209,15 +30230,11 @@
             }
           },
           "403": {
-            "description": "Forbidden - You do not have permission to access this resource",
+            "description": "Invalid query",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
-                },
-                "example": {
-                  "status": false,
-                  "msg": "Forbidden"
                 }
               }
             }
@@ -30255,18 +30272,68 @@
           }
         },
         "tags": [
-          "Consumer Auth"
+          "Consumer Wallet"
+        ],
+        "summary": "Wallet transaction history",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Page number (starts at 1)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "order",
+                "loyalty_point",
+                "add_fund",
+                "referrer",
+                "CashBack"
+              ]
+            },
+            "description": "`order` → order_place, order_refund, partial_payment, credit_expired"
+          }
         ]
       }
     },
     "/consumer/wallet/bonuses": {
       "get": {
-        "description": "",
+        "description": "Marketing rules for HyperPay add-fund (percentage/amount bonus). Bonuses credit as non-expiring `top_up_bonus` buckets when add-fund succeeds.",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Active bonuses",
             "content": {
               "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerWalletBonusesResponse"
+                },
                 "example": {
                   "status": true,
                   "data": "1",
@@ -30278,63 +30345,6 @@
                   "maximum_bonus_amount": 1,
                   "start_date": "…",
                   "end_date": "…"
-                },
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "data": {
-                      "type": "string",
-                      "example": "1"
-                    },
-                    "title": {
-                      "type": "string",
-                      "example": "…"
-                    },
-                    "description": {
-                      "type": "string",
-                      "example": "…"
-                    },
-                    "bonus_type": {
-                      "type": "string",
-                      "example": "…"
-                    },
-                    "bonus_amount": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "minimum_add_amount": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "maximum_bonus_amount": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "start_date": {
-                      "type": "string",
-                      "example": "…"
-                    },
-                    "end_date": {
-                      "type": "string",
-                      "example": "…"
-                    }
-                  },
-                  "example": {
-                    "status": true,
-                    "data": "1",
-                    "title": "…",
-                    "description": "…",
-                    "bonus_type": "…",
-                    "bonus_amount": 1,
-                    "minimum_add_amount": 1,
-                    "maximum_bonus_amount": 1,
-                    "start_date": "…",
-                    "end_date": "…"
-                  }
                 }
               }
             }
@@ -30414,38 +30424,35 @@
           }
         },
         "tags": [
-          "Consumer Auth"
+          "Consumer Wallet"
+        ],
+        "summary": "Active wallet top-up bonus rules",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
+          }
         ]
       }
     },
     "/consumer/wallet/add-fund": {
       "post": {
-        "description": "",
+        "description": "Creates `wallet_payments` + `payment_requests` (attribute `wallet_payments`). On successful Hyp callback, server credits `add_fund` **idempotently** (one ledger row per wallet payment id). Requires `digital_payment` and `customer_wallet_status`.",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Open redirect_link",
             "content": {
               "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerWalletAddFundResponse"
+                },
                 "example": {
                   "status": true,
                   "redirect_link": "…"
-                },
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "redirect_link": {
-                      "type": "string",
-                      "example": "…"
-                    }
-                  },
-                  "example": {
-                    "status": true,
-                    "redirect_link": "…"
-                  }
                 }
               }
             }
@@ -30479,15 +30486,25 @@
             }
           },
           "403": {
-            "description": "Forbidden - You do not have permission to access this resource",
+            "description": "Wallet or digital payment disabled",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
-                "example": {
-                  "status": false,
-                  "msg": "Forbidden"
+                "examples": {
+                  "digitalOff": {
+                    "value": {
+                      "status": false,
+                      "msg": "digital_payment_is_disable"
+                    }
+                  },
+                  "walletOff": {
+                    "value": {
+                      "status": false,
+                      "msg": "Customer wallet is disabled"
+                    }
+                  }
                 }
               }
             }
@@ -30525,13 +30542,34 @@
           }
         },
         "tags": [
-          "Consumer Auth"
-        ]
+          "Consumer Wallet"
+        ],
+        "summary": "Start HyperPay wallet top-up",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumerWalletAddFundRequest"
+              }
+            }
+          }
+        }
       }
     },
     "/consumer/loyalty-point/transfer": {
       "post": {
-        "description": "",
+        "description": "Debits `loyalty_point`, credits wallet (`transaction_type: loyalty_point`). Idempotent per request key derived from points + optional reference. Credits non-expiring personal buckets.",
         "responses": {
           "200": {
             "description": "OK",
@@ -30645,8 +30683,9 @@
           }
         },
         "tags": [
-          "Consumer Auth"
-        ]
+          "Consumer Wallet"
+        ],
+        "summary": "Convert loyalty points to wallet"
       }
     },
     "/consumer/loyalty-point/transactions": {
@@ -46957,7 +46996,7 @@
     },
     "/admin/customers/wallet/add-fund": {
       "post": {
-        "description": "",
+        "description": "Creates `add_fund_by_admin` ledger credit and a non-expiring personal credit bucket. Re-posting with the same `referance` returns the existing transaction (idempotent).",
         "parameters": [
           {
             "name": "authorization",
@@ -46969,55 +47008,27 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Credit applied",
             "content": {
               "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCustomerWalletAddFundResponse"
+                },
                 "example": {
                   "status": true,
                   "data": {
                     "id": "1"
-                  }
-                },
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "example": "1"
-                        }
-                      },
-                      "example": {
-                        "id": "1"
-                      }
-                    }
-                  },
-                  "example": {
-                    "status": true,
-                    "data": {
-                      "id": "1"
-                    }
                   }
                 }
               }
             }
           },
           "400": {
-            "description": "Bad Request",
+            "description": "Validation or customer not found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
-                },
-                "example": {
-                  "status": false,
-                  "msg": "Bad Request"
                 }
               }
             }
@@ -47080,67 +47091,81 @@
           }
         },
         "tags": [
-          "Admin"
-        ]
+          "Admin Customer Wallet"
+        ],
+        "summary": "Credit customer wallet (admin)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCustomerWalletAddFundRequest"
+              }
+            }
+          }
+        }
       }
     },
     "/admin/customers/wallet/report": {
       "get": {
-        "description": "",
+        "description": "Paginated `wallet_transactions` for customers (`delivery_man_id` null). Optional filters: date range, `transaction_type`, `customer_id`. Includes types such as `credit_expired` after Phase 2.",
         "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "from",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date"
             }
           },
           {
             "name": "to",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date"
             }
           },
           {
             "name": "transaction_type",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "example": "order_refund"
             }
           },
           {
             "name": "customer_id",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           },
           {
             "name": "page",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "default": 1
             }
           },
           {
             "name": "limit",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "default": 25
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Report payload with rows and aggregates",
             "content": {
               "application/json": {
                 "example": {
@@ -47245,7 +47270,13 @@
           }
         },
         "tags": [
-          "Admin"
+          "Admin Customer Wallet"
+        ],
+        "summary": "Customer wallet transaction report",
+        "security": [
+          {
+            "bearerAuth": []
+          }
         ]
       }
     },
@@ -62262,7 +62293,7 @@
     },
     "/admin/reports/customer-wallet": {
       "get": {
-        "description": "",
+        "description": "Same data domain as `/admin/customers/wallet/report` — legacy reports route.",
         "parameters": [
           {
             "name": "authorization",
@@ -62418,7 +62449,13 @@
           }
         },
         "tags": [
-          "Admin"
+          "Admin Customer Wallet"
+        ],
+        "summary": "Customer wallet report (reports module)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
         ]
       }
     },
@@ -77821,7 +77858,8 @@
             "nullable": true
           },
           "wallet_balance": {
-            "type": "number"
+            "type": "number",
+            "description": "Total customer wallet balance (₪). Matches sum of non-zero credit buckets; excludes already-expired promotional lots. Checkout uses spendable (non-expired) balance only — see tag Consumer Wallet."
           },
           "loyalty_point": {
             "type": "number"
@@ -88423,6 +88461,242 @@
             "format": "int64"
           }
         }
+      },
+      "ConsumerWalletTransaction": {
+        "type": "object",
+        "description": "One row from `wallet_transactions` (customer rows only; `delivery_man_id` is null).",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "10042"
+          },
+          "user_id": {
+            "type": "string",
+            "example": "149"
+          },
+          "transaction_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "credit": {
+            "type": "number",
+            "example": 0
+          },
+          "debit": {
+            "type": "number",
+            "example": 35.5
+          },
+          "admin_bonus": {
+            "type": "number",
+            "description": "Top-up bonus portion on `add_fund`",
+            "example": 0
+          },
+          "balance": {
+            "type": "number",
+            "description": "Running balance after this row",
+            "example": 12.5
+          },
+          "transaction_type": {
+            "type": "string",
+            "enum": [
+              "add_fund",
+              "add_fund_by_admin",
+              "order_place",
+              "order_refund",
+              "partial_payment",
+              "loyalty_point",
+              "referrer",
+              "CashBack",
+              "credit_expired"
+            ],
+            "example": "order_place"
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true,
+            "description": "Order id, wallet payment id, phone (referrer), or bucket id for expiration",
+            "example": "100636"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConsumerWalletTransactionsResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "total_size": {
+            "type": "integer",
+            "example": 3
+          },
+          "limit": {
+            "type": "integer",
+            "example": 20
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Page number starting at 1",
+            "example": 1
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsumerWalletTransaction"
+            }
+          }
+        }
+      },
+      "ConsumerWalletAddFundRequest": {
+        "type": "object",
+        "required": [
+          "amount",
+          "callback"
+        ],
+        "properties": {
+          "amount": {
+            "type": "number",
+            "minimum": 0.001,
+            "example": 50
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "hyper_pay"
+            ],
+            "default": "hyper_pay"
+          },
+          "callback": {
+            "type": "string",
+            "description": "App deep link after HyperPay",
+            "example": "gizra://wallet-result"
+          },
+          "payment_platform": {
+            "type": "string",
+            "enum": [
+              "app",
+              "web"
+            ],
+            "default": "app"
+          }
+        }
+      },
+      "ConsumerWalletAddFundResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "redirect_link": {
+            "type": "string",
+            "description": "Open in WebView; success hook credits wallet idempotently per wallet_payments row"
+          }
+        }
+      },
+      "ConsumerWalletBonusesResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "bonus_type": {
+                  "type": "string",
+                  "enum": [
+                    "percentage",
+                    "amount"
+                  ]
+                },
+                "bonus_amount": {
+                  "type": "number"
+                },
+                "minimum_add_amount": {
+                  "type": "number"
+                },
+                "maximum_bonus_amount": {
+                  "type": "number"
+                },
+                "start_date": {
+                  "type": "string",
+                  "format": "date",
+                  "nullable": true
+                },
+                "end_date": {
+                  "type": "string",
+                  "format": "date",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminCustomerWalletAddFundRequest": {
+        "type": "object",
+        "required": [
+          "customer_id",
+          "amount"
+        ],
+        "properties": {
+          "customer_id": {
+            "type": "integer",
+            "example": 149
+          },
+          "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "example": 25.5
+          },
+          "referance": {
+            "type": "string",
+            "maxLength": 191,
+            "description": "Optional note; also used for idempotency key when provided (API field name `referance` — legacy spelling)",
+            "example": "goodwill-2026-12"
+          }
+        }
+      },
+      "AdminCustomerWalletAddFundResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "wallet_transactions.id",
+                "example": "10042"
+              }
+            }
+          }
+        }
       }
     },
     "parameters": {
@@ -88974,6 +89248,14 @@
     {
       "name": "Consumer Promo Studio",
       "description": "Customer app sponsored carousel and analytics"
+    },
+    {
+      "name": "Consumer Wallet",
+      "description": "Customer **personal wallet** (`users.wallet_balance`) — balance, HyperPay top-up, transaction history, and **full wallet checkout** (`payment_method: wallet`).\n\n**Phase 2 (credit buckets):** Spendable balance is backed by `wallet_credit_buckets` on the server. **Expired promotional credits** are excluded from checkout and removed by a background job; debits appear as `transaction_type: credit_expired`. Refunds restore the **same expiry/source** as the original order payment when bucket data exists.\n\n**Auth:** Registered customer JWT on all routes below (guests cannot pay with wallet).\n\n**Config:** `GET /consumer/config` → `customer_wallet_status`, `add_fund_status`, `digital_payment`.\n\n**Not HyperPay native wallet:** Apple Pay / Google Pay via Hyp uses tag **Consumer Digital Payment (HyperPay)** — separate from stored balance.\n\nHandoff: `docs/FLUTTER_WALLET.md`."
+    },
+    {
+      "name": "Admin Customer Wallet",
+      "description": "Super-admin customer **personal wallet** credits and reports. Ledger uses `wallet_transactions` + internal credit buckets (Phase 2). Credits are **idempotent** when the same admin `referance` is reused with `add-fund`."
     }
   ]
 }

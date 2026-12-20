@@ -11,6 +11,10 @@ import { resolveTieredDeliveryPricing } from '../../utils/delivery/resolveDelive
 import { computeTieredDeliveryFee } from '../../utils/delivery/tieredDeliveryFee';
 import { calculateCouponDiscount, validateCouponForUser } from '../../utils/consumer/couponHelpers';
 import { getCustomerFirstOrderReferralDiscount } from '../../utils/consumer/referralHelpers';
+import {
+  computeAvailableBalanceMilli,
+  toMilli,
+} from '../../utils/customerWallet/customerWalletService';
 import { createWalletTransaction } from '../../utils/consumer/walletTransactions';
 import {
   assertPaidCheckoutPayment,
@@ -1377,12 +1381,11 @@ export async function executePlaceOrder(params: {
     }
   }
 
-  if (
-    payload.payment_method === 'wallet' &&
-    user &&
-    Number(user.wallet_balance) < orderAmount
-  ) {
-    throw new PlaceOrderError('Insufficient wallet balance', 203, 'order_amount');
+  if (payload.payment_method === 'wallet' && user) {
+    const availableMilli = await computeAvailableBalanceMilli(prisma, userId);
+    if (availableMilli < toMilli(orderAmount)) {
+      throw new PlaceOrderError('Insufficient wallet balance', 203, 'order_amount');
+    }
   }
 
   if (

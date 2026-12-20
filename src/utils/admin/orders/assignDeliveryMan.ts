@@ -83,7 +83,6 @@ export async function assignAdminOrderDeliveryMan(
   const deliveryman = await prisma.delivery_men.findFirst({
     where: {
       id: BigInt(deliveryManId),
-      active: true,
       status: true,
       application_status: 'approved',
     },

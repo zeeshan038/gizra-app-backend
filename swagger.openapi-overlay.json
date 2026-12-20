@@ -16740,7 +16740,8 @@
             "nullable": true
           },
           "wallet_balance": {
-            "type": "number"
+            "type": "number",
+            "description": "Total customer wallet balance (₪). Matches sum of non-zero credit buckets; excludes already-expired promotional lots. Checkout uses spendable (non-expired) balance only — see tag Consumer Wallet."
           },
           "loyalty_point": {
             "type": "number"

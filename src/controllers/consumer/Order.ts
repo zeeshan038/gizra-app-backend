@@ -34,6 +34,7 @@ import {
 } from '../../utils/consumer/orderListHelpers';
 import { customerTrackingCopy } from '../../utils/consumer/customerOrderTracking';
 import { getBusinessSettingFlag } from '../../utils/consumer/businessSettings';
+import { ledgerIdempotencyKey } from '../../utils/customerWallet/constants';
 import { createWalletTransaction } from '../../utils/consumer/walletTransactions';
 import { emitOrderStatusRealtime } from '../../sockets/orderRealtime';
 import { notifyPosOfOrderChange } from '../../utils/pos/webhook/publisher';
@@ -830,11 +831,19 @@ export const cancelOrder = async (req: Request, res: Response): Promise<any> => 
       const walletOn = await getBusinessSettingFlag('wallet_status');
       const refundToWallet = await getBusinessSettingFlag('wallet_add_refund');
       if (walletOn && refundToWallet && refundAmount > 0) {
-        await createWalletTransaction(prisma, {
-          userId: identity.userId,
-          amount: refundAmount,
-          transactionType: 'order_refund',
-          reference: Number(order.id),
+        await prisma.$transaction(async (tx) => {
+          await createWalletTransaction(tx, {
+            userId: identity.userId,
+            amount: refundAmount,
+            transactionType: 'order_refund',
+            reference: Number(order.id),
+            idempotencyKey: ledgerIdempotencyKey(
+              'credit',
+              'order_refund',
+              String(order.id)
+            ),
+            skipStatusCheck: true,
+          });
         });
         msg = 'Order canceled successfully and refunded to wallet';
       } else if (refundAmount > 0) {

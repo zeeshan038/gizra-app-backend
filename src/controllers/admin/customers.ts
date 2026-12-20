@@ -163,11 +163,16 @@ export const adminAddWalletFund = async (req: Request, res: Response): Promise<a
   }
   const { customer_id, amount, referance } = validated.value;
   try {
+    const { ledgerIdempotencyKey } = await import('../../utils/customerWallet/constants');
+    const idemRef =
+      referance?.trim() ||
+      `admin_${customer_id}_${amount}_${new Date().toISOString().slice(0, 19)}`;
     const row = await createWalletTransaction(prisma, {
       userId: customer_id,
       amount,
       transactionType: 'add_fund_by_admin',
       reference: referance ?? null,
+      idempotencyKey: ledgerIdempotencyKey('credit', 'add_fund_by_admin', idemRef),
       skipStatusCheck: true,
     });
     if (!row) {

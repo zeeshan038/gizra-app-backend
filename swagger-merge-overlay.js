@@ -28,6 +28,11 @@ const TEMPORARY_PAUSE_OVERLAY_FILE = path.join(__dirname, 'swagger.temporary-pau
 const APP_FEEDBACK_OVERLAY_FILE = path.join(__dirname, 'swagger.app-feedback.overlay.json');
 const SCHEDULED_ORDERS_OVERLAY_FILE = path.join(__dirname, 'swagger.scheduled-orders.overlay.json');
 const PROMO_STUDIO_OVERLAY_FILE = path.join(__dirname, 'swagger.promo-studio.overlay.json');
+const CUSTOMER_WALLET_OVERLAY_FILE = path.join(__dirname, 'swagger.customer.wallet.overlay.json');
+const ADMIN_CUSTOMER_WALLET_OVERLAY_FILE = path.join(
+  __dirname,
+  'swagger.admin.customer-wallet.overlay.json'
+);
 
 function normalizePathKey(routePath) {
   if (!routePath) return routePath;
@@ -231,6 +236,30 @@ function loadOverlay() {
     mergeComponents(main, promoStudio.components);
     if (Array.isArray(promoStudio.tags) && promoStudio.tags.length) {
       main.tags = [...(main.tags || []), ...promoStudio.tags];
+    }
+  }
+
+  const customerWallet = loadOverlayFile(
+    CUSTOMER_WALLET_OVERLAY_FILE,
+    'swagger.customer.wallet.overlay.json'
+  );
+  if (customerWallet) {
+    main.paths = { ...(main.paths || {}), ...(customerWallet.paths || {}) };
+    mergeComponents(main, customerWallet.components);
+    if (Array.isArray(customerWallet.tags) && customerWallet.tags.length) {
+      main.tags = [...(main.tags || []), ...customerWallet.tags];
+    }
+  }
+
+  const adminCustomerWallet = loadOverlayFile(
+    ADMIN_CUSTOMER_WALLET_OVERLAY_FILE,
+    'swagger.admin.customer-wallet.overlay.json'
+  );
+  if (adminCustomerWallet) {
+    main.paths = { ...(main.paths || {}), ...(adminCustomerWallet.paths || {}) };
+    mergeComponents(main, adminCustomerWallet.components);
+    if (Array.isArray(adminCustomerWallet.tags) && adminCustomerWallet.tags.length) {
+      main.tags = [...(main.tags || []), ...adminCustomerWallet.tags];
     }
   }
 
