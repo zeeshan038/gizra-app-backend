@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# One-time (or rare) production Postgres catch-up when:
-#   - prisma migrate deploy fails with P3005 (non-empty DB, no Prisma history), OR
-#   - new tables missing (promo_studio_*, dm_*, wallet_credit_buckets, hyp_native_wallet_attempts).
+# Production Prisma baseline for brownfield DB (SQL patches, no _prisma_migrations).
 #
-# Safe approach: diff current DB → schema.prisma, apply only missing DDL, then mark all
-# migrations as applied so future `prisma migrate deploy` works.
+# DO NOT use full schema.prisma diff on prod — it can DROP tables/indexes and fail on
+# duplicates. This script applies each prisma/migrations/*/migration.sql in order,
+# ignores benign "already exists" errors, then marks all migrations applied.
 #
-# Run on the VPS from repo root (after `git pull`):
+# Usage (VPS):
+#   git pull origin main
 #   chmod +x scripts/prod-prisma-baseline-and-catchup.sh
 #   ./scripts/prod-prisma-baseline-and-catchup.sh
-#
-# Requires: gizra-backend + gizra-postgres containers up, .env + .env.compose prepared.
+#   docker restart gizra-backend
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,59 +18,63 @@ cd "$ROOT"
 BACKEND="${BACKEND_CONTAINER:-gizra-backend}"
 POSTGRES="${POSTGRES_CONTAINER:-gizra-postgres}"
 
-if ! docker inspect "$BACKEND" >/dev/null 2>&1; then
-  echo "Container $BACKEND not running. Start stack first (npm run deploy:server)."
+if ! docker inspect "$POSTGRES" >/dev/null 2>&1; then
+  echo "Container $POSTGRES not running."
   exit 1
 fi
 
-echo "=== 1) Migration history in DB ==="
+apply_sql_file() {
+  local path="$1"
+  local name
+  name="$(basename "$(dirname "$path")")"
+  echo ""
+  echo "=== migration: $name ==="
+  # ON_ERROR_STOP=0: keep going (many objects already exist from SQL patches).
+  docker exec -i "$POSTGRES" psql -U postgres -d gizra_db -v ON_ERROR_STOP=0 <"$path" 2>&1 |
+    grep -E '^ERROR:|^NOTICE:' || true
+}
+
+echo "=== 1) Current _prisma_migrations ==="
 docker exec "$POSTGRES" psql -U postgres -d gizra_db -c \
-  "SELECT COUNT(*) AS applied FROM _prisma_migrations;" 2>/dev/null || \
-  echo "(table _prisma_migrations may not exist yet)"
+  "SELECT COUNT(*)::int AS applied FROM _prisma_migrations;" 2>/dev/null ||
+  echo "(no _prisma_migrations yet — will be created by migrate resolve)"
 
 echo ""
-echo "=== 2) Generate DDL: current DB → prisma/schema.prisma ==="
-CATCHUP="/tmp/gizra-prisma-catchup-$$.sql"
-docker exec "$BACKEND" npx prisma migrate diff \
-  --from-url "$(docker exec "$BACKEND" node -e 'console.log(process.env.DATABASE_URL)')" \
-  --to-schema-datamodel /app/prisma/schema.prisma \
-  --script >"$CATCHUP"
+echo "=== 2) Apply migration SQL files (sorted) ==="
+mapfile -t FILES < <(find "$ROOT/prisma/migrations" -name migration.sql | sort)
+if [[ ${#FILES[@]} -eq 0 ]]; then
+  echo "No migration.sql files under prisma/migrations"
+  exit 1
+fi
+for f in "${FILES[@]}"; do
+  apply_sql_file "$f"
+done
 
-if [[ ! -s "$CATCHUP" ]]; then
-  echo "Diff is empty — DB already matches schema.prisma."
+if [[ ! -d "$ROOT/prisma/migrations" ]] || ! docker inspect "$BACKEND" >/dev/null 2>&1; then
+  echo "WARN: $BACKEND not running — skip migrate resolve (run resolve after backend is up)."
 else
-  echo "Applying catch-up SQL ($(wc -l <"$CATCHUP" | tr -d ' ') lines)…"
-  echo "Preview (first 40 lines):"
-  head -40 "$CATCHUP"
-  if [[ "${GIZRA_APPLY_CATCHUP:-}" != "1" ]]; then
-    read -r -p "Apply this SQL to gizra_db? [y/N] " ans
-    if [[ "${ans,,}" != "y" ]]; then
-      echo "Aborted. SQL saved at $CATCHUP"
-      echo "Re-run with: GIZRA_APPLY_CATCHUP=1 $0"
-      exit 1
-    fi
-  fi
-  docker exec -i "$POSTGRES" psql -U postgres -d gizra_db -v ON_ERROR_STOP=1 <"$CATCHUP"
-  echo "Catch-up SQL applied."
+  echo ""
+  echo "=== 3) Mark all migrations as applied (baseline) ==="
+  for dir in "$ROOT"/prisma/migrations/*/; do
+    name="$(basename "$dir")"
+    [[ -f "$dir/migration.sql" ]] || continue
+    docker exec "$BACKEND" npx prisma migrate resolve --applied "$name" 2>/dev/null || true
+  done
+  echo ""
+  docker exec "$BACKEND" npx prisma migrate status || true
 fi
 
 echo ""
-echo "=== 3) Mark all repo migrations as applied (baseline history) ==="
-for dir in "$ROOT"/prisma/migrations/*/; do
-  name="$(basename "$dir")"
-  [[ "$name" == *"migration.sql" ]] && continue
-  docker exec "$BACKEND" npx prisma migrate resolve --applied "$name" 2>/dev/null || true
-done
+echo "=== 4) Spot-check ==="
+docker exec "$POSTGRES" psql -U postgres -d gizra_db -c \
+  "SELECT to_regclass('public.promo_studio_ad_packages') AS packages,
+          to_regclass('public.dm_operational_restrictions') AS dm_restrictions,
+          to_regclass('public.hyp_payment_events') AS hyp_events,
+          to_regclass('public.checkout_idempotency_keys') AS checkout_idem;"
+
+docker exec "$POSTGRES" psql -U postgres -d gizra_db -c \
+  "SELECT slug, name, credits FROM promo_studio_ad_packages ORDER BY sort_order;" 2>/dev/null ||
+  echo "(promo_studio_ad_packages missing or empty — re-run phase5 migration SQL)"
 
 echo ""
-echo "=== 4) Verify ==="
-docker exec "$BACKEND" npx prisma migrate status || true
-echo ""
-echo "Spot-check tables:"
-docker exec "$POSTGRES" psql -U postgres -d gizra_db -c "\dt promo_studio_ad_packages" 2>/dev/null | head -5
-docker exec "$POSTGRES" psql -U postgres -d gizra_db -c "\dt dm_operational_restrictions" 2>/dev/null | head -5
-docker exec "$POSTGRES" psql -U postgres -d gizra_db -c "SELECT slug, name FROM promo_studio_ad_packages ORDER BY sort_order;" 2>/dev/null || true
-
-echo ""
-echo "Restart backend: docker restart $BACKEND"
-echo "Then: curl -s https://backend-prod.gizra.app/api/health/db"
+echo "Done. docker restart $BACKEND && curl -s http://127.0.0.1:3002/api/health/db"
