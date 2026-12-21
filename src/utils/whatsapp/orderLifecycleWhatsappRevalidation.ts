@@ -18,6 +18,10 @@ const CANCELLATION_MESSAGE_TYPES = new Set<WhatsappMessageType>([
   'super_admin_order_cancelled',
 ]);
 
+const POS_UNACKED_ESCALATION_MESSAGE_TYPES = new Set<WhatsappMessageType>([
+  'restaurant_pos_unacked_escalation',
+]);
+
 const TERMINAL_FOR_INCOMING_WHATSAPP = new Set([
   'delivered',
   'refunded',
@@ -33,8 +37,16 @@ export function isCancellationWhatsappMessageType(type: string): boolean {
   return CANCELLATION_MESSAGE_TYPES.has(type as WhatsappMessageType);
 }
 
+export function isPosUnackedEscalationWhatsappMessageType(type: string): boolean {
+  return POS_UNACKED_ESCALATION_MESSAGE_TYPES.has(type as WhatsappMessageType);
+}
+
 export function requiresOrderLifecycleRevalidation(type: string): boolean {
-  return isIncomingOrderWhatsappMessageType(type) || isCancellationWhatsappMessageType(type);
+  return (
+    isIncomingOrderWhatsappMessageType(type) ||
+    isCancellationWhatsappMessageType(type) ||
+    isPosUnackedEscalationWhatsappMessageType(type)
+  );
 }
 
 export type OrderLifecycleRevalidationResult =
@@ -98,6 +110,12 @@ export async function revalidateOrderLifecycleWhatsappForOrder(
   }
   if (isCancellationWhatsappMessageType(messageType)) {
     return revalidateCancellationWhatsappOrder(messageType, order);
+  }
+  if (isPosUnackedEscalationWhatsappMessageType(messageType)) {
+    const { revalidateOrderForEscalationSend } = await import('../pos/escalation/revalidate');
+    const result = await revalidateOrderForEscalationSend(orderId.toString(), String(order.restaurant_id));
+    if (!result.ok) return { ok: false, reason: result.reason };
+    return { ok: true };
   }
   return { ok: true };
 }

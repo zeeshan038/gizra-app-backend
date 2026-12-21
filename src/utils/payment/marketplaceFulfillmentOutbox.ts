@@ -126,6 +126,11 @@ export async function ensureMarketplaceFulfillmentOutboxRow(orderId: bigint): Pr
 
 /** Best-effort dispatch — never throws to callers (order placement must succeed). */
 export function triggerMarketplaceFulfillmentDispatchSafe(orderId: bigint): void {
+  void import('../pos/escalation/eligibility')
+    .then((m) => m.stampPosDeliveryEligibleForOrder(orderId))
+    .catch((e) => {
+      console.error('[fulfillment] stamp pos_delivery_eligible failed', orderId.toString(), e);
+    });
   triggerFulfillmentOutboxDispatchSafe(orderId, marketplaceFulfillmentPaymentRequestId(orderId));
 }
 

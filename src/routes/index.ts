@@ -29,6 +29,7 @@ import vendorWalletRoutes from './vendor/wallet';
 import vendorWithdrawMethodRoutes from './vendor/withdrawMethod';
 import vendorReportRoutes from './vendor/reports';
 import vendorConfigRoutes from './vendor/config';
+import vendorPromoStudioRoutes from './vendor/promo-studio';
 //consumer
 import consumerUserRoutes from './consumer/user';
 //deliveryman
@@ -48,6 +49,9 @@ import adminRestaurantRoutes from './admin/restaurants';
 import adminCustomerRoutes from './admin/customers';
 import adminCampaignRoutes from './admin/campaigns';
 import adminDeliveryMenRoutes from './admin/delivery-men';
+import adminDmWeeklyTargetRoutes from './admin/dm-weekly-target';
+import adminDmMonthlyLeaderboardRoutes from './admin/dm-monthly-leaderboard';
+import adminDmWeeklyHighlightsRoutes from './admin/dm-weekly-highlights';
 import adminCouponRoutes from './admin/coupons';
 import adminDisbursementRoutes from './admin/disbursement';
 import adminTransactionsRoutes from './admin/transactions';
@@ -64,6 +68,7 @@ import adminAnalyticsRoutes from './admin/analytics';
 import adminWhatsappRoutes from './admin/whatsapp';
 import adminPaymentReliabilityRoutes from './admin/payment-reliability';
 import adminAppFeedbackRoutes from './admin/app-feedback';
+import adminPromoStudioRoutes from './admin/promo-studio';
 import twilioWebhookRoutes from './webhooks/twilio';
 import posRoutes from './pos';
 import consumerAnalyticsRoutes from './consumer/analytics';
@@ -83,6 +88,7 @@ router.use('/vendor/reviews', vendorReviewRoutes);
 router.use('/vendor/wallet', vendorWalletRoutes);
 router.use('/vendor/withdraw-method', vendorWithdrawMethodRoutes);
 router.use('/vendor/reports', vendorReportRoutes);
+router.use('/vendor/promo-studio', vendorPromoStudioRoutes);
 
 //consumer
 import consumerCartRoutes from './consumer/cart';
@@ -104,6 +110,7 @@ import consumerBannerRoutes from './consumer/banner';
 import consumerCampaignRoutes from './consumer/campaign';
 import consumerCuisineRoutes from './consumer/cuisine';
 import consumerAdvertisementRoutes from './consumer/advertisement';
+import consumerPromoStudioRoutes from './consumer/promo-studio';
 import consumerAppFeedbackRoutes from './consumer/app-feedback';
 import consumerAppReviewAliasRoutes from './consumer/app-review-alias';
 import sharedConfigRoutes from './config';
@@ -134,6 +141,7 @@ router.use('/consumer/banners', consumerBannerRoutes);
 router.use('/consumer/campaigns', consumerCampaignRoutes);
 router.use('/consumer/cuisines', consumerCuisineRoutes);
 router.use('/consumer/advertisements', consumerAdvertisementRoutes);
+router.use('/consumer/promo-studio', consumerPromoStudioRoutes);
 router.use('/consumer/app-feedback', consumerAppFeedbackRoutes);
 router.use('/consumer/app-review', consumerAppReviewAliasRoutes);
 router.use('/consumer', consumerUserRoutes);
@@ -158,6 +166,9 @@ router.use('/admin/orders', adminOrderRoutes);
 router.use('/admin/restaurants', adminRestaurantRoutes);
 router.use('/admin/customers', adminCustomerRoutes);
 router.use('/admin/campaigns', adminCampaignRoutes);
+router.use('/admin/delivery-men/weekly-target', adminDmWeeklyTargetRoutes);
+router.use('/admin/delivery-men/monthly-leaderboard', adminDmMonthlyLeaderboardRoutes);
+router.use('/admin/delivery-men/weekly-highlights', adminDmWeeklyHighlightsRoutes);
 router.use('/admin/delivery-men', adminDeliveryMenRoutes);
 router.use('/admin/coupons', adminCouponRoutes);
 router.use('/admin/disbursement', adminDisbursementRoutes);
@@ -175,6 +186,7 @@ router.use('/admin/analytics', adminAnalyticsRoutes);
 router.use('/admin/whatsapp', adminWhatsappRoutes);
 router.use('/admin/payment-reliability', adminPaymentReliabilityRoutes);
 router.use('/admin/app-feedback', adminAppFeedbackRoutes);
+router.use('/admin/promo-studio', adminPromoStudioRoutes);
 
 /** Twilio WhatsApp status + inbound (STOP / הסרה) — no admin auth */
 router.use('/webhooks/twilio', twilioWebhookRoutes);

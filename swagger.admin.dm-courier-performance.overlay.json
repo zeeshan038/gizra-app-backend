@@ -1,0 +1,1226 @@
+{
+  "tags": [
+    {
+      "name": "Admin Courier Performance",
+      "description": "Super Admin only (`verifyAdmin` + `verifySuperAdmin`). Weekly punch-card targets, monthly zone leaderboard & bonuses, and weekly zone highlights. Admin panel: **Delivery Man → Courier Performance**."
+    }
+  ],
+  "paths": {
+    "/admin/delivery-men/weekly-target/overview": {
+      "get": {
+        "summary": "Weekly target — current week overview",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Counts for the open Israel week",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmWeeklyOverviewResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/admin/delivery-men/weekly-target/settings": {
+      "get": {
+        "summary": "Weekly target — global settings",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmWeeklySettingsGetResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
+      "patch": {
+        "summary": "Weekly target — update global settings",
+        "description": "At least one field required. Target (5 or 6) applies to newly opened weekly periods.",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AdminDmWeeklySettingsPatchBody" },
+              "example": {
+                "feature_enabled": true,
+                "enforcement_enabled": false,
+                "target_deliveries": 6
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmWeeklySettingsPatchResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/admin/delivery-men/weekly-target/performance": {
+      "get": {
+        "summary": "Weekly target — courier performance list",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "week_key", "in": "query", "schema": { "type": "string", "example": "2026-W51" } },
+          { "name": "zone_id", "in": "query", "schema": { "oneOf": [{ "type": "integer" }, { "type": "string", "enum": ["all"] }] } },
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1, "minimum": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 15, "minimum": 1, "maximum": 100 } }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmWeeklyPerformanceListResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" }
+        }
+      }
+    },
+    "/admin/delivery-men/weekly-target/locked": {
+      "get": {
+        "summary": "Weekly target — locked couriers",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 15, "maximum": 100 } }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmWeeklyLockedListResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/admin/delivery-men/weekly-target/exemptions": {
+      "get": {
+        "summary": "Weekly target — list exemptions",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 15, "maximum": 100 } }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmWeeklyExemptionListResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
+      "post": {
+        "summary": "Weekly target — create exemption",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AdminDmWeeklyExemptionCreateBody" },
+              "example": {
+                "delivery_man_id": 42,
+                "reason": "vacation",
+                "exempt_starts_at": "2026-01-05T00:00:00.000Z",
+                "exempt_ends_at": "2026-01-12T00:00:00.000Z",
+                "admin_notes": "Approved leave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmWeeklyExemptionCreateResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" }
+        }
+      }
+    },
+    "/admin/delivery-men/weekly-target/exemptions/{id}": {
+      "delete": {
+        "summary": "Weekly target — delete exemption",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminSimpleMsgResponse" },
+                "example": { "status": true, "msg": "Exemption deleted" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" }
+        }
+      }
+    },
+    "/admin/delivery-men/weekly-target/history/periods": {
+      "get": {
+        "summary": "Weekly target — period history",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 15 } }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmWeeklyPeriodHistoryResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/admin/delivery-men/weekly-target/unlock/{deliveryManId}": {
+      "post": {
+        "summary": "Weekly target — unlock courier",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "deliveryManId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AdminDmWeeklyUnlockBody" },
+              "example": { "reason": "First-week grace approved by ops" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminSimpleMsgResponse" },
+                "example": { "status": true, "msg": "Weekly restriction removed" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" }
+        }
+      }
+    },
+    "/admin/delivery-men/monthly-leaderboard/zone-rewards": {
+      "get": {
+        "summary": "Monthly leaderboard — zone reward settings",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmMonthlyZoneRewardsResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/admin/delivery-men/monthly-leaderboard/zone-rewards/{zoneId}": {
+      "patch": {
+        "summary": "Monthly leaderboard — update zone rewards",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "zoneId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AdminDmMonthlyZoneRewardPatchBody" },
+              "example": {
+                "leaderboard_enabled": true,
+                "bonus_enabled": true,
+                "bonus_amount_nis": "500.00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmMonthlyZoneRewardPatchResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/admin/delivery-men/monthly-leaderboard/leaderboard": {
+      "get": {
+        "summary": "Monthly leaderboard — rankings for zone/month",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "zone_id", "in": "query", "required": true, "schema": { "type": "integer" } },
+          { "name": "month_key", "in": "query", "schema": { "type": "string", "example": "2026-01" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 15, "maximum": 50 } }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmMonthlyLeaderboardResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/admin/delivery-men/monthly-leaderboard/winners": {
+      "get": {
+        "summary": "Monthly leaderboard — finalized winners history",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "zone_id", "in": "query", "schema": { "oneOf": [{ "type": "integer" }, { "type": "string", "enum": ["all"] }] } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 15, "maximum": 50 } }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmMonthlyWinnersResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/admin/delivery-men/monthly-leaderboard/rewards/pending": {
+      "get": {
+        "summary": "Monthly leaderboard — pending bonus grants",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 15, "maximum": 50 } }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmMonthlyPendingRewardsResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/admin/delivery-men/monthly-leaderboard/rewards/{grantId}/approve": {
+      "post": {
+        "summary": "Monthly leaderboard — approve bonus grant",
+        "description": "For `tie_pending_review`, set `delivery_man_id`. Optional `credit_now: true` credits wallet immediately after approval.",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "grantId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AdminDmMonthlyApproveBody" },
+              "example": {
+                "delivery_man_id": 12,
+                "admin_notes": "Tie-break per zone policy",
+                "credit_now": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmMonthlyGrantActionResponse" },
+                "example": { "status": true, "msg": "Approved", "data": { "ok": true } }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" }
+        }
+      }
+    },
+    "/admin/delivery-men/monthly-leaderboard/rewards/{grantId}/credit": {
+      "post": {
+        "summary": "Monthly leaderboard — credit approved bonus to wallet",
+        "description": "Idempotent per grant. Wallet type `dm_monthly_leaderboard_bonus`.",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "grantId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmMonthlyGrantActionResponse" },
+                "example": {
+                  "status": true,
+                  "msg": "Credited",
+                  "data": { "ok": true, "wallet_transaction_id": 9912 }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" }
+        }
+      }
+    },
+    "/admin/delivery-men/weekly-highlights/weeks": {
+      "get": {
+        "summary": "Weekly highlights — closed week keys",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmWeeklyHighlightWeeksResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/admin/delivery-men/weekly-highlights/settings": {
+      "get": {
+        "summary": "Weekly highlights — per-zone settings",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmWeeklyHighlightSettingsResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/admin/delivery-men/weekly-highlights/settings/{zoneId}": {
+      "patch": {
+        "summary": "Weekly highlights — update zone settings",
+        "description": "Auto broadcast defaults OFF. Fastest-delivery metric defaults OFF until verified.",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "zoneId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AdminDmWeeklyHighlightZonePatchBody" },
+              "example": {
+                "auto_broadcast_enabled": false,
+                "fastest_highlight_enabled": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmWeeklyHighlightZonePatchResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/admin/delivery-men/weekly-highlights/preview": {
+      "get": {
+        "summary": "Weekly highlights — preview snapshot",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "zone_id", "in": "query", "required": true, "schema": { "type": "integer" } },
+          { "name": "week_key", "in": "query", "schema": { "type": "string", "example": "2026-W50" } },
+          { "name": "recalculate", "in": "query", "schema": { "type": "string", "enum": ["0", "1"], "default": "0" } }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmWeeklyHighlightPreviewResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" }
+        }
+      }
+    },
+    "/admin/delivery-men/weekly-highlights/broadcast/{highlightId}": {
+      "post": {
+        "summary": "Weekly highlights — manual broadcast",
+        "description": "Requires `{ \"confirm\": true }`. Publishes highlight, Socket.io `driver_weekly_highlights`, and optional FCM when `DM_WEEKLY_HIGHLIGHTS_PUSH_ENABLED=1`. Blocks duplicate manual send when `broadcast_count > 0`.",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "highlightId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AdminDmWeeklyHighlightBroadcastBody" },
+              "example": { "confirm": true }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminSimpleMsgResponse" },
+                "example": { "status": true, "msg": "Broadcast queued" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" }
+        }
+      }
+    },
+    "/admin/delivery-men/weekly-highlights/history": {
+      "get": {
+        "summary": "Weekly highlights — broadcast history",
+        "tags": ["Admin Courier Performance"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "zone_id", "in": "query", "schema": { "oneOf": [{ "type": "integer" }, { "type": "string", "enum": ["all"] }] } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 15, "maximum": 50 } }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminDmWeeklyHighlightHistoryResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/ForbiddenSuperAdmin" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Unauthorized": {
+        "description": "Missing or invalid admin JWT",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" },
+            "example": { "status": false, "msg": "Unauthorized" }
+          }
+        }
+      },
+      "ForbiddenSuperAdmin": {
+        "description": "Not a Super Admin",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" },
+            "example": { "status": false, "msg": "Forbidden" }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Validation or business rule failure",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" },
+            "example": { "status": false, "msg": "zone_id required" }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "Internal server error",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" },
+            "example": { "status": false, "msg": "Request failed" }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean", "example": false },
+          "msg": { "type": "string" }
+        }
+      },
+      "AdminSimpleMsgResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean", "example": true },
+          "msg": { "type": "string" }
+        }
+      },
+      "AdminDmWeeklyOverviewResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "current_week_key": { "type": "string", "example": "2026-W51" },
+              "tracked_couriers": { "type": "integer" },
+              "target_met_count": { "type": "integer" },
+              "active_locked_couriers": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklySettingsGetResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "feature_enabled": { "type": "boolean" },
+              "enforcement_enabled": { "type": "boolean" },
+              "monitoring_only": { "type": "boolean" },
+              "target_deliveries": { "type": "integer", "enum": [5, 6] },
+              "timezone": { "type": "string", "example": "Asia/Jerusalem" },
+              "next_reset_at": { "type": "string", "format": "date-time" },
+              "feature_activated_at": { "type": "string", "format": "date-time", "nullable": true },
+              "settings_note": { "type": "string" }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklySettingsPatchBody": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "feature_enabled": { "type": "boolean" },
+          "enforcement_enabled": { "type": "boolean" },
+          "target_deliveries": { "type": "integer", "enum": [5, 6] }
+        }
+      },
+      "AdminDmWeeklySettingsPatchResponse": {
+        "allOf": [{ "$ref": "#/components/schemas/AdminDmWeeklySettingsGetResponse" }],
+        "properties": {
+          "msg": { "type": "string", "example": "Settings updated" }
+        }
+      },
+      "AdminDmWeeklyPerformanceListResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "period": {
+                "type": "object",
+                "properties": {
+                  "week_key": { "type": "string" },
+                  "week_starts_at": { "type": "string", "format": "date-time" },
+                  "week_ends_at": { "type": "string", "format": "date-time" },
+                  "target_deliveries": { "type": "integer" },
+                  "closed_at": { "type": "string", "format": "date-time", "nullable": true }
+                }
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "delivery_man_id": { "type": "integer" },
+                    "name": { "type": "string" },
+                    "phone": { "type": "string", "nullable": true },
+                    "zone_id": { "type": "integer", "nullable": true },
+                    "zone": { "type": "string", "nullable": true },
+                    "completed_deliveries": { "type": "integer" },
+                    "target_deliveries": { "type": "integer" },
+                    "remaining_deliveries": { "type": "integer" },
+                    "target_met": { "type": "boolean" },
+                    "week_key": { "type": "string" }
+                  }
+                }
+              },
+              "total": { "type": "integer" },
+              "page": { "type": "integer" },
+              "limit": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyLockedListResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "restriction_id": { "type": "integer" },
+                    "delivery_man_id": { "type": "integer" },
+                    "name": { "type": "string" },
+                    "phone": { "type": "string", "nullable": true },
+                    "failed_week_key": { "type": "string", "nullable": true },
+                    "completed_deliveries": { "type": "integer" },
+                    "required_deliveries": { "type": "integer", "nullable": true },
+                    "explanation_text": { "type": "string", "nullable": true },
+                    "explanation_submitted_at": { "type": "string", "format": "date-time", "nullable": true },
+                    "locked_at": { "type": "string", "format": "date-time" }
+                  }
+                }
+              },
+              "total": { "type": "integer" },
+              "page": { "type": "integer" },
+              "limit": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyExemptionListResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "integer" },
+                    "delivery_man_id": { "type": "integer" },
+                    "name": { "type": "string" },
+                    "phone": { "type": "string", "nullable": true },
+                    "reason": { "type": "string", "enum": ["vacation", "reserve_duty"] },
+                    "exempt_starts_at": { "type": "string", "format": "date-time" },
+                    "exempt_ends_at": { "type": "string", "format": "date-time" },
+                    "admin_notes": { "type": "string", "nullable": true },
+                    "created_by_admin_id": { "type": "integer" },
+                    "created_at": { "type": "string", "format": "date-time", "nullable": true }
+                  }
+                }
+              },
+              "total": { "type": "integer" },
+              "page": { "type": "integer" },
+              "limit": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyExemptionCreateBody": {
+        "type": "object",
+        "required": ["delivery_man_id", "reason", "exempt_starts_at", "exempt_ends_at"],
+        "properties": {
+          "delivery_man_id": { "type": "integer" },
+          "reason": { "type": "string", "enum": ["vacation", "reserve_duty"] },
+          "exempt_starts_at": { "type": "string", "format": "date-time" },
+          "exempt_ends_at": { "type": "string", "format": "date-time" },
+          "admin_notes": { "type": "string", "maxLength": 2000 }
+        }
+      },
+      "AdminDmWeeklyExemptionCreateResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string", "example": "Exemption created" },
+          "data": {
+            "type": "object",
+            "properties": { "id": { "type": "integer" } }
+          }
+        }
+      },
+      "AdminDmWeeklyPeriodHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "integer" },
+                    "week_key": { "type": "string" },
+                    "week_starts_at": { "type": "string", "format": "date-time" },
+                    "week_ends_at": { "type": "string", "format": "date-time" },
+                    "target_deliveries": { "type": "integer" },
+                    "closed_at": { "type": "string", "format": "date-time", "nullable": true }
+                  }
+                }
+              },
+              "total": { "type": "integer" },
+              "page": { "type": "integer" },
+              "limit": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyUnlockBody": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": {
+          "reason": { "type": "string", "minLength": 3, "maxLength": 500 }
+        }
+      },
+      "AdminDmMonthlyZoneRewardsResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "zone_id": { "type": "integer" },
+                "zone_name": { "type": "string" },
+                "leaderboard_enabled": { "type": "boolean" },
+                "bonus_enabled": { "type": "boolean" },
+                "bonus_amount_nis": { "type": "string", "example": "500.00" },
+                "leaderboard_activated_at": { "type": "string", "format": "date-time", "nullable": true }
+              }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyZoneRewardPatchBody": {
+        "type": "object",
+        "properties": {
+          "leaderboard_enabled": { "type": "boolean" },
+          "bonus_enabled": { "type": "boolean" },
+          "bonus_amount_nis": { "type": "string", "example": "750.00" }
+        }
+      },
+      "AdminDmMonthlyZoneRewardPatchResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string", "example": "Saved" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "zone_id": { "type": "integer" },
+              "leaderboard_enabled": { "type": "boolean" },
+              "bonus_enabled": { "type": "boolean" },
+              "bonus_amount_nis": { "type": "string" },
+              "leaderboard_activated_at": { "type": "string", "format": "date-time", "nullable": true }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyLeaderboardResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "period": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "id": { "type": "integer" },
+                  "zone_id": { "type": "integer" },
+                  "month_key": { "type": "string", "example": "2026-01" },
+                  "month_starts_at": { "type": "string", "format": "date-time" },
+                  "month_ends_at": { "type": "string", "format": "date-time" },
+                  "finalized_at": { "type": "string", "format": "date-time", "nullable": true },
+                  "winner_status": { "type": "string", "nullable": true },
+                  "bonus_enabled_snapshot": { "type": "boolean" },
+                  "bonus_amount_nis": { "type": "string" },
+                  "grant_status": { "type": "string", "nullable": true },
+                  "leader_delivery_count": { "type": "integer" },
+                  "tied_first_count": { "type": "integer" }
+                }
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "delivery_man_id": { "type": "integer" },
+                    "name": { "type": "string" },
+                    "rank": { "type": "integer" },
+                    "completed_deliveries": { "type": "integer" },
+                    "is_winner": { "type": "boolean" },
+                    "winner_badge": { "type": "boolean" }
+                  }
+                }
+              },
+              "total": { "type": "integer" },
+              "timezone": { "type": "string" }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyWinnersResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "period_id": { "type": "integer" },
+                    "zone_id": { "type": "integer" },
+                    "zone_name": { "type": "string" },
+                    "month_key": { "type": "string" },
+                    "winner_status": { "type": "string", "nullable": true },
+                    "winning_delivery_count": { "type": "integer", "nullable": true },
+                    "bonus_amount_nis": { "type": "string" },
+                    "grant_status": { "type": "string", "nullable": true },
+                    "winner_delivery_man_id": { "type": "integer", "nullable": true },
+                    "finalized_at": { "type": "string", "format": "date-time", "nullable": true }
+                  }
+                }
+              },
+              "total": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyPendingRewardsResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "integer" },
+                    "period_id": { "type": "integer" },
+                    "zone_id": { "type": "integer" },
+                    "zone_name": { "type": "string" },
+                    "month_key": { "type": "string" },
+                    "status": { "type": "string" },
+                    "delivery_man_id": { "type": "integer", "nullable": true },
+                    "courier_name": { "type": "string", "nullable": true },
+                    "winning_delivery_count": { "type": "integer", "nullable": true },
+                    "bonus_amount_nis": { "type": "string" },
+                    "winner_status": { "type": "string", "nullable": true },
+                    "created_at": { "type": "string", "format": "date-time" }
+                  }
+                }
+              },
+              "total": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyApproveBody": {
+        "type": "object",
+        "properties": {
+          "delivery_man_id": { "type": "integer", "description": "Required when grant status is tie_pending_review" },
+          "admin_notes": { "type": "string" },
+          "credit_now": { "type": "boolean", "default": false }
+        }
+      },
+      "AdminDmMonthlyGrantActionResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "ok": { "type": "boolean" },
+              "msg": { "type": "string" },
+              "wallet_transaction_id": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightWeeksResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "week_key": { "type": "string" },
+                "week_starts_at": { "type": "string", "format": "date-time" },
+                "week_ends_at": { "type": "string", "format": "date-time" }
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightSettingsResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "zone_id": { "type": "integer" },
+                "zone_name": { "type": "string" },
+                "auto_broadcast_enabled": { "type": "boolean" },
+                "fastest_highlight_enabled": { "type": "boolean" },
+                "highlights_activated_at": { "type": "string", "format": "date-time", "nullable": true }
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightZonePatchBody": {
+        "type": "object",
+        "properties": {
+          "auto_broadcast_enabled": { "type": "boolean" },
+          "fastest_highlight_enabled": { "type": "boolean" }
+        }
+      },
+      "AdminDmWeeklyHighlightZonePatchResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string", "example": "Saved" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "zone_id": { "type": "integer" },
+              "auto_broadcast_enabled": { "type": "boolean" },
+              "fastest_highlight_enabled": { "type": "boolean" },
+              "highlights_activated_at": { "type": "string", "format": "date-time", "nullable": true }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "period": {
+                "type": "object",
+                "properties": {
+                  "week_key": { "type": "string" },
+                  "week_starts_at": { "type": "string", "format": "date-time" },
+                  "week_ends_at": { "type": "string", "format": "date-time" },
+                  "closed_at": { "type": "string", "format": "date-time", "nullable": true }
+                }
+              },
+              "snapshot": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "integer" },
+                  "highlight_public_id": { "type": "string", "format": "uuid" },
+                  "most_deliveries": {
+                    "type": "object",
+                    "properties": {
+                      "courier_name": { "type": "string", "nullable": true },
+                      "delivery_count": { "type": "integer", "nullable": true },
+                      "tie": { "type": "boolean" }
+                    }
+                  },
+                  "fastest_delivery": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": { "skipped": { "type": "boolean", "enum": [true] } }
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "courier_name": { "type": "string", "nullable": true },
+                          "duration_seconds": { "type": "integer", "nullable": true },
+                          "distance_km": { "type": "string", "nullable": true }
+                        }
+                      }
+                    ]
+                  },
+                  "punch_card_achievers_count": { "type": "integer" },
+                  "broadcast_status": { "type": "string" },
+                  "broadcast_count": { "type": "integer" },
+                  "last_broadcast_at": { "type": "string", "format": "date-time", "nullable": true },
+                  "published_at": { "type": "string", "format": "date-time", "nullable": true }
+                }
+              },
+              "settings": {
+                "type": "object",
+                "properties": {
+                  "auto_broadcast_enabled": { "type": "boolean" },
+                  "fastest_highlight_enabled": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightBroadcastBody": {
+        "type": "object",
+        "required": ["confirm"],
+        "properties": {
+          "confirm": { "type": "boolean", "enum": [true] }
+        }
+      },
+      "AdminDmWeeklyHighlightHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean" },
+          "msg": { "type": "string" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "integer" },
+                    "zone_id": { "type": "integer" },
+                    "week_key": { "type": "string" },
+                    "broadcast_status": { "type": "string" },
+                    "broadcast_count": { "type": "integer" },
+                    "last_broadcast_at": { "type": "string", "format": "date-time", "nullable": true },
+                    "published_at": { "type": "string", "format": "date-time", "nullable": true }
+                  }
+                }
+              },
+              "total": { "type": "integer" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

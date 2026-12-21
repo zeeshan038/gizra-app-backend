@@ -1,5 +1,6 @@
 import bcrypt from 'bcrypt';
 import prisma from '../../../config/database';
+import { onRestaurantCreatedGrantFreeTrial } from '../../promoStudio/adCreditService';
 import { provisionAccountStorage } from '../../accountStorage';
 import { normalizeStoredMedia } from '../../mediaStorage';
 import { isPointInZone } from '../../zone/db';
@@ -157,6 +158,8 @@ export async function createAdminRestaurant(payload: AdminCreateRestaurantInput)
         data: { restaurant_id: rid, tag_id: Number(tag.id) },
       });
     }
+
+    await onRestaurantCreatedGrantFreeTrial(tx, rid);
 
     return { vendor, restaurant };
   });

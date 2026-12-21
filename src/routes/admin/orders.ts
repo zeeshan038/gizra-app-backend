@@ -10,6 +10,7 @@ import {
   getAdminSubscriptionDetailHandler,
   listAdminOrdersHandler,
   listAdminSubscriptionsHandler,
+  acknowledgeAdminOrderHandler,
 } from '../../controllers/admin/orders';
 import { verifyAdmin } from '../../middlewares/verifyAdmin';
 
@@ -25,6 +26,7 @@ router.delete('/:orderId', deleteAdminOrderHandler);
 router.put('/:orderId/delivery-man', assignAdminOrderDeliveryManHandler);
 router.put('/:orderId/status', updateAdminOrderStatusHandler);
 router.get('/:orderId/invoice', getAdminOrderInvoiceHandler);
+router.post('/:orderId/acknowledge', acknowledgeAdminOrderHandler);
 router.get('/:orderId', getAdminOrderDetailHandler);
 router.get('/', listAdminOrdersHandler);
 

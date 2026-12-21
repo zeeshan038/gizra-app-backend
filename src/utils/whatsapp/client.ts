@@ -17,6 +17,13 @@ export type TwilioSendResult =
   | { ok: true; sid: string; status: string }
   | { ok: false; errorCode?: string; errorMessage: string; status?: number };
 
+type FetchFn = typeof fetch;
+let fetchImpl: FetchFn = fetch;
+
+export function setTwilioWhatsappFetchForTests(fn: FetchFn | null): void {
+  fetchImpl = fn ?? fetch;
+}
+
 /**
  * Send an approved Content template via Twilio Messages API.
  */
@@ -46,7 +53,7 @@ export async function sendTwilioContentTemplate(
 
   const auth = Buffer.from(`${sid}:${token}`).toString('base64');
   try {
-    const res = await fetch(
+    const res = await fetchImpl(
       `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
       {
         method: 'POST',

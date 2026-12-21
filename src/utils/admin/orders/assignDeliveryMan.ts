@@ -60,6 +60,26 @@ export async function assignAdminOrderDeliveryMan(
     return { ok: false, status: 400, msg: 'Order already assigned to this delivery man' };
   }
 
+  try {
+    const { assertCourierNotWeeklyTargetLocked } = await import(
+      '../../deliveryman/weeklyTarget/restrictions'
+    );
+    await assertCourierNotWeeklyTargetLocked(deliveryManId);
+  } catch (e: unknown) {
+    const { WeeklyTargetLockedError, weeklyTargetLockedHttpBody } = await import(
+      '../../deliveryman/weeklyTarget/errors'
+    );
+    if (e instanceof WeeklyTargetLockedError) {
+      const body = weeklyTargetLockedHttpBody();
+      return {
+        ok: false as const,
+        status: 403,
+        msg: body.msg,
+      };
+    }
+    throw e;
+  }
+
   const deliveryman = await prisma.delivery_men.findFirst({
     where: {
       id: BigInt(deliveryManId),
@@ -110,6 +130,11 @@ export async function assignAdminOrderDeliveryMan(
       : order.order_status;
 
   const updatedOrder = await prisma.$transaction(async (tx) => {
+    const { assertCourierNotWeeklyTargetLocked } = await import(
+      '../../deliveryman/weeklyTarget/restrictions'
+    );
+    await assertCourierNotWeeklyTargetLocked(deliveryManId, tx);
+
     const inFlight = await tx.orders.count({
       where: {
         delivery_man_id: deliveryManId,

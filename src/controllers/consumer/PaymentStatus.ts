@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import Joi from 'joi';
 import prisma from '../../config/database';
 import { findPaymentRequestById } from '../../utils/payment/paymentRequestRepository';
+import { paymentHasUnresolvedNativeWalletAttempt } from '../../utils/payment/hypNativeWalletAttempt';
 
 const paymentStatusQuerySchema = Joi.object({
   payment_request_id: Joi.string().uuid().required(),
@@ -50,6 +51,10 @@ export async function getCheckoutPaymentStatus(req: Request, res: Response): Pro
   let lifecycle: PublicPaymentStatus = payment.is_paid ? 'paid_processing' : 'awaiting_payment';
   if (!payment.is_paid && unresolved.length) {
     lifecycle = 'unresolved';
+  }
+  if (!payment.is_paid && lifecycle === 'awaiting_payment') {
+    const nativeUnresolved = await paymentHasUnresolvedNativeWalletAttempt(paymentRequestId);
+    if (nativeUnresolved) lifecycle = 'unresolved';
   }
 
   let orderId: string | null = null;

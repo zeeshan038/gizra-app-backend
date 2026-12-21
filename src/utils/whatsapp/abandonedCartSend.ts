@@ -9,7 +9,17 @@ import { enqueueWhatsappMessage } from './messages';
 export async function sendAbandonedCartWhatsappTwilio(
   sessionId: bigint
 ): Promise<'sent' | 'skipped' | 'failed'> {
-  if (!isWhatsappCartTwilioEnabled()) return 'skipped';
+  if (!isWhatsappCartTwilioEnabled()) {
+    await prisma.abandoned_cart_sessions.update({
+      where: { id: sessionId },
+      data: {
+        whatsapp_status: 'skipped',
+        whatsapp_last_error: 'whatsapp_recovery_twilio_disabled',
+        updated_at: new Date(),
+      },
+    });
+    return 'skipped';
+  }
 
   const session = await prisma.abandoned_cart_sessions.findUnique({
     where: { id: sessionId },

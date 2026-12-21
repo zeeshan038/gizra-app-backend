@@ -2,6 +2,8 @@ import type { Server } from 'socket.io';
 import prisma from '../config/database';
 import { SocketEvents } from '../types/sockets/realtime';
 import type {
+  AdminIncomingOrderPayload,
+  AdminPromoStudioCampaignSubmittedPayload,
   ChatMessagePayload,
   OrderNewPayload,
   OrderRequestPayload,
@@ -9,6 +11,7 @@ import type {
   RestaurantAvailabilityChangedPayload,
 } from '../types/sockets/realtime';
 import {
+  adminNotificationsRoom,
   conversationRoom,
   deliveryManRoom,
   fcmTopicRoom,
@@ -27,6 +30,32 @@ export function bindSocketServer(server: Server): void {
 
 export function getSocketServer(): Server | null {
   return io;
+}
+
+export function publishAdminPromoStudioCampaignSubmitted(
+  payload: AdminPromoStudioCampaignSubmittedPayload
+): void {
+  if (!io) {
+    console.warn('[socket] publishAdminPromoStudioCampaignSubmitted skipped — Socket.IO not initialized');
+    return;
+  }
+  const room = adminNotificationsRoom();
+  io.to(room).emit(SocketEvents.ADMIN_PROMO_STUDIO_CAMPAIGN_SUBMITTED, payload);
+  console.log(
+    `[socket] admin_promo_studio_campaign_submitted campaign=${payload.campaign_id} event=${payload.event_id} room=${room}`
+  );
+}
+
+export function publishAdminIncomingOrder(payload: AdminIncomingOrderPayload): void {
+  if (!io) {
+    console.warn('[socket] publishAdminIncomingOrder skipped — Socket.IO not initialized');
+    return;
+  }
+  const room = adminNotificationsRoom();
+  io.to(room).emit(SocketEvents.ADMIN_INCOMING_ORDER, payload);
+  console.log(
+    `[socket] admin_incoming_order order=${payload.order_id} event=${payload.event_id} room=${room}`
+  );
 }
 
 export function publishOrderNew(payload: OrderNewPayload, vendorId?: number): void {

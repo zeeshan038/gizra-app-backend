@@ -34,3 +34,8 @@ export function conversationRoom(conversationId: number | string): string {
 export function fcmTopicRoom(topic: string): string {
   return `topic:${topic}`;
 }
+
+/** Server-only room for Super Admin incoming-order events (admins join on verified DB auth). */
+export function adminNotificationsRoom(): string {
+  return 'admin:notifications';
+}

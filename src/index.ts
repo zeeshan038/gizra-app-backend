@@ -6,6 +6,7 @@ import { initSocketServer } from './sockets';
 import cors from 'cors';
 import apiRouter from './routes/index';
 import hyperPayRoutes from './routes/payment/hyperpay';
+import { serveApplePayDomainAssociation } from './controllers/payment/HyperPayEmbedController';
 import './config/firebase';
 import { connectDB, startKeepalive } from './config/database';
 import { startPosWebhookWorker } from './utils/pos/queue/worker';
@@ -15,7 +16,12 @@ import { startRestaurantDailySalesWorker } from './utils/whatsapp/dailySalesWork
 import { startSuperAdminStuckOrderWhatsappWorker } from './utils/whatsapp/stuckOrderWhatsappWorker';
 import { startScheduleOrderReminderWorker } from './utils/notifications/scheduleOrderReminderWorker';
 import { startScheduledDriverPoolBroadcastWorker } from './utils/deliveryman/driverPoolBroadcastWorker';
+import { startDmWeeklyTargetWorker } from './utils/deliveryman/weeklyTarget/closeWorker';
+import { startDmMonthlyLeaderboardWorker } from './utils/deliveryman/monthlyLeaderboard/finalizeWorker';
 import { startPaymentReconciliationWorker } from './utils/payment/paymentReconciliationWorker';
+import { startPosAckEscalationWorker } from './utils/pos/escalation/posAckEscalationWorker';
+import { startPromoStudioExpiryWorker } from './utils/promoStudio/expiryWorker';
+import { startCustomerWalletExpiryWorker } from './utils/customerWallet/expiryWorker';
 import swaggerUi from 'swagger-ui-express';
 import fs from 'fs';
 import path from 'path';
@@ -53,6 +59,10 @@ app.use(express.urlencoded({ extended: true }));
 app.use('/api', apiRouter);
 /** PHP parity: /payment/hyperpay/* (not under /api) — register notify URL with HYP as-is */
 app.use('/payment/hyperpay', hyperPayRoutes);
+app.get(
+  '/.well-known/apple-developer-merchantid-domain-association',
+  serveApplePayDomainAssociation
+);
 
 /** Always JSON for API failures (avoid HTML "<!DOCTYPE" parse errors in clients). */
 app.use('/api', (err: unknown, _req: Request, res: Response, next: NextFunction) => {
@@ -156,7 +166,12 @@ connectDB()
     startSuperAdminStuckOrderWhatsappWorker();
     startScheduleOrderReminderWorker();
     startScheduledDriverPoolBroadcastWorker();
+    startDmWeeklyTargetWorker();
+    startDmMonthlyLeaderboardWorker();
     startPaymentReconciliationWorker();
+    startPosAckEscalationWorker();
+    startPromoStudioExpiryWorker();
+    startCustomerWalletExpiryWorker();
     const httpServer = http.createServer(app);
     await initSocketServer(httpServer);
     httpServer.listen(port, () => {

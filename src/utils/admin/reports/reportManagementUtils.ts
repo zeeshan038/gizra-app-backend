@@ -737,23 +737,44 @@ export async function disbursementReportAdmin(
     dms.map((d) => [Number(d.id), [d.f_name, d.l_name].filter(Boolean).join(' ') || `DM #${d.id}`])
   );
 
+  const detailIds = rows.map((r) => Number(r.id));
+  const adPlans =
+    tab === 'restaurant' && detailIds.length
+      ? await prisma.promo_studio_disbursement_deduction_plans.findMany({
+          where: { disbursement_detail_id: { in: detailIds.map((id) => BigInt(id)) } },
+        })
+      : [];
+  const planByDetail = new Map(adPlans.map((p) => [Number(p.disbursement_detail_id), p]));
+
   return {
     summary: {
       pending: sumBy('pending'),
       completed: sumBy('completed'),
       canceled: sumBy('canceled'),
     },
-    data: rows.map((r) => ({
+    data: rows.map((r) => {
+      const plan = planByDetail.get(Number(r.id));
+      return {
       id: r.id.toString(),
       disbursement_id: String(r.disbursement_id),
       amount: num(r.disbursement_amount),
       status: r.status,
+      advertising_deduction: plan
+        ? {
+            gross_payout_ils: (plan.gross_payout_agorot / 100).toFixed(2),
+            deduction_ils: (plan.planned_deduction_agorot / 100).toFixed(2),
+            net_payout_ils: (plan.net_payout_agorot / 100).toFixed(2),
+            plan_status: plan.status,
+            cash_transferred_ils: num(r.disbursement_amount).toFixed(2),
+          }
+        : null,
       restaurant:
         r.restaurant_id != null ? restaurantMap.get(Number(r.restaurant_id)) ?? null : null,
       name:
         r.delivery_man_id != null ? dmMap.get(Number(r.delivery_man_id)) ?? null : null,
       created_at: r.created_at,
-    })),
+    };
+    }),
     total,
     page,
     limit,

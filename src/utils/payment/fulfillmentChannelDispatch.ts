@@ -47,6 +47,8 @@ async function runSocketChannel(payload: NewOrderPushPayload): Promise<void> {
     schedule_at: payload.schedule_at,
     reminder: payload.reminder,
   });
+  const { emitAdminIncomingOrderById } = await import('../admin/orders/adminIncomingOrderEmit');
+  await emitAdminIncomingOrderById(payload.order_id);
 }
 
 async function runCustomerOrderNotificationLeg(orderId: string): Promise<void> {
@@ -129,6 +131,16 @@ async function runPosEnqueueChannel(payload: NewOrderPushPayload): Promise<{ ski
  * Dispatches only channels not yet marked successful in the outbox row.
  * Returns errors for channels that failed; does not throw (caller decides retry).
  */
+/** Marks when restaurant POS notification dispatch is eligible (escalation anchor; independent of FCM). */
+export async function ensurePosDeliveryEligibleAt(orderId: string, at: Date = new Date()): Promise<void> {
+  await prisma.$executeRaw`
+    UPDATE order_fulfillment_outbox
+    SET pos_delivery_eligible_at = COALESCE(pos_delivery_eligible_at, ${at}),
+        updated_at = ${at}
+    WHERE order_id = CAST(${orderId} AS numeric)
+  `;
+}
+
 export async function dispatchIncompleteFulfillmentChannels(
   orderId: string,
   payload: NewOrderPushPayload,
@@ -136,6 +148,15 @@ export async function dispatchIncompleteFulfillmentChannels(
 ): Promise<{ errors: FulfillmentChannelError[]; allComplete: boolean }> {
   const now = new Date();
   const errors: FulfillmentChannelError[] = [];
+
+  try {
+    await ensurePosDeliveryEligibleAt(orderId, now);
+  } catch (e) {
+    errors.push({
+      channel: 'pos_delivery_eligible',
+      error: e instanceof Error ? e.message : String(e),
+    });
+  }
 
   if (!channels.notify_socket_at) {
     try {

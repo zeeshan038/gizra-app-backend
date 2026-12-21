@@ -6,6 +6,8 @@ import {
   listPaymentDispatchAlerts,
   listPaymentReliabilityAudit,
   listUnresolvedPayments,
+  listNativeWalletUnresolvedAttempts,
+  adminResolveNativeWalletAttempt,
   resolvePaymentDispatchAlert,
   retryOrderFulfillment,
 } from '../../controllers/admin/paymentReliability';
@@ -21,5 +23,7 @@ router.get('/financial-exceptions', listHypFinancialExceptions);
 router.get('/unresolved-payments', listUnresolvedPayments);
 router.get('/audit-log', listPaymentReliabilityAudit);
 router.post('/recover-stuck-payment', adminRecoverStuckPayment);
+router.get('/native-wallet-unresolved', listNativeWalletUnresolvedAttempts);
+router.post('/native-wallet-resolve', adminResolveNativeWalletAttempt);
 
 export default router;

@@ -31,6 +31,7 @@
 - Header: `Idempotency-Key: <uuid>` on `POST /api/consumer/order/generate-payment-link`.
 - After HYP: poll `GET /api/consumer/order/payment-status?payment_request_id=…` (do not rely on `flag=success` alone).
 - Deep link may return `flag=pending` while VERIFY/notify completes.
+- Optional embedded checkout: `checkout_mode: "embed"` when `HYP_EMBED_CHECKOUT=1` — see `FLUTTER_INTEGRATION.md`.
 
 ## APIs
 
@@ -51,7 +52,9 @@ node ./node_modules/ts-node/dist/bin.js scripts/test-hyp-payment-reliability.ts
 
 ## HYP provider note
 
-Independent transaction **lookup** beyond APISign VERIFY is **not implemented** — recovery uses paid `payment_requests`, server snapshot, and notify/success VERIFY only. Confirm with HYP if a status-query API is required for reconciliation when both redirect and notify are lost.
+Independent transaction **lookup** beyond APISign VERIFY is **not implemented** for native Soft wallet — recovery uses paid `payment_requests`, server snapshot, and notify/success VERIFY only.
+
+**Native wallet unresolved:** checkout stays blocked (charge channel is not cleared) until an attempt is `succeeded` or `failed`. Admin: `GET /admin/payment-reliability/native-wallet-unresolved`, `POST /admin/payment-reliability/native-wallet-resolve` with `resolution: no_charge | confirm_paid` (Hyp support required).
 
 ## Rollback
 

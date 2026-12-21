@@ -1,0 +1,722 @@
+{
+  "tags": [
+    { "name": "Vendor Promo Studio", "description": "Restaurant Promo Studio campaigns and advertising credits" },
+    { "name": "Admin Promo Studio", "description": "Super Admin review, settings, and manual credit grants" },
+    { "name": "Consumer Promo Studio", "description": "Customer app sponsored carousel and analytics" }
+  ],
+  "components": {
+    "schemas": {
+      "PromoStudioCampaignStatus": {
+        "type": "string",
+        "enum": ["draft", "pending", "active", "rejected", "expired"]
+      },
+      "PromoStudioCreditEffect": {
+        "type": "string",
+        "enum": ["none", "released_reserved", "no_refund"],
+        "description": "Wallet impact of withdraw / end / soft-delete"
+      },
+      "PromoStudioCampaignDeleteBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Optional audit note (stored on soft delete)"
+          }
+        }
+      },
+      "PromoStudioCampaign": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "restaurant_id": { "type": "integer" },
+          "headline": { "type": "string", "maxLength": 35 },
+          "dish_image": { "type": "string", "nullable": true },
+          "banner_image": { "type": "string", "nullable": true },
+          "dish_image_full_url": { "type": "string", "nullable": true },
+          "banner_image_full_url": { "type": "string", "nullable": true },
+          "duration_days": { "type": "integer" },
+          "status": { "$ref": "#/components/schemas/PromoStudioCampaignStatus" },
+          "effective_status": { "$ref": "#/components/schemas/PromoStudioCampaignStatus" },
+          "is_live": { "type": "boolean" },
+          "credit_reservation_reference": { "type": "string" },
+          "credit_reservation_id": { "type": "integer", "nullable": true },
+          "submitted_at": { "type": "string", "format": "date-time", "nullable": true },
+          "approved_at": { "type": "string", "format": "date-time", "nullable": true },
+          "rejected_at": { "type": "string", "format": "date-time", "nullable": true },
+          "starts_at": { "type": "string", "format": "date-time", "nullable": true },
+          "expires_at": { "type": "string", "format": "date-time", "nullable": true },
+          "rejection_reason": { "type": "string", "nullable": true },
+          "is_pinned": { "type": "boolean" },
+          "impressions_count": { "type": "integer" },
+          "clicks_count": { "type": "integer" },
+          "ended_early_at": { "type": "string", "format": "date-time", "nullable": true },
+          "deleted_at": { "type": "string", "format": "date-time", "nullable": true },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" },
+          "restaurant_name": { "type": "string", "description": "Admin list only", "nullable": true }
+        }
+      },
+      "PromoStudioCampaignManagementData": {
+        "type": "object",
+        "required": ["campaign", "credit_effect"],
+        "properties": {
+          "campaign": { "$ref": "#/components/schemas/PromoStudioCampaign" },
+          "credit_effect": { "$ref": "#/components/schemas/PromoStudioCreditEffect" }
+        }
+      },
+      "PromoStudioCampaignManagementResponse": {
+        "type": "object",
+        "required": ["status", "msg", "data"],
+        "properties": {
+          "status": { "type": "boolean", "example": true },
+          "msg": { "type": "string" },
+          "data": { "$ref": "#/components/schemas/PromoStudioCampaignManagementData" }
+        }
+      },
+      "PromoStudioCampaignListSummary": {
+        "type": "object",
+        "properties": {
+          "total": { "type": "integer" },
+          "pending": { "type": "integer" },
+          "active": { "type": "integer" },
+          "pinned": { "type": "integer" },
+          "expired": { "type": "integer" }
+        }
+      },
+      "PromoStudioAdminCampaignListData": {
+        "type": "object",
+        "properties": {
+          "total": { "type": "integer" },
+          "page": { "type": "integer" },
+          "limit": { "type": "integer" },
+          "summary": { "$ref": "#/components/schemas/PromoStudioCampaignListSummary" },
+          "campaigns": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PromoStudioCampaign" }
+          }
+        }
+      },
+      "PromoStudioAdminCampaignListResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean", "example": true },
+          "msg": { "type": "string", "example": "Success" },
+          "data": { "$ref": "#/components/schemas/PromoStudioAdminCampaignListData" }
+        }
+      },
+      "PromoStudioCarouselBanner": {
+        "type": "object",
+        "required": [
+          "campaign_id",
+          "restaurant_id",
+          "restaurant_name",
+          "banner_url",
+          "headline",
+          "sponsored_label",
+          "expires_at",
+          "is_pinned"
+        ],
+        "properties": {
+          "campaign_id": { "type": "integer", "format": "int64" },
+          "restaurant_id": { "type": "integer", "format": "int64" },
+          "restaurant_name": { "type": "string" },
+          "banner_url": { "type": "string", "format": "uri" },
+          "headline": { "type": "string" },
+          "sponsored_label": { "type": "string" },
+          "expires_at": { "type": "string", "format": "date-time", "nullable": true },
+          "is_pinned": { "type": "boolean" }
+        }
+      },
+      "PromoStudioCarouselData": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "max_rotation_banners",
+          "carousel_session_id",
+          "carousel_session_token",
+          "banners"
+        ],
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "max_rotation_banners": { "type": "integer" },
+          "carousel_session_id": { "type": "string", "format": "uuid" },
+          "carousel_session_token": { "type": "string" },
+          "banners": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PromoStudioCarouselBanner" }
+          }
+        }
+      },
+      "PromoStudioCarouselResponse": {
+        "type": "object",
+        "required": ["status", "msg", "data"],
+        "properties": {
+          "status": { "type": "boolean", "example": true },
+          "msg": { "type": "string", "example": "Sponsored carousel" },
+          "data": { "$ref": "#/components/schemas/PromoStudioCarouselData" }
+        }
+      },
+      "PromoStudioCarouselAnalyticsReason": {
+        "type": "string",
+        "enum": [
+          "duplicate_event",
+          "invalid_carousel_session",
+          "campaign_not_in_session",
+          "rate_limited",
+          "impressions_require_visible_true",
+          "campaign_not_live"
+        ]
+      },
+      "PromoStudioCarouselAnalyticsData": {
+        "type": "object",
+        "required": ["recorded", "duplicate"],
+        "properties": {
+          "recorded": { "type": "boolean" },
+          "duplicate": { "type": "boolean" },
+          "reason": {
+            "nullable": true,
+            "allOf": [{ "$ref": "#/components/schemas/PromoStudioCarouselAnalyticsReason" }]
+          }
+        }
+      },
+      "PromoStudioCarouselAnalyticsResponse": {
+        "type": "object",
+        "required": ["status", "msg", "data"],
+        "properties": {
+          "status": { "type": "boolean", "example": true },
+          "msg": { "type": "string", "example": "Event recorded" },
+          "data": { "$ref": "#/components/schemas/PromoStudioCarouselAnalyticsData" }
+        }
+      },
+      "PromoStudioCarouselAnalyticsRequest": {
+        "type": "object",
+        "required": ["event_type", "campaign_id", "carousel_session_token", "client_event_id"],
+        "properties": {
+          "event_type": { "type": "string", "enum": ["impression", "click"] },
+          "campaign_id": { "type": "integer", "format": "int64" },
+          "carousel_session_token": { "type": "string", "minLength": 10, "maxLength": 4000 },
+          "client_event_id": { "type": "string", "minLength": 8, "maxLength": 128 },
+          "client_session": { "type": "string", "maxLength": 128, "nullable": true },
+          "visible": {
+            "type": "boolean",
+            "description": "Required true when event_type is impression"
+          },
+          "zone_id": {
+            "oneOf": [
+              { "type": "integer" },
+              { "type": "array", "items": { "type": "integer" } }
+            ]
+          },
+          "is_guest": { "type": "boolean" },
+          "guest_id": { "type": "integer", "format": "int64" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/vendor/promo-studio/credits": {
+      "get": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "Advertising credit balance and recent ledger",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Balance and transactions" },
+          "403": { "description": "Promo Studio disabled or unauthorized" }
+        }
+      }
+    },
+    "/vendor/promo-studio/campaigns": {
+      "get": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "List own campaigns",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": { "200": { "description": "Paginated campaigns" } }
+      },
+      "post": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "Create draft campaign",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["headline"],
+                "properties": {
+                  "headline": { "type": "string", "maxLength": 35 },
+                  "dish_image": { "type": "string" },
+                  "banner_image": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Draft created" } }
+      }
+    },
+    "/vendor/promo-studio/dish-photos": {
+      "get": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "List menu dishes with photos for banner source selection",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Food items with image paths" } }
+      }
+    },
+    "/vendor/promo-studio/campaigns/{campaignId}/dish-photo": {
+      "post": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "Set draft campaign dish from menu food_id or secure upload",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Dish image stored under promo-studio R2 prefix" } }
+      }
+    },
+    "/vendor/promo-studio/campaigns/{campaignId}/headline": {
+      "patch": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "Edit promotional headline (max 35, exact text preserved on banner)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Headline updated on draft" } }
+      }
+    },
+    "/vendor/promo-studio/campaigns/{campaignId}/banner/preview": {
+      "get": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "Banner preview metadata (2:1, sponsored label, readiness)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Preview payload" } }
+      }
+    },
+    "/vendor/promo-studio/campaigns/{campaignId}/banner/generate": {
+      "post": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "Generate AI banner (no credit consumption)",
+        "description": "Uses Gemini image models for visual composition and deterministic SVG text overlay for Hebrew/RTL headline accuracy.",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Banner stored in R2 promo-studio path" },
+          "429": { "description": "Rate limit" },
+          "502": { "description": "Generation failed" }
+        }
+      }
+    },
+    "/vendor/promo-studio/campaigns/{campaignId}/banner/regenerate": {
+      "post": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "Replace existing generated banner",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "New banner version stored" } }
+      }
+    },
+    "/vendor/promo-studio/campaigns/{campaignId}/submit": {
+      "post": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "Submit campaign and reserve 1 credit atomically",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "campaignId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Pending review; super admin notified once" },
+          "400": { "description": "Validation or insufficient credits" }
+        }
+      }
+    },
+    "/vendor/promo-studio/campaigns/{campaignId}/withdraw": {
+      "post": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "Withdraw pending submission",
+        "description": "Pending → draft and release reserved credit once (idempotent).",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "campaignId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Submission withdrawn",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PromoStudioCampaignManagementResponse" },
+                "example": {
+                  "status": true,
+                  "msg": "Submission withdrawn",
+                  "data": {
+                    "campaign": { "id": 42, "status": "draft", "submitted_at": null },
+                    "credit_effect": "released_reserved"
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Not pending" }
+        }
+      }
+    },
+    "/vendor/promo-studio/campaigns/{campaignId}/end": {
+      "post": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "End active campaign early",
+        "description": "Removes campaign from customer carousel immediately. No credit refund.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "campaignId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Campaign ended",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PromoStudioCampaignManagementResponse" },
+                "example": {
+                  "status": true,
+                  "msg": "Campaign ended",
+                  "data": {
+                    "campaign": { "id": 42, "status": "expired", "ended_early_at": "2026-12-20T12:00:00.000Z" },
+                    "credit_effect": "no_refund"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vendor/promo-studio/campaigns/{campaignId}": {
+      "delete": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "Soft-delete own campaign",
+        "description": "Draft: no credit change. Pending: release reserved credit. Active: no refund.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "campaignId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PromoStudioCampaignDeleteBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Campaign deleted",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PromoStudioCampaignManagementResponse" },
+                "example": {
+                  "status": true,
+                  "msg": "Campaign deleted",
+                  "data": {
+                    "campaign": { "id": 42, "deleted_at": "2026-12-20T12:00:00.000Z" },
+                    "credit_effect": "none"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/promo-studio/campaigns": {
+      "get": {
+        "tags": ["Admin Promo Studio"],
+        "summary": "List/filter campaigns (pinned first)",
+        "description": "Excludes soft-deleted campaigns. Includes aggregate `summary` counts independent of page filters.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "$ref": "#/components/schemas/PromoStudioCampaignStatus" } },
+          { "name": "restaurant_id", "in": "query", "schema": { "type": "integer" } },
+          { "name": "search", "in": "query", "schema": { "type": "string", "maxLength": 100 } },
+          { "name": "pinned_only", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Campaign list with summary stats",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PromoStudioAdminCampaignListResponse" },
+                "example": {
+                  "status": true,
+                  "msg": "Success",
+                  "data": {
+                    "total": 12,
+                    "page": 1,
+                    "limit": 25,
+                    "summary": { "total": 12, "pending": 2, "active": 5, "pinned": 1, "expired": 3 },
+                    "campaigns": [
+                      {
+                        "id": 42,
+                        "restaurant_id": 7,
+                        "restaurant_name": "Pita Bar",
+                        "headline": "Summer special",
+                        "status": "active",
+                        "effective_status": "active",
+                        "is_pinned": true,
+                        "is_live": true,
+                        "impressions_count": 1200,
+                        "clicks_count": 48,
+                        "deleted_at": null
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/promo-studio/campaigns/{campaignId}/end": {
+      "post": {
+        "tags": ["Admin Promo Studio"],
+        "summary": "End active campaign early",
+        "description": "Sets status to expired, `expires_at` to now, clears pin. No credit refund.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "campaignId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Campaign ended",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PromoStudioCampaignManagementResponse" },
+                "example": {
+                  "status": true,
+                  "msg": "Campaign ended",
+                  "data": {
+                    "campaign": { "id": 42, "status": "expired", "is_pinned": false },
+                    "credit_effect": "no_refund"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/promo-studio/campaigns/{campaignId}": {
+      "delete": {
+        "tags": ["Admin Promo Studio"],
+        "summary": "Soft-delete campaign",
+        "description": "Sets `deleted_at` and clears pin. Pending: releases reserved credit once. Active: no refund.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "campaignId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PromoStudioCampaignDeleteBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Campaign deleted",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PromoStudioCampaignManagementResponse" },
+                "example": {
+                  "status": true,
+                  "msg": "Campaign deleted",
+                  "data": {
+                    "campaign": { "id": 42, "deleted_at": "2026-12-20T12:00:00.000Z", "is_pinned": false },
+                    "credit_effect": "released_reserved"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/promo-studio/campaigns/{campaignId}/approve": {
+      "post": {
+        "tags": ["Admin Promo Studio"],
+        "summary": "Approve campaign and consume reserved credit",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "campaignId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "Active; duration starts at approval time" } }
+      }
+    },
+    "/admin/promo-studio/campaigns/{campaignId}/reject": {
+      "post": {
+        "tags": ["Admin Promo Studio"],
+        "summary": "Reject campaign and release reserved credit",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["reason"],
+                "properties": { "reason": { "type": "string", "maxLength": 500 } }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Rejected" } }
+      }
+    },
+    "/admin/promo-studio/settings": {
+      "get": {
+        "tags": ["Admin Promo Studio"],
+        "summary": "Promo Studio business settings",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Settings" } }
+      },
+      "patch": {
+        "tags": ["Admin Promo Studio"],
+        "summary": "Update Promo Studio settings",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Updated" } }
+      }
+    },
+    "/admin/promo-studio/credits/bonus": {
+      "post": {
+        "tags": ["Admin Promo Studio"],
+        "summary": "Grant manual bonus advertising credits",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Credits granted (idempotent key)" } }
+      }
+    },
+    "/consumer/promo-studio/carousel": {
+      "get": {
+        "tags": ["Consumer Promo Studio"],
+        "summary": "Sponsored Promo Studio carousel (shuffled; pinned first)",
+        "description": "Separate from GET /consumer/banners and GET /consumer/advertisements. Requires customer zone_id (query). Optional latitude/longitude via query **or** headers (same as GET /consumer/restaurants/popular). Returns HTTP 200 with empty banners when Promo Studio is disabled or no eligible campaigns. Does not record impressions.",
+        "parameters": [
+          { "name": "zone_id", "in": "query", "required": true, "schema": { "type": "integer" } },
+          {
+            "name": "latitude",
+            "in": "query",
+            "schema": { "type": "number" },
+            "description": "Customer latitude (or send header latitude)"
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "schema": { "type": "number" },
+            "description": "Customer longitude (or send header longitude)"
+          },
+          { "name": "latitude", "in": "header", "schema": { "type": "number" } },
+          { "name": "longitude", "in": "header", "schema": { "type": "number" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Carousel session token plus banners (enabled=false and banners=[] when feature off or none eligible)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PromoStudioCarouselResponse" },
+                "examples": {
+                  "withBanners": {
+                    "summary": "Eligible campaigns",
+                    "value": {
+                      "status": true,
+                      "msg": "Sponsored carousel",
+                      "data": {
+                        "enabled": true,
+                        "max_rotation_banners": 3,
+                        "carousel_session_id": "550e8400-e29b-41d4-a716-446655440000",
+                        "carousel_session_token": "eyJzaWQiOiJhYmMiLCJjYW1wYWlnbnMiOlsxLDJdLCJ6b25lcyI6WzJdLCJleHAiOjE3MDAwMDAwMDB9.signature",
+                        "banners": [
+                          {
+                            "campaign_id": 42,
+                            "restaurant_id": 7,
+                            "restaurant_name": "Pita Bar",
+                            "banner_url": "https://cdn.example/promo-studio/restaurants/7/campaigns/42/banners/banner.png",
+                            "headline": "שווארמה חמה",
+                            "sponsored_label": "ממומן",
+                            "expires_at": "2026-12-27T12:00:00.000Z",
+                            "is_pinned": true
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "disabled": {
+                    "summary": "Promo Studio off or no banners",
+                    "value": {
+                      "status": true,
+                      "msg": "Sponsored carousel",
+                      "data": {
+                        "enabled": false,
+                        "max_rotation_banners": 3,
+                        "carousel_session_id": "00000000-0000-0000-0000-000000000001",
+                        "carousel_session_token": "eyJzaWQiOiJhYmMiLCJjYW1wYWlnbnMiOltdLCJ6b25lcyI6WzJdLCJleHAiOjE3MDAwMDAwMDB9.signature",
+                        "banners": []
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "Missing or invalid zone_id" }
+        }
+      }
+    },
+    "/consumer/promo-studio/carousel/analytics": {
+      "post": {
+        "tags": ["Consumer Promo Studio"],
+        "summary": "Record carousel impression (visible) or click",
+        "description": "Requires carousel_session_token from GET carousel. Impressions require visible=true. Deduplicated by client_event_id per session. Auth: (1) Bearer customer or guest JWT, OR (2) body is_guest=true with guest_id and no Bearer header.",
+        "security": [{ "bearerAuth": [] }, {}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PromoStudioCarouselAnalyticsRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Event recorded or ignored (HTTP 200 either way)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PromoStudioCarouselAnalyticsResponse" },
+                "examples": {
+                  "recorded": {
+                    "value": {
+                      "status": true,
+                      "msg": "Event recorded",
+                      "data": { "recorded": true, "duplicate": false }
+                    }
+                  },
+                  "ignoredDuplicate": {
+                    "value": {
+                      "status": true,
+                      "msg": "Event ignored",
+                      "data": {
+                        "recorded": false,
+                        "duplicate": true,
+                        "reason": "duplicate_event"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Neither valid Bearer nor is_guest=true with guest_id"
+          }
+        }
+      }
+    }
+  }
+}

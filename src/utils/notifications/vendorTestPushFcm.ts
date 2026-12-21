@@ -136,7 +136,7 @@ export async function runVendorTestPushFcm(input: {
     const webRaw = input.targets.fcm_token_web?.trim();
     const mobileRaw = input.targets.firebase_token?.trim();
     if (webRaw && webRaw !== mobileRaw) {
-      const web = await sendDeviceSlot('web', input.targets.fcm_token_web, payload, posFcmOptions);
+      const web = await sendDeviceSlot('web', input.targets.fcm_token_web, payload, undefined);
       if (web) deviceSends.push(web);
     }
   }

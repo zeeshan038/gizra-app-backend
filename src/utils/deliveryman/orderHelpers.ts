@@ -12,6 +12,10 @@ import {
 import { mapOrderCookingTimeForApi } from '../vendor/order/cookingTime';
 import { driverOrderListCardIdentity } from '../order/orderIdentity';
 import { isMarketplaceDeliveryPreorder } from '../order/marketplacePreorder';
+import { getDefaultRestaurantTimeZone } from '../consumer/restaurantAvailability';
+import type { OrderScheduleContract } from '../order/scheduleContract';
+import { mapOrderScheduleContract } from '../order/scheduleContract';
+import { resolveDriverFacingOrderNotes } from '../order/orderNoteDelivery';
 
 export const DM_ACTIVE_ORDER_STATUSES = [
   'accepted',
@@ -137,6 +141,11 @@ export type DmOrderListItem = {
   order_amount: number;
   delivery_charge: number;
   schedule_at: string | null;
+  created_at?: string | null;
+  scheduled?: boolean;
+  is_preorder?: boolean;
+  schedule_timezone?: string;
+  schedule_display?: string | null;
   restaurant_id: string;
   restaurant_name: string | null;
   customer_name: string | null;
@@ -172,7 +181,7 @@ export type DmOrderListItem = {
   delivery_instruction: string | null;
   order_note: string | null;
   dispatch_summary?: DmOrderListDispatchSummary | null;
-};
+} & Partial<OrderScheduleContract>;
 
 const DEFAULT_RESTAURANT_IMAGE = 'default_logo.png';
 const DEFAULT_CUSTOMER_IMAGE = 'def.png';
@@ -278,6 +287,8 @@ export async function mapOrdersForDeliveryManList(
     })
   );
 
+  const tz = await getDefaultRestaurantTimeZone();
+
   return orderRows.map((order) => {
     const id = order.id.toString();
     const user = order.user_id != null ? userById.get(Number(order.user_id)) : undefined;
@@ -293,6 +304,12 @@ export async function mapOrdersForDeliveryManList(
 
     const cookingTime = mapOrderCookingTimeForApi(order);
     const cardIdentity = driverOrderListCardIdentity(order);
+    const scheduleFields = mapOrderScheduleContract(order, tz);
+    const driverNotes = resolveDriverFacingOrderNotes({
+      order_note: order.order_note,
+      delivery_instruction: order.delivery_instruction,
+      deliveryParsed: parsed,
+    });
 
     return {
       id,
@@ -300,7 +317,7 @@ export async function mapOrdersForDeliveryManList(
       payment_method: order.payment_method,
       order_amount: Number(order.order_amount) || 0,
       delivery_charge: Number(order.delivery_charge) || 0,
-      schedule_at: order.schedule_at?.toISOString() ?? null,
+      ...scheduleFields,
       restaurant_id: String(order.restaurant_id),
       restaurant_name: restaurant?.name ?? null,
       customer_name: customerName,
@@ -330,8 +347,8 @@ export async function mapOrdersForDeliveryManList(
         driverRestaurantImageUrl(restaurantImageStored, DEFAULT_RESTAURANT_IMAGE) ?? '',
       customer_image_url:
         resolveDriverOrderPartyImageUrl(customerImageStored, DEFAULT_CUSTOMER_IMAGE) ?? '',
-      delivery_instruction: order.delivery_instruction ?? null,
-      order_note: order.order_note ?? null,
+      delivery_instruction: driverNotes.delivery_instruction,
+      order_note: driverNotes.order_note,
       ...cardIdentity,
       ...cookingTime,
     };

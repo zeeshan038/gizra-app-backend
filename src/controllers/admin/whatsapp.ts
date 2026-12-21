@@ -25,6 +25,12 @@ import {
   resolveContentSid,
   twilioCredentialsReady,
 } from '../../utils/whatsapp/config';
+import {
+  isWhatsappAppReviewEnvFlagOn,
+  loadAppReviewPanelSettings,
+  upsertAppReviewPanelSettings,
+} from '../../utils/whatsapp/appReviewSettings';
+import { adminWhatsappAppReviewSettingsSchema } from '../../schemas/admin/Whatsapp';
 import type { WhatsappMessageType } from '../../utils/whatsapp/types';
 
 function adminId(req: Request): number | null {
@@ -54,6 +60,7 @@ export const getWhatsappStatus = async (_req: Request, res: Response): Promise<a
     'super_admin_stuck_order',
     'driver_order_request',
     'restaurant_daily_sales',
+    'app_store_review',
   ];
   const content_sids: Record<string, { he: string | null; en: string | null }> = {};
   for (const t of types) {
@@ -62,6 +69,8 @@ export const getWhatsappStatus = async (_req: Request, res: Response): Promise<a
       en: resolveContentSid(t, 'en'),
     };
   }
+  const appReview = await loadAppReviewPanelSettings();
+
   return res.status(200).json({
     status: true,
     data: {
@@ -77,7 +86,62 @@ export const getWhatsappStatus = async (_req: Request, res: Response): Promise<a
       super_admin_stuck_order_enabled: isWhatsappSuperAdminStuckOrderEnabled(),
       driver_new_order_enabled: isWhatsappDriverNewOrderEnabled(),
       restaurant_daily_sales_enabled: isWhatsappRestaurantDailySalesEnabled(),
+      app_review_env_enabled: isWhatsappAppReviewEnvFlagOn(),
+      app_review: {
+        ...appReview,
+        content_sid_he: resolveContentSid('app_store_review', 'he'),
+        content_sid_en: resolveContentSid('app_store_review', 'en'),
+      },
       content_sids,
+    },
+  });
+};
+
+/**
+ * @Route GET /api/admin/whatsapp/app-review
+ */
+export const getWhatsappAppReviewSettings = async (_req: Request, res: Response): Promise<any> => {
+  const settings = await loadAppReviewPanelSettings();
+  return res.status(200).json({
+    status: true,
+    data: {
+      settings: {
+        ...settings,
+        content_sid_he: resolveContentSid('app_store_review', 'he'),
+        content_sid_en: resolveContentSid('app_store_review', 'en'),
+      },
+    },
+  });
+};
+
+/**
+ * @Route PUT /api/admin/whatsapp/app-review
+ */
+export const putWhatsappAppReviewSettings = async (req: Request, res: Response): Promise<any> => {
+  const validated = adminWhatsappAppReviewSettingsSchema.validate(req.body, {
+    stripUnknown: true,
+  });
+  if (validated.error) {
+    return res.status(400).json({
+      status: false,
+      msg: validated.error.details.map((d) => d.message).join(','),
+    });
+  }
+  const v = validated.value;
+  const settings = await upsertAppReviewPanelSettings({
+    panel_enabled: v.panel_enabled,
+    delay_minutes: v.delay_minutes,
+    cooldown_days: v.cooldown_days,
+  });
+  return res.status(200).json({
+    status: true,
+    msg: 'App review WhatsApp settings saved',
+    data: {
+      settings: {
+        ...settings,
+        content_sid_he: resolveContentSid('app_store_review', 'he'),
+        content_sid_en: resolveContentSid('app_store_review', 'en'),
+      },
     },
   });
 };

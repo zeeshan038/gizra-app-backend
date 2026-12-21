@@ -2,11 +2,19 @@
 export const SocketEvents = {
   SESSION_READY: 'session_ready',
   NEW_ORDER: 'new_order',
+  /** Super Admin — marketplace incoming order (not vendor POS). */
+  ADMIN_INCOMING_ORDER: 'admin_incoming_order',
+  /** Super Admin — Promo Studio campaign submitted for approval. */
+  ADMIN_PROMO_STUDIO_CAMPAIGN_SUBMITTED: 'admin_promo_studio_campaign_submitted',
   ORDER_REQUEST: 'order_request',
   ORDER_STATUS_CHANGED: 'order_status_changed',
   CHAT_MESSAGE: 'chat_message',
   WITHDRAW_STATUS: 'withdraw_status',
   RESTAURANT_AVAILABILITY_CHANGED: 'restaurant_availability_changed',
+  /** Driver app — weekly punch-card lock / unlock (optional; old clients ignore). */
+  DRIVER_RESTRICTION_CHANGED: 'driver_restriction_changed',
+  /** Zone weekly highlights popup (pair with FCM `driver_weekly_highlights`). */
+  DRIVER_WEEKLY_HIGHLIGHTS: 'driver_weekly_highlights',
 } as const;
 
 export type SocketServerEventName = (typeof SocketEvents)[keyof typeof SocketEvents];
@@ -53,6 +61,41 @@ export type OrderRequestPayload = {
   gizra_order_id?: string;
   restaurant_order_ref?: string | null;
   display_order_number?: string;
+  scheduled?: boolean;
+  schedule_at?: string | null;
+  created_at?: string | null;
+  is_preorder?: boolean;
+  schedule_timezone?: string;
+  schedule_display?: string | null;
+};
+
+/** Super Admin — Promo Studio pending campaign (dedupe with `event_id`). */
+export type AdminPromoStudioCampaignSubmittedPayload = {
+  event_id: string;
+  campaign_id: string;
+  restaurant_id: number;
+  restaurant_name: string;
+  headline: string;
+  submitted_at: string;
+  dedupe_token?: string;
+};
+
+/** Super Admin realtime incoming order — dedupe with `event_id`. */
+export type AdminIncomingOrderPayload = {
+  event_id: string;
+  order_id: string;
+  restaurant_id: number;
+  restaurant_name: string;
+  order_amount: number;
+  order_type: string;
+  payment_method: string | null;
+  order_status: string;
+  scheduled: boolean;
+  schedule_at: string | null;
+  created_at: string | null;
+  is_preorder: boolean;
+  schedule_timezone: string;
+  schedule_display: string | null;
 };
 
 export type OrderUpdatedPayload = {
@@ -79,10 +122,11 @@ export type OrderUpdatedPayload = {
 };
 
 export type SessionReadyPayload = {
-  role: 'vendor' | 'customer' | 'delivery_man';
+  role: 'vendor' | 'customer' | 'delivery_man' | 'admin';
   restaurant_id?: number;
   user_id?: number;
   delivery_man_id?: number;
+  admin_id?: number;
   is_guest?: boolean;
 };
 

@@ -37,8 +37,31 @@ export const kitchenNoteSchema = Joi.object({
     'object.missing': 'note or notes is required',
   });
 
+const boolish = Joi.string().valid('true', 'false', '1', '0');
+
 export const pollOrdersQuerySchema = Joi.object({
   after_id: Joi.number().integer().min(0).default(0),
+  limit: Joi.number().integer().min(1).max(50).default(20),
+  /** Opt-in: merge unacknowledged POS-recovery orders (ignores after_id for that stream). */
+  include_unacked: boolish.default('false'),
+  /** Keyset cursor for unacked recovery (order id). Prefer over legacy unacked_offset. */
+  unacked_after_id: Joi.number().integer().min(0).default(0),
+  /** @deprecated Use unacked_after_id — OFFSET skips rows incorrectly when orders ack between pages. */
+  unacked_offset: Joi.number().integer().min(0).optional(),
+  /** POS tablet identity for presence heartbeat (optional; backward compatible). */
+  terminal_id: Joi.string().trim().min(1).max(64).optional(),
+  app_version: Joi.string().trim().max(64).optional().allow(''),
+});
+
+export const posTerminalHeartbeatSchema = Joi.object({
+  terminal_id: Joi.string().trim().min(1).max(64).required(),
+  app_version: Joi.string().trim().max(64).optional().allow(''),
+});
+
+export const posOrderAckSchema = Joi.object({
+  event_id: Joi.string().trim().min(1).max(191).required(),
+  source: Joi.string().valid('fcm', 'socket', 'poll').required(),
+  terminal_id: Joi.string().trim().min(1).max(64).required(),
 });
 
 export const posOrderHistoryQuerySchema = Joi.object({

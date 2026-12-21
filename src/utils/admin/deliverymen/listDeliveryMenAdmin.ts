@@ -73,10 +73,28 @@ export async function listDeliveryMenAdmin(query: ListDeliveryMenQuery) {
       : [];
   const zoneMap = new Map(zones.map((z) => [Number(z.id), z.name]));
 
+  const dmIds = rows.map((r) => r.id);
+  const activeLocks =
+    dmIds.length > 0
+      ? await prisma.dm_operational_restrictions.findMany({
+          where: {
+            delivery_man_id: { in: dmIds },
+            restriction_type: 'weekly_delivery_target',
+            active: true,
+          },
+          select: { delivery_man_id: true },
+        })
+      : [];
+  const lockedSet = new Set(activeLocks.map((l) => l.delivery_man_id.toString()));
+
   return {
-    data: rows.map((r) =>
-      formatDeliveryManAdmin(r, r.zone_id != null ? zoneMap.get(Number(r.zone_id)) ?? null : null)
-    ),
+    data: rows.map((r) => ({
+      ...formatDeliveryManAdmin(
+        r,
+        r.zone_id != null ? zoneMap.get(Number(r.zone_id)) ?? null : null
+      ),
+      weekly_target_locked: lockedSet.has(r.id.toString()),
+    })),
     total,
     page,
     limit,

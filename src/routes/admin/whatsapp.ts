@@ -1,9 +1,11 @@
 import express from 'express';
 import { verifyAdmin } from '../../middlewares/verifyAdmin';
 import {
+  getWhatsappAppReviewSettings,
   getWhatsappBroadcast,
   getWhatsappStatus,
   listWhatsappBroadcasts,
+  putWhatsappAppReviewSettings,
   listWhatsappMessages,
   previewWhatsappBroadcast,
   sendWhatsappBroadcast,
@@ -20,6 +22,8 @@ const router = express.Router();
 router.use(verifyAdmin);
 
 router.get('/status', getWhatsappStatus);
+router.get('/app-review', getWhatsappAppReviewSettings);
+router.put('/app-review', putWhatsappAppReviewSettings);
 router.get('/messages', listWhatsappMessages);
 router.post('/broadcasts/preview', previewWhatsappBroadcast);
 router.post('/broadcasts', sendWhatsappBroadcast);

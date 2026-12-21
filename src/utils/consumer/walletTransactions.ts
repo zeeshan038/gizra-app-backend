@@ -1,7 +1,14 @@
-import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/database';
+import { addFundBonusIdempotencyKey, addFundIdempotencyKey, ledgerIdempotencyKey } from '../customerWallet/constants';
+import {
+  customerWalletCredit,
+  customerWalletDebit,
+  isPrismaRootClient,
+  toMilli,
+} from '../customerWallet/customerWalletService';
 import { getBusinessSettingFlag, getBusinessSettingNumber } from './businessSettings';
+import { calculateWalletBonus } from './walletBonus';
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
 
@@ -68,48 +75,86 @@ export function formatLoyaltyTransaction(row: {
   };
 }
 
-export async function calculateWalletBonus(addAmount: number): Promise<number> {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+export { calculateWalletBonus } from './walletBonus';
 
-  const bonuses = await prisma.wallet_bonuses.findMany({
-    where: {
-      status: true,
-      minimum_add_amount: { lte: addAmount },
-      OR: [{ start_date: null }, { start_date: { lte: today } }],
-    },
-  });
+export type CreateWalletTransactionParams = {
+  userId: number;
+  amount: number;
+  transactionType: string;
+  reference?: string | number | null;
+  skipStatusCheck?: boolean;
+  idempotencyKey?: string;
+  walletPaymentId?: number | string;
+  expiresAt?: Date | null;
+};
 
-  let percentBonus = 0;
-  let amountBonus = 0;
-
-  for (const bonus of bonuses) {
-    if (bonus.end_date && bonus.end_date < today) continue;
-    if (bonus.bonus_type === 'percentage') {
-      const raw = (addAmount * Number(bonus.bonus_amount)) / 100;
-      const capped =
-        Number(bonus.maximum_bonus_amount) > 0
-          ? Math.min(raw, Number(bonus.maximum_bonus_amount))
-          : raw;
-      percentBonus = Math.max(percentBonus, capped);
-    } else if (bonus.bonus_type === 'amount') {
-      amountBonus = Math.max(amountBonus, Number(bonus.bonus_amount));
-    }
+function resolveIdempotencyKey(params: CreateWalletTransactionParams): string {
+  if (params.idempotencyKey?.trim()) return params.idempotencyKey.trim();
+  const ref = params.reference != null ? String(params.reference) : '';
+  if (params.transactionType === 'add_fund' && params.walletPaymentId != null) {
+    return addFundIdempotencyKey(params.walletPaymentId);
   }
-
-  return Math.max(percentBonus, amountBonus);
+  if (WALLET_CREDIT_TYPES.has(params.transactionType)) {
+    return ledgerIdempotencyKey('credit', params.transactionType, ref || String(params.userId));
+  }
+  return ledgerIdempotencyKey('debit', params.transactionType, ref || String(params.userId));
 }
 
-/** PHP CustomerLogic::create_wallet_transaction */
+async function runWalletMutation(
+  tx: Prisma.TransactionClient,
+  params: CreateWalletTransactionParams
+) {
+  let amount = params.amount;
+  let adminBonus = 0;
+
+  if (params.transactionType === 'add_fund') {
+    adminBonus = await calculateWalletBonus(amount);
+  } else if (params.transactionType === 'loyalty_point') {
+    const rate = await getBusinessSettingNumber('loyalty_point_exchange_rate', 1);
+    amount = rate > 0 ? Math.floor(params.amount / rate) : 0;
+  }
+
+  const idempotencyKey = resolveIdempotencyKey(params);
+  const amountMilli = toMilli(amount);
+  const adminBonusMilli = toMilli(adminBonus);
+
+  if (WALLET_CREDIT_TYPES.has(params.transactionType)) {
+    return customerWalletCredit(tx, {
+      userId: params.userId,
+      amountMilli,
+      adminBonusMilli: params.transactionType === 'add_fund' ? adminBonusMilli : 0n,
+      adminBonusIdempotencyKey:
+        params.transactionType === 'add_fund' && params.walletPaymentId != null && adminBonus > 0
+          ? addFundBonusIdempotencyKey(params.walletPaymentId)
+          : undefined,
+      transactionType: params.transactionType,
+      reference: params.reference,
+      idempotencyKey,
+      expiresAt: params.expiresAt,
+      restoreFromOrderId:
+        params.transactionType === 'order_refund' && params.reference != null
+          ? Number(params.reference)
+          : undefined,
+    });
+  }
+
+  if (params.transactionType === 'order_place' || params.transactionType === 'partial_payment') {
+    return customerWalletDebit(tx, {
+      userId: params.userId,
+      amountMilli,
+      transactionType: params.transactionType,
+      reference: params.reference,
+      idempotencyKey,
+    });
+  }
+
+  throw new Error(`Unsupported wallet transaction type: ${params.transactionType}`);
+}
+
+/** PHP CustomerLogic::create_wallet_transaction — customer rows only (delivery_man_id unset). */
 export async function createWalletTransaction(
   db: DbClient,
-  params: {
-    userId: number;
-    amount: number;
-    transactionType: string;
-    reference?: string | number | null;
-    skipStatusCheck?: boolean;
-  }
+  params: CreateWalletTransactionParams
 ) {
   if (!params.skipStatusCheck && !(await getBusinessSettingFlag('wallet_status'))) {
     return null;
@@ -117,54 +162,14 @@ export async function createWalletTransaction(
 
   const user = await db.users.findUnique({
     where: { id: BigInt(params.userId) },
-    select: { id: true, wallet_balance: true },
+    select: { id: true },
   });
   if (!user) throw new Error('Customer not found');
 
-  let credit = 0;
-  let debit = 0;
-  let adminBonus = 0;
-
-  if (WALLET_CREDIT_TYPES.has(params.transactionType)) {
-    credit = params.amount;
-    if (params.transactionType === 'add_fund') {
-      adminBonus = await calculateWalletBonus(params.amount);
-    } else if (params.transactionType === 'loyalty_point') {
-      const rate = await getBusinessSettingNumber('loyalty_point_exchange_rate', 1);
-      credit = rate > 0 ? Math.floor(params.amount / rate) : 0;
-    }
-  } else if (
-    params.transactionType === 'order_place' ||
-    params.transactionType === 'partial_payment'
-  ) {
-    debit = params.amount;
+  if (isPrismaRootClient(db)) {
+    return prisma.$transaction((tx) => runWalletMutation(tx, params));
   }
-
-  const current = Number(user.wallet_balance);
-  const nextBalance = current + credit + adminBonus - debit;
-  const now = new Date();
-
-  const row = await db.wallet_transactions.create({
-    data: {
-      user_id: params.userId,
-      transaction_id: randomUUID(),
-      credit,
-      debit,
-      admin_bonus: adminBonus,
-      balance: nextBalance,
-      transaction_type: params.transactionType,
-      reference: params.reference != null ? String(params.reference) : null,
-      created_at: now,
-      updated_at: now,
-    },
-  });
-
-  await db.users.update({
-    where: { id: user.id },
-    data: { wallet_balance: nextBalance, updated_at: now },
-  });
-
-  return row;
+  return runWalletMutation(db as Prisma.TransactionClient, params);
 }
 
 /** PHP CustomerLogic::create_loyalty_point_transaction */
@@ -201,6 +206,7 @@ export async function createLoyaltyPointTransaction(
 
   const nextBalance = Number(user.loyalty_point) + credit - debit;
   const now = new Date();
+  const { randomUUID } = await import('crypto');
 
   const row = await db.loyalty_point_transactions.create({
     data: {
@@ -225,7 +231,7 @@ export async function createLoyaltyPointTransaction(
 }
 
 export const WALLET_TX_TYPE_FILTERS: Record<string, string[]> = {
-  order: ['order_place', 'order_refund', 'partial_payment'],
+  order: ['order_place', 'order_refund', 'partial_payment', 'credit_expired'],
   loyalty_point: ['loyalty_point'],
   add_fund: ['add_fund'],
   referrer: ['referrer'],

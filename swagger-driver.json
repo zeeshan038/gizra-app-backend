@@ -41,8 +41,16 @@
       "description": "GET /delivery-man/config/bootstrap plus Google Places proxy (`place-autocomplete`, `place-details`, `geocode`, `distance`). Public; backend `GOOGLE_MAPS_API_KEY`."
     },
     {
+      "name": "Delivery Man Courier Performance",
+      "description": "Weekly punch-card target, monthly zone leaderboard, and weekly zone highlights. See `docs/FLUTTER_DRIVER_WEEKLY_TARGET.md`, `FLUTTER_DRIVER_MONTHLY_LEADERBOARD.md`, `FLUTTER_DRIVER_WEEKLY_HIGHLIGHTS.md`."
+    },
+    {
       "name": "Delivery Man Chat",
       "description": "Driver messaging (PHP /api/v1/delivery-man/message/*). Chat with customer and vendor. Socket: `delivery_man:{id}` room + `watch_conversation`."
+    },
+    {
+      "name": "Delivery Man Orders",
+      "description": "Driver order cards and detail include `OrderScheduleContract` fields (`is_preorder`, `schedule_display`, …). Socket event `order_request` uses the same scheduling keys on the payload — refetch `GET /delivery-man/orders/latest` after the event. See `docs/FLUTTER_DRIVER_SCHEDULED_BANNER.md`."
     },
     {
       "name": "App Config (All Apps)"
@@ -78,23 +86,14 @@
     "schemas": {
       "ApiError": {
         "type": "object",
-        "required": [
-          "status",
-          "msg"
-        ],
         "properties": {
           "status": {
             "type": "boolean",
             "example": false
           },
           "msg": {
-            "type": "string",
-            "example": "Something went wrong"
+            "type": "string"
           }
-        },
-        "example": {
-          "status": false,
-          "msg": "Something went wrong"
         }
       },
       "ApiResponse": {
@@ -3064,7 +3063,8 @@
             "nullable": true
           },
           "wallet_balance": {
-            "type": "number"
+            "type": "number",
+            "description": "Total customer wallet balance (₪). Matches sum of non-zero credit buckets; excludes already-expired promotional lots. Checkout uses spendable (non-expired) balance only — see tag Consumer Wallet."
           },
           "loyalty_point": {
             "type": "number"
@@ -7010,7 +7010,14 @@
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DeliveryManOrderSummary"
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/DeliveryManOrderSummary"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderScheduleContract"
+                }
+              ]
             }
           }
         }
@@ -7220,7 +7227,14 @@
             "example": "Success"
           },
           "data": {
-            "$ref": "#/components/schemas/DeliveryManOrderDetail"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryManOrderDetail"
+              },
+              {
+                "$ref": "#/components/schemas/OrderScheduleContract"
+              }
+            ]
           }
         }
       },
@@ -8853,6 +8867,455 @@
           }
         }
       },
+      "DeliveryManSimpleMsgResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string"
+          }
+        }
+      },
+      "DeliveryManWeeklyTargetExplanationBody": {
+        "type": "object",
+        "required": [
+          "explanation"
+        ],
+        "properties": {
+          "explanation": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 4000
+          }
+        }
+      },
+      "DeliveryManWeeklyTargetResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Success"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "feature_enabled": {
+                "type": "boolean"
+              },
+              "enforcement_enabled": {
+                "type": "boolean"
+              },
+              "monitoring_only": {
+                "type": "boolean"
+              },
+              "timezone": {
+                "type": "string",
+                "example": "Asia/Jerusalem"
+              },
+              "week_key": {
+                "type": "string",
+                "example": "2026-W51"
+              },
+              "week_starts_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "week_ends_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "next_reset_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "target_deliveries": {
+                "type": "integer",
+                "example": 6
+              },
+              "completed_deliveries": {
+                "type": "integer"
+              },
+              "remaining_deliveries": {
+                "type": "integer"
+              },
+              "target_met": {
+                "type": "boolean"
+              },
+              "in_program": {
+                "type": "boolean"
+              },
+              "counting_this_week": {
+                "type": "boolean"
+              },
+              "grace": {
+                "type": "object",
+                "properties": {
+                  "first_counting_week_starts_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                }
+              },
+              "exempt_this_week": {
+                "type": "boolean"
+              },
+              "restriction": {
+                "type": "object",
+                "properties": {
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "restriction_type": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "locked_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  },
+                  "explanation_submitted": {
+                    "type": "boolean"
+                  },
+                  "explanation_submitted_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                }
+              },
+              "failed_week": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "week_key": {
+                    "type": "string"
+                  },
+                  "target_deliveries": {
+                    "type": "integer"
+                  },
+                  "completed_deliveries": {
+                    "type": "integer"
+                  },
+                  "period_starts_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "period_ends_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              },
+              "first_enforceable_week_starts_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            }
+          }
+        }
+      },
+      "DeliveryManMonthlyLeaderboardResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Success"
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Feature disabled or no zone",
+                "properties": {
+                  "feature_enabled": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "no_zone",
+                      "invalid_month"
+                    ]
+                  },
+                  "timezone": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Leaderboard off for zone",
+                "properties": {
+                  "feature_enabled": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "leaderboard_enabled": {
+                    "type": "boolean"
+                  },
+                  "zone_id": {
+                    "type": "integer"
+                  },
+                  "month_key": {
+                    "type": "string"
+                  },
+                  "timezone": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Active leaderboard",
+                "properties": {
+                  "feature_enabled": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "leaderboard_enabled": {
+                    "type": "boolean"
+                  },
+                  "bonus_enabled": {
+                    "type": "boolean"
+                  },
+                  "zone_id": {
+                    "type": "integer"
+                  },
+                  "month_key": {
+                    "type": "string",
+                    "example": "2026-01"
+                  },
+                  "month_starts_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "month_ends_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "timezone": {
+                    "type": "string"
+                  },
+                  "top_couriers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "rank": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "delivery_count": {
+                          "type": "integer"
+                        },
+                        "is_you": {
+                          "type": "boolean"
+                        },
+                        "winner_badge": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  },
+                  "self": {
+                    "type": "object",
+                    "properties": {
+                      "rank": {
+                        "type": "integer",
+                        "nullable": true
+                      },
+                      "delivery_count": {
+                        "type": "integer"
+                      },
+                      "leader_delivery_count": {
+                        "type": "integer"
+                      },
+                      "gap_to_first": {
+                        "type": "integer"
+                      },
+                      "in_program": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "bonus_amount_nis": {
+                    "type": "string",
+                    "example": "500.00"
+                  },
+                  "period_finalized": {
+                    "type": "boolean"
+                  },
+                  "winner_status": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "bonus_grant_status": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "previous_month": {
+                    "type": "object",
+                    "nullable": true,
+                    "properties": {
+                      "month_key": {
+                        "type": "string"
+                      },
+                      "self_rank": {
+                        "type": "integer",
+                        "nullable": true
+                      },
+                      "self_delivery_count": {
+                        "type": "integer"
+                      },
+                      "finalized": {
+                        "type": "boolean"
+                      },
+                      "winner_status": {
+                        "type": "string",
+                        "nullable": true
+                      }
+                    }
+                  },
+                  "refresh_hint": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "DeliveryManWeeklyHighlightsResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Success"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "feature_available": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": "string",
+                "example": "no_zone"
+              },
+              "timezone": {
+                "type": "string",
+                "example": "Asia/Jerusalem"
+              },
+              "highlight": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "internal_id": {
+                    "type": "integer"
+                  },
+                  "zone_id": {
+                    "type": "integer"
+                  },
+                  "week_key": {
+                    "type": "string"
+                  },
+                  "period_id": {
+                    "type": "integer"
+                  },
+                  "published_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  },
+                  "acknowledged": {
+                    "type": "boolean"
+                  },
+                  "acknowledged_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  },
+                  "metrics": {
+                    "type": "object",
+                    "properties": {
+                      "most_deliveries": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                          "courier_name": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "delivery_count": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "tie": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "fastest_delivery": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                          "courier_name": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "duration_seconds": {
+                            "type": "integer"
+                          },
+                          "distance_km": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "punch_card_achievers_count": {
+                        "type": "integer"
+                      }
+                    }
+                  },
+                  "broadcast_status": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "ChatUserInfo": {
         "type": "object",
         "properties": {
@@ -9601,7 +10064,6 @@
       "ConsumerGeneratePaymentLinkRequest": {
         "type": "object",
         "required": [
-          "order_id",
           "payment_method",
           "callback"
         ],
@@ -9615,12 +10077,12 @@
                 "type": "string"
               }
             ],
-            "description": "Unpaid order id belonging to the logged-in user"
+            "description": "Optional. B2: unpaid order id belonging to the logged-in user. Omit for payment-first checkout."
           },
           "payment_method": {
             "type": "string",
             "example": "hyper_pay",
-            "description": "Gateway key stored on payment_requests (PHP uses hyper_pay / hypay after pay)"
+            "description": "Must be `hyper_pay` for Hyp hosted checkout"
           },
           "callback": {
             "type": "string",
@@ -9633,16 +10095,69 @@
               "web"
             ],
             "default": "app"
+          },
+          "checkout_mode": {
+            "type": "string",
+            "enum": [
+              "redirect",
+              "embed"
+            ],
+            "default": "redirect",
+            "description": "`embed` requires server env HYP_EMBED_CHECKOUT=1; returns embedded_checkout_url"
           }
-        }
+        },
+        "description": "Payment-first: include place-order fields (restaurant_id, cart, address, etc.) without order_id."
       },
       "ConsumerGeneratePaymentLinkResponse": {
         "type": "object",
+        "required": [
+          "redirect_link",
+          "payment_request_id",
+          "checkout_mode"
+        ],
         "properties": {
           "redirect_link": {
             "type": "string",
             "format": "uri",
-            "description": "Backend URL that 302s to HyperPay — open in WebView/browser"
+            "description": "Backend URL that 302s to HyperPay — legacy full-page checkout"
+          },
+          "payment_request_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "payment_requests.id — use for payment-status polling"
+          },
+          "embedded_checkout_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Present when checkout_mode is embed and HYP_EMBED_CHECKOUT=1"
+          },
+          "checkout_mode": {
+            "type": "string",
+            "enum": [
+              "redirect",
+              "embed"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "description": "Quoted or order amount (payment-first)"
+          },
+          "order_id": {
+            "type": "string",
+            "description": "Pending or linked order id when applicable"
+          },
+          "pending_order": {
+            "type": "boolean"
+          },
+          "checkout_flow": {
+            "type": "string",
+            "example": "payment_first"
+          },
+          "next_step": {
+            "type": "string"
+          },
+          "idempotent_replay": {
+            "type": "boolean"
           }
         }
       },
@@ -11162,6 +11677,1140 @@
           }
         }
       },
+      "AdminSimpleMsgResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminDmWeeklyOverviewResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "current_week_key": {
+                "type": "string",
+                "example": "2026-W51"
+              },
+              "tracked_couriers": {
+                "type": "integer"
+              },
+              "target_met_count": {
+                "type": "integer"
+              },
+              "active_locked_couriers": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklySettingsGetResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "feature_enabled": {
+                "type": "boolean"
+              },
+              "enforcement_enabled": {
+                "type": "boolean"
+              },
+              "monitoring_only": {
+                "type": "boolean"
+              },
+              "target_deliveries": {
+                "type": "integer",
+                "enum": [
+                  5,
+                  6
+                ]
+              },
+              "timezone": {
+                "type": "string",
+                "example": "Asia/Jerusalem"
+              },
+              "next_reset_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "feature_activated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "settings_note": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklySettingsPatchBody": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "feature_enabled": {
+            "type": "boolean"
+          },
+          "enforcement_enabled": {
+            "type": "boolean"
+          },
+          "target_deliveries": {
+            "type": "integer",
+            "enum": [
+              5,
+              6
+            ]
+          }
+        }
+      },
+      "AdminDmWeeklySettingsPatchResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AdminDmWeeklySettingsGetResponse"
+          }
+        ],
+        "properties": {
+          "msg": {
+            "type": "string",
+            "example": "Settings updated"
+          }
+        }
+      },
+      "AdminDmWeeklyPerformanceListResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "period": {
+                "type": "object",
+                "properties": {
+                  "week_key": {
+                    "type": "string"
+                  },
+                  "week_starts_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "week_ends_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "target_deliveries": {
+                    "type": "integer"
+                  },
+                  "closed_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                }
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "delivery_man_id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "phone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "zone_id": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "zone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "completed_deliveries": {
+                      "type": "integer"
+                    },
+                    "target_deliveries": {
+                      "type": "integer"
+                    },
+                    "remaining_deliveries": {
+                      "type": "integer"
+                    },
+                    "target_met": {
+                      "type": "boolean"
+                    },
+                    "week_key": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              },
+              "page": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyLockedListResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "restriction_id": {
+                      "type": "integer"
+                    },
+                    "delivery_man_id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "phone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "failed_week_key": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "completed_deliveries": {
+                      "type": "integer"
+                    },
+                    "required_deliveries": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "explanation_text": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "explanation_submitted_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "locked_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              },
+              "page": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyExemptionListResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "delivery_man_id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "phone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "vacation",
+                        "reserve_duty"
+                      ]
+                    },
+                    "exempt_starts_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "exempt_ends_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "admin_notes": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "created_by_admin_id": {
+                      "type": "integer"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              },
+              "page": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyExemptionCreateBody": {
+        "type": "object",
+        "required": [
+          "delivery_man_id",
+          "reason",
+          "exempt_starts_at",
+          "exempt_ends_at"
+        ],
+        "properties": {
+          "delivery_man_id": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "vacation",
+              "reserve_duty"
+            ]
+          },
+          "exempt_starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "exempt_ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "admin_notes": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "AdminDmWeeklyExemptionCreateResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string",
+            "example": "Exemption created"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyPeriodHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "week_key": {
+                      "type": "string"
+                    },
+                    "week_starts_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "week_ends_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "target_deliveries": {
+                      "type": "integer"
+                    },
+                    "closed_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              },
+              "page": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyUnlockBody": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        }
+      },
+      "AdminDmMonthlyZoneRewardsResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "zone_id": {
+                  "type": "integer"
+                },
+                "zone_name": {
+                  "type": "string"
+                },
+                "leaderboard_enabled": {
+                  "type": "boolean"
+                },
+                "bonus_enabled": {
+                  "type": "boolean"
+                },
+                "bonus_amount_nis": {
+                  "type": "string",
+                  "example": "500.00"
+                },
+                "leaderboard_activated_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyZoneRewardPatchBody": {
+        "type": "object",
+        "properties": {
+          "leaderboard_enabled": {
+            "type": "boolean"
+          },
+          "bonus_enabled": {
+            "type": "boolean"
+          },
+          "bonus_amount_nis": {
+            "type": "string",
+            "example": "750.00"
+          }
+        }
+      },
+      "AdminDmMonthlyZoneRewardPatchResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string",
+            "example": "Saved"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "zone_id": {
+                "type": "integer"
+              },
+              "leaderboard_enabled": {
+                "type": "boolean"
+              },
+              "bonus_enabled": {
+                "type": "boolean"
+              },
+              "bonus_amount_nis": {
+                "type": "string"
+              },
+              "leaderboard_activated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyLeaderboardResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "period": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "zone_id": {
+                    "type": "integer"
+                  },
+                  "month_key": {
+                    "type": "string",
+                    "example": "2026-01"
+                  },
+                  "month_starts_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "month_ends_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "finalized_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  },
+                  "winner_status": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "bonus_enabled_snapshot": {
+                    "type": "boolean"
+                  },
+                  "bonus_amount_nis": {
+                    "type": "string"
+                  },
+                  "grant_status": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "leader_delivery_count": {
+                    "type": "integer"
+                  },
+                  "tied_first_count": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "delivery_man_id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "rank": {
+                      "type": "integer"
+                    },
+                    "completed_deliveries": {
+                      "type": "integer"
+                    },
+                    "is_winner": {
+                      "type": "boolean"
+                    },
+                    "winner_badge": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              },
+              "timezone": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyWinnersResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "period_id": {
+                      "type": "integer"
+                    },
+                    "zone_id": {
+                      "type": "integer"
+                    },
+                    "zone_name": {
+                      "type": "string"
+                    },
+                    "month_key": {
+                      "type": "string"
+                    },
+                    "winner_status": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "winning_delivery_count": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "bonus_amount_nis": {
+                      "type": "string"
+                    },
+                    "grant_status": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "winner_delivery_man_id": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "finalized_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyPendingRewardsResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "period_id": {
+                      "type": "integer"
+                    },
+                    "zone_id": {
+                      "type": "integer"
+                    },
+                    "zone_name": {
+                      "type": "string"
+                    },
+                    "month_key": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "delivery_man_id": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "courier_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "winning_delivery_count": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "bonus_amount_nis": {
+                      "type": "string"
+                    },
+                    "winner_status": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmMonthlyApproveBody": {
+        "type": "object",
+        "properties": {
+          "delivery_man_id": {
+            "type": "integer",
+            "description": "Required when grant status is tie_pending_review"
+          },
+          "admin_notes": {
+            "type": "string"
+          },
+          "credit_now": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "AdminDmMonthlyGrantActionResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "wallet_transaction_id": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightWeeksResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "week_key": {
+                  "type": "string"
+                },
+                "week_starts_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "week_ends_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightSettingsResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "zone_id": {
+                  "type": "integer"
+                },
+                "zone_name": {
+                  "type": "string"
+                },
+                "auto_broadcast_enabled": {
+                  "type": "boolean"
+                },
+                "fastest_highlight_enabled": {
+                  "type": "boolean"
+                },
+                "highlights_activated_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightZonePatchBody": {
+        "type": "object",
+        "properties": {
+          "auto_broadcast_enabled": {
+            "type": "boolean"
+          },
+          "fastest_highlight_enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightZonePatchResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string",
+            "example": "Saved"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "zone_id": {
+                "type": "integer"
+              },
+              "auto_broadcast_enabled": {
+                "type": "boolean"
+              },
+              "fastest_highlight_enabled": {
+                "type": "boolean"
+              },
+              "highlights_activated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "period": {
+                "type": "object",
+                "properties": {
+                  "week_key": {
+                    "type": "string"
+                  },
+                  "week_starts_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "week_ends_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "closed_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                }
+              },
+              "snapshot": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "highlight_public_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "most_deliveries": {
+                    "type": "object",
+                    "properties": {
+                      "courier_name": {
+                        "type": "string",
+                        "nullable": true
+                      },
+                      "delivery_count": {
+                        "type": "integer",
+                        "nullable": true
+                      },
+                      "tie": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "fastest_delivery": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "skipped": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "courier_name": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "duration_seconds": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "distance_km": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "punch_card_achievers_count": {
+                    "type": "integer"
+                  },
+                  "broadcast_status": {
+                    "type": "string"
+                  },
+                  "broadcast_count": {
+                    "type": "integer"
+                  },
+                  "last_broadcast_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  },
+                  "published_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                }
+              },
+              "settings": {
+                "type": "object",
+                "properties": {
+                  "auto_broadcast_enabled": {
+                    "type": "boolean"
+                  },
+                  "fastest_highlight_enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightBroadcastBody": {
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
+      "AdminDmWeeklyHighlightHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "zone_id": {
+                      "type": "integer"
+                    },
+                    "week_key": {
+                      "type": "string"
+                    },
+                    "broadcast_status": {
+                      "type": "string"
+                    },
+                    "broadcast_count": {
+                      "type": "integer"
+                    },
+                    "last_broadcast_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "published_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
       "RestaurantPauseType": {
         "type": "string",
         "enum": [
@@ -11359,6 +13008,898 @@
             "type": "string",
             "format": "date-time",
             "example": "2026-11-25T14:00:05.123Z"
+          }
+        }
+      },
+      "OrderScheduleContract": {
+        "type": "object",
+        "description": "Shared scheduling metadata on admin alerts, admin/driver order APIs, and realtime payloads.",
+        "properties": {
+          "scheduled": {
+            "type": "boolean",
+            "description": "`orders.scheduled`"
+          },
+          "schedule_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "ISO-8601 UTC; customer-selected slot when scheduled"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Order placement time (ISO-8601 UTC)"
+          },
+          "is_preorder": {
+            "type": "boolean",
+            "description": "True when marketplace delivery preorder rules apply (`schedule_at` sufficiently after `created_at`)"
+          },
+          "schedule_timezone": {
+            "type": "string",
+            "example": "Asia/Jerusalem",
+            "description": "Business timezone used for `schedule_display`"
+          },
+          "schedule_display": {
+            "type": "string",
+            "nullable": true,
+            "example": "Sunday, 20/12/2026 at 19:30",
+            "description": "Human-readable slot in `schedule_timezone`; null when not a preorder banner case"
+          }
+        }
+      },
+      "AdminPendingOrderAlertItem": {
+        "type": "object",
+        "description": "One unchecked alert row; identical payload to Socket.IO `admin_incoming_order`.",
+        "required": [
+          "event_id",
+          "order_id",
+          "restaurant_id",
+          "restaurant_name",
+          "order_amount",
+          "order_type",
+          "order_status",
+          "scheduled",
+          "is_preorder",
+          "schedule_timezone"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "example": "admin_incoming_order:100201",
+            "description": "Dedupe key for modal queue and socket handlers"
+          },
+          "order_id": {
+            "type": "integer",
+            "example": 100201
+          },
+          "restaurant_id": {
+            "type": "integer"
+          },
+          "restaurant_name": {
+            "type": "string"
+          },
+          "order_amount": {
+            "type": "number"
+          },
+          "order_type": {
+            "type": "string",
+            "example": "delivery"
+          },
+          "payment_method": {
+            "type": "string",
+            "nullable": true
+          },
+          "order_status": {
+            "type": "string",
+            "example": "confirmed"
+          }
+        },
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OrderScheduleContract"
+          }
+        ]
+      },
+      "AdminIncomingOrderSocketPayload": {
+        "description": "Socket.IO event name `admin_incoming_order`. Room: `admin:notifications`. Same fields as AdminPendingOrderAlertItem.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AdminPendingOrderAlertItem"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "string",
+                "description": "String form on socket wire (admin poll uses number)"
+              }
+            }
+          }
+        ]
+      },
+      "AdminNewOrderAlertData": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Business setting `admin_order_notification`"
+          },
+          "new_order": {
+            "type": "integer",
+            "description": "Count of unchecked eligible marketplace orders"
+          },
+          "play_sound": {
+            "type": "boolean",
+            "description": "True when `new_order > 0` and notifications enabled"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "restaurant_order"
+            ],
+            "description": "Present when `enabled` is true"
+          },
+          "latest_order_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Newest unchecked order id, if any"
+          },
+          "latest_schedule": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderScheduleContract"
+              }
+            ]
+          },
+          "pending_alerts": {
+            "type": "array",
+            "maxItems": 25,
+            "items": {
+              "$ref": "#/components/schemas/AdminPendingOrderAlertItem"
+            }
+          }
+        }
+      },
+      "AdminNewOrderAlertResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/AdminNewOrderAlertData"
+          }
+        }
+      },
+      "AdminAcknowledgeOrderResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Acknowledged"
+          }
+        }
+      },
+      "DeliveryManSocketOrderRequestPayload": {
+        "type": "object",
+        "description": "Socket.IO event `order_request` — includes driver card fields plus OrderScheduleContract.",
+        "properties": {
+          "order_id": {
+            "type": "string"
+          },
+          "restaurant_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "order_amount": {
+            "type": "number"
+          },
+          "scheduled": {
+            "type": "boolean"
+          },
+          "schedule_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "is_preorder": {
+            "type": "boolean"
+          },
+          "schedule_timezone": {
+            "type": "string"
+          },
+          "schedule_display": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "PromoStudioCampaignStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "pending",
+          "active",
+          "rejected",
+          "expired"
+        ]
+      },
+      "PromoStudioCreditEffect": {
+        "type": "string",
+        "enum": [
+          "none",
+          "released_reserved",
+          "no_refund"
+        ],
+        "description": "Wallet impact of withdraw / end / soft-delete"
+      },
+      "PromoStudioCampaignDeleteBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Optional audit note (stored on soft delete)"
+          }
+        }
+      },
+      "PromoStudioCampaign": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "restaurant_id": {
+            "type": "integer"
+          },
+          "headline": {
+            "type": "string",
+            "maxLength": 35
+          },
+          "dish_image": {
+            "type": "string",
+            "nullable": true
+          },
+          "banner_image": {
+            "type": "string",
+            "nullable": true
+          },
+          "dish_image_full_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "banner_image_full_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "duration_days": {
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PromoStudioCampaignStatus"
+          },
+          "effective_status": {
+            "$ref": "#/components/schemas/PromoStudioCampaignStatus"
+          },
+          "is_live": {
+            "type": "boolean"
+          },
+          "credit_reservation_reference": {
+            "type": "string"
+          },
+          "credit_reservation_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "rejected_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "rejection_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "is_pinned": {
+            "type": "boolean"
+          },
+          "impressions_count": {
+            "type": "integer"
+          },
+          "clicks_count": {
+            "type": "integer"
+          },
+          "ended_early_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "restaurant_name": {
+            "type": "string",
+            "description": "Admin list only",
+            "nullable": true
+          }
+        }
+      },
+      "PromoStudioCampaignManagementData": {
+        "type": "object",
+        "required": [
+          "campaign",
+          "credit_effect"
+        ],
+        "properties": {
+          "campaign": {
+            "$ref": "#/components/schemas/PromoStudioCampaign"
+          },
+          "credit_effect": {
+            "$ref": "#/components/schemas/PromoStudioCreditEffect"
+          }
+        }
+      },
+      "PromoStudioCampaignManagementResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PromoStudioCampaignManagementData"
+          }
+        }
+      },
+      "PromoStudioCampaignListSummary": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "integer"
+          },
+          "pinned": {
+            "type": "integer"
+          },
+          "expired": {
+            "type": "integer"
+          }
+        }
+      },
+      "PromoStudioAdminCampaignListData": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PromoStudioCampaignListSummary"
+          },
+          "campaigns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromoStudioCampaign"
+            }
+          }
+        }
+      },
+      "PromoStudioAdminCampaignListResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PromoStudioAdminCampaignListData"
+          }
+        }
+      },
+      "PromoStudioCarouselBanner": {
+        "type": "object",
+        "required": [
+          "campaign_id",
+          "restaurant_id",
+          "restaurant_name",
+          "banner_url",
+          "headline",
+          "sponsored_label",
+          "expires_at",
+          "is_pinned"
+        ],
+        "properties": {
+          "campaign_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "restaurant_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "restaurant_name": {
+            "type": "string"
+          },
+          "banner_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "sponsored_label": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "is_pinned": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PromoStudioCarouselData": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "max_rotation_banners",
+          "carousel_session_id",
+          "carousel_session_token",
+          "banners"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "max_rotation_banners": {
+            "type": "integer"
+          },
+          "carousel_session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "carousel_session_token": {
+            "type": "string"
+          },
+          "banners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromoStudioCarouselBanner"
+            }
+          }
+        }
+      },
+      "PromoStudioCarouselResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Sponsored carousel"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PromoStudioCarouselData"
+          }
+        }
+      },
+      "PromoStudioCarouselAnalyticsReason": {
+        "type": "string",
+        "enum": [
+          "duplicate_event",
+          "invalid_carousel_session",
+          "campaign_not_in_session",
+          "rate_limited",
+          "impressions_require_visible_true",
+          "campaign_not_live"
+        ]
+      },
+      "PromoStudioCarouselAnalyticsData": {
+        "type": "object",
+        "required": [
+          "recorded",
+          "duplicate"
+        ],
+        "properties": {
+          "recorded": {
+            "type": "boolean"
+          },
+          "duplicate": {
+            "type": "boolean"
+          },
+          "reason": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PromoStudioCarouselAnalyticsReason"
+              }
+            ]
+          }
+        }
+      },
+      "PromoStudioCarouselAnalyticsResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "msg": {
+            "type": "string",
+            "example": "Event recorded"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PromoStudioCarouselAnalyticsData"
+          }
+        }
+      },
+      "PromoStudioCarouselAnalyticsRequest": {
+        "type": "object",
+        "required": [
+          "event_type",
+          "campaign_id",
+          "carousel_session_token",
+          "client_event_id"
+        ],
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "impression",
+              "click"
+            ]
+          },
+          "campaign_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "carousel_session_token": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 4000
+          },
+          "client_event_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "client_session": {
+            "type": "string",
+            "maxLength": 128,
+            "nullable": true
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "Required true when event_type is impression"
+          },
+          "zone_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            ]
+          },
+          "is_guest": {
+            "type": "boolean"
+          },
+          "guest_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ConsumerWalletTransaction": {
+        "type": "object",
+        "description": "One row from `wallet_transactions` (customer rows only; `delivery_man_id` is null).",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "10042"
+          },
+          "user_id": {
+            "type": "string",
+            "example": "149"
+          },
+          "transaction_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "credit": {
+            "type": "number",
+            "example": 0
+          },
+          "debit": {
+            "type": "number",
+            "example": 35.5
+          },
+          "admin_bonus": {
+            "type": "number",
+            "description": "Top-up bonus portion on `add_fund`",
+            "example": 0
+          },
+          "balance": {
+            "type": "number",
+            "description": "Running balance after this row",
+            "example": 12.5
+          },
+          "transaction_type": {
+            "type": "string",
+            "enum": [
+              "add_fund",
+              "add_fund_by_admin",
+              "order_place",
+              "order_refund",
+              "partial_payment",
+              "loyalty_point",
+              "referrer",
+              "CashBack",
+              "credit_expired"
+            ],
+            "example": "order_place"
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true,
+            "description": "Order id, wallet payment id, phone (referrer), or bucket id for expiration",
+            "example": "100636"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConsumerWalletTransactionsResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "total_size": {
+            "type": "integer",
+            "example": 3
+          },
+          "limit": {
+            "type": "integer",
+            "example": 20
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Page number starting at 1",
+            "example": 1
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsumerWalletTransaction"
+            }
+          }
+        }
+      },
+      "ConsumerWalletAddFundRequest": {
+        "type": "object",
+        "required": [
+          "amount",
+          "callback"
+        ],
+        "properties": {
+          "amount": {
+            "type": "number",
+            "minimum": 0.001,
+            "example": 50
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "hyper_pay"
+            ],
+            "default": "hyper_pay"
+          },
+          "callback": {
+            "type": "string",
+            "description": "App deep link after HyperPay",
+            "example": "gizra://wallet-result"
+          },
+          "payment_platform": {
+            "type": "string",
+            "enum": [
+              "app",
+              "web"
+            ],
+            "default": "app"
+          }
+        }
+      },
+      "ConsumerWalletAddFundResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "redirect_link": {
+            "type": "string",
+            "description": "Open in WebView; success hook credits wallet idempotently per wallet_payments row"
+          }
+        }
+      },
+      "ConsumerWalletBonusesResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "bonus_type": {
+                  "type": "string",
+                  "enum": [
+                    "percentage",
+                    "amount"
+                  ]
+                },
+                "bonus_amount": {
+                  "type": "number"
+                },
+                "minimum_add_amount": {
+                  "type": "number"
+                },
+                "maximum_bonus_amount": {
+                  "type": "number"
+                },
+                "start_date": {
+                  "type": "string",
+                  "format": "date",
+                  "nullable": true
+                },
+                "end_date": {
+                  "type": "string",
+                  "format": "date",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminCustomerWalletAddFundRequest": {
+        "type": "object",
+        "required": [
+          "customer_id",
+          "amount"
+        ],
+        "properties": {
+          "customer_id": {
+            "type": "integer",
+            "example": 149
+          },
+          "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "example": 25.5
+          },
+          "referance": {
+            "type": "string",
+            "maxLength": 191,
+            "description": "Optional note; also used for idempotency key when provided (API field name `referance` — legacy spelling)",
+            "example": "goodwill-2026-12"
+          }
+        }
+      },
+      "AdminCustomerWalletAddFundResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "wallet_transactions.id",
+                "example": "10042"
+              }
+            }
           }
         }
       }
@@ -11655,6 +14196,62 @@
       },
       "ApiError500": {
         "description": "Server error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "status": false,
+              "msg": "Request failed"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing or invalid JWT",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "status": false,
+              "msg": "Unauthorized"
+            }
+          }
+        }
+      },
+      "ForbiddenSuperAdmin": {
+        "description": "Not a Super Admin",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "status": false,
+              "msg": "Forbidden"
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Validation or business rule failure",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "status": false,
+              "msg": "zone_id required"
+            }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "Internal server error",
         "content": {
           "application/json": {
             "schema": {
@@ -13271,6 +15868,515 @@
         "summary": "Home dashboard stats"
       }
     },
+    "/delivery-man/weekly-target": {
+      "get": {
+        "description": "Israel Sun–Sun week progress, lock state, and grace metadata. Poll after each delivered order and on home open. When locked, accept/deliver endpoints return **403** with `COURIER_WEEKLY_TARGET_LOCKED`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DeliveryManAuthorizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current week snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryManWeeklyTargetResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Delivery Man Courier Performance"
+        ],
+        "summary": "Weekly delivery target (punch card)"
+      }
+    },
+    "/delivery-man/weekly-target/explanation": {
+      "post": {
+        "description": "One explanation while weekly target lock is active. Does not auto-unlock.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DeliveryManAuthorizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Submitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryManSimpleMsgResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Explanation submitted. An admin will review your account."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation or no active lock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Delivery Man Courier Performance"
+        ],
+        "summary": "Submit lock explanation",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryManWeeklyTargetExplanationBody"
+              },
+              "example": {
+                "explanation": "Reserve duty orders were cancelled by vendors; attaching proof in support chat."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/delivery-man/leaderboard/monthly": {
+      "get": {
+        "description": "Rankings for the courier's assigned zone. Optional `month_key` (YYYY-MM, Asia/Jerusalem). Counts eligible delivered orders in that calendar month.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DeliveryManAuthorizationHeader"
+          },
+          {
+            "name": "month_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "2026-01"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Leaderboard payload (may return feature_enabled false)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryManMonthlyLeaderboardResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Delivery Man Courier Performance"
+        ],
+        "summary": "Monthly zone leaderboard"
+      }
+    },
+    "/delivery-man/highlights/weekly": {
+      "get": {
+        "description": "Most recent **published** highlight for the courier's zone. Use `highlight.id` (UUID) for acknowledgement and Flutter deduplication. No customer PII.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DeliveryManAuthorizationHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Highlight or null when none published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryManWeeklyHighlightsResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Delivery Man Courier Performance"
+        ],
+        "summary": "Latest published weekly zone highlights"
+      }
+    },
+    "/delivery-man/highlights/weekly/{id}/acknowledge": {
+      "post": {
+        "description": "Path `id` is `highlight_public_id` from GET highlights. Idempotent upsert.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DeliveryManAuthorizationHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryManSimpleMsgResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Acknowledged"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id, unpublished, or zone mismatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "zone": {
+                    "value": {
+                      "status": false,
+                      "msg": "Zone mismatch"
+                    }
+                  },
+                  "missing": {
+                    "value": {
+                      "status": false,
+                      "msg": "Highlight not found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Delivery Man Courier Performance"
+        ],
+        "summary": "Acknowledge weekly highlights popup"
+      }
+    },
     "/delivery-man/earnings": {
       "get": {
         "description": "Wallet totals (PHP profile), period earnings (today / week / month / lifetime from `order_transactions`), and paginated **history** rows with full **order** + line **items**. Uses transactions when present; otherwise falls back to **delivered** orders. Search by order id.",
@@ -14598,7 +17704,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - You do not have permission to access this resource",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -15179,54 +18285,44 @@
     },
     "/delivery-man/orders/active": {
       "get": {
-        "description": "Home / active trip — assigned orders. Same card shape as **GET /orders/latest** (includes **restaurant_image_url**, **customer_image_url**, amounts, address snippet, lat/lng). Statuses: accepted, confirmed, processing, handover, picked_up, etc.",
+        "description": "Active delivery cards — same scheduling fields as `/delivery-man/orders/latest`.",
         "parameters": [
           {
-            "$ref": "#/components/parameters/DeliveryManAuthorizationHeader"
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Order list",
+            "description": "OK",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeliveryManOrderListResponse"
-                },
                 "example": {
                   "status": true,
-                  "msg": "Success",
-                  "data": [
-                    {
-                      "id": "100178",
-                      "order_status": "handover",
-                      "payment_method": "cash_on_delivery",
-                      "order_amount": 60,
-                      "delivery_charge": 30,
-                      "schedule_at": null,
-                      "restaurant_id": "5",
-                      "restaurant_name": "Quatta Cafe",
-                      "customer_name": "Mudasir Khan",
-                      "restaurant_image_url": "https://cdn.example.com/restaurant/logo.png",
-                      "customer_image_url": "https://cdn.example.com/profile/user.jpg",
-                      "item_title": "Chicken Biryani",
-                      "delivery_address_snippet": "block B, Soan Garden",
-                      "latitude": "33.123456",
-                      "longitude": "73.654321",
-                      "restaurant_address": "Main Commercial, Sector F, Islamabad",
-                      "restaurant_lat": "33.729388",
-                      "restaurant_lng": "73.093146",
-                      "restaurant": {
-                        "id": "5",
-                        "name": "Quatta Cafe",
-                        "address": "Main Commercial, Sector F, Islamabad",
-                        "latitude": "33.729388",
-                        "longitude": "73.093146",
-                        "logo": "logo.png",
-                        "cover_photo": "cover.png"
-                      }
+                  "msg": "Success"
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "msg": {
+                      "type": "string",
+                      "example": "Success"
+                    },
+                    "data": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "example": {
+                    "status": true,
+                    "msg": "Success"
+                  }
                 }
               }
             }
@@ -15304,60 +18400,49 @@
         },
         "tags": [
           "Delivery Man Orders"
-        ],
-        "summary": "Active assigned orders"
+        ]
       }
     },
     "/delivery-man/orders/latest": {
       "get": {
-        "description": "Order Request tab — unassigned jobs in the driver's **zone**. Each card includes **`restaurant_image_url`** (logo/cover) and **`customer_image_url`** (profile), plus names, COD/payment, delivery snippet, and customer **latitude/longitude** for map. Poll after FCM or on tab focus. Orders usually appear after vendor confirm (`confirmed` / `processing` / `handover`). Filters: schedule window, vehicle, digital pending payment.",
+        "description": "Incoming order request cards. Each item is `DeliveryManOrderSummary` plus **OrderScheduleContract** (`is_preorder`, `schedule_display`, …). On Socket event `order_request`, refetch this endpoint.",
         "parameters": [
           {
-            "$ref": "#/components/parameters/DeliveryManAuthorizationHeader"
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Unassigned orders in zone",
+            "description": "OK",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeliveryManOrderListResponse"
-                },
                 "example": {
                   "status": true,
-                  "msg": "Success",
-                  "data": [
-                    {
-                      "id": "100179",
-                      "order_status": "confirmed",
-                      "payment_method": "cash_on_delivery",
-                      "order_amount": 210,
-                      "delivery_charge": 30,
-                      "schedule_at": null,
-                      "restaurant_id": "5",
-                      "restaurant_name": "Quatta Cafe",
-                      "customer_name": "Mudasir Khan",
-                      "restaurant_image_url": "https://cdn.example.com/restaurant/logo.png",
-                      "customer_image_url": "https://cdn.example.com/profile/user.jpg",
-                      "item_title": "Beef Burger",
-                      "delivery_address_snippet": "block B, Soan Garden",
-                      "latitude": "33.123456",
-                      "longitude": "73.654321",
-                      "restaurant_address": "Main Commercial, Sector F, Islamabad",
-                      "restaurant_lat": "33.729388",
-                      "restaurant_lng": "73.093146",
-                      "restaurant": {
-                        "id": "5",
-                        "name": "Quatta Cafe",
-                        "address": "Main Commercial, Sector F, Islamabad",
-                        "latitude": "33.729388",
-                        "longitude": "73.093146",
-                        "logo": "logo.png",
-                        "cover_photo": "cover.png"
-                      }
+                  "msg": "Success"
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "msg": {
+                      "type": "string",
+                      "example": "Success"
+                    },
+                    "data": {
+                      "type": "string"
                     }
-                  ]
+                  },
+                  "example": {
+                    "status": true,
+                    "msg": "Success"
+                  }
                 }
               }
             }
@@ -15405,7 +18490,7 @@
             }
           },
           "404": {
-            "description": "Driver not found",
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -15435,8 +18520,7 @@
         },
         "tags": [
           "Delivery Man Orders"
-        ],
-        "summary": "Order request pool (unassigned)"
+        ]
       }
     },
     "/delivery-man/orders/history": {
@@ -15600,30 +18684,29 @@
     },
     "/delivery-man/orders/{id}": {
       "get": {
-        "description": "Full order for **Order Request** tap-through or **active delivery** screen: restaurant + customer contact/location, line items, pricing breakdown, manual-dispatch summary, and flags **`can_accept`** / **`can_update_status`** / **`assigned_to_me`**. Allowed when the order is in the driver's pool (same rules as GET /orders/latest) or assigned to this driver. Response includes **`user_id`** (customer) and **`vendor_id`** (restaurant) for chat (`GET /delivery-man/message/details`). **Clients:** Driver app order detail + chat entry.",
+        "description": "Order request / active delivery screen. Detail object includes **OrderScheduleContract** fields for scheduled preorders.",
         "parameters": [
-          {
-            "$ref": "#/components/parameters/DeliveryManAuthorizationHeader"
-          },
           {
             "name": "id",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "pattern": "^\\d+$"
-            },
-            "description": "Numeric order id (from GET /delivery-man/orders/latest or /active)"
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Order detail",
+            "description": "OK",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeliveryManOrderDetailResponse"
-                },
                 "example": {
                   "status": true,
                   "msg": "Success",
@@ -15680,12 +18763,369 @@
                     "can_update_status": true,
                     "assigned_to_me": true
                   }
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "msg": {
+                      "type": "string",
+                      "example": "Success"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "example": "100178"
+                        },
+                        "user_id": {
+                          "type": "string",
+                          "example": "7"
+                        },
+                        "vendor_id": {
+                          "type": "string",
+                          "example": "3"
+                        },
+                        "order_status": {
+                          "type": "string",
+                          "example": "handover"
+                        },
+                        "status_label": {
+                          "type": "string",
+                          "example": "Handover"
+                        },
+                        "payment_status": {
+                          "type": "string",
+                          "example": "unpaid"
+                        },
+                        "payment_method": {
+                          "type": "string",
+                          "example": "cash_on_delivery"
+                        },
+                        "order_type": {
+                          "type": "string",
+                          "example": "delivery"
+                        },
+                        "order_amount": {
+                          "type": "number",
+                          "example": 60
+                        },
+                        "delivery_charge": {
+                          "type": "number",
+                          "example": 30
+                        },
+                        "is_manual_dispatch": {
+                          "type": "boolean",
+                          "example": true
+                        },
+                        "dispatch_summary": {
+                          "type": "object",
+                          "properties": {
+                            "title": {
+                              "type": "string",
+                              "example": "Manual Dispatch delivery request"
+                            },
+                            "delivery_fee": {
+                              "type": "number",
+                              "example": 30
+                            }
+                          },
+                          "example": {
+                            "title": "Manual Dispatch delivery request",
+                            "delivery_fee": 30
+                          }
+                        },
+                        "restaurant": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "example": "5"
+                            },
+                            "name": {
+                              "type": "string",
+                              "example": "Quatta Cafe"
+                            },
+                            "phone": {
+                              "type": "string",
+                              "example": "+923001234567"
+                            },
+                            "address_snippet": {
+                              "type": "string",
+                              "example": "block D, Saon Garden"
+                            },
+                            "image_url": {
+                              "type": "string",
+                              "example": "https://cdn.example.com/restaurant/logo.png"
+                            }
+                          },
+                          "example": {
+                            "id": "5",
+                            "name": "Quatta Cafe",
+                            "phone": "+923001234567",
+                            "address_snippet": "block D, Saon Garden",
+                            "image_url": "https://cdn.example.com/restaurant/logo.png"
+                          }
+                        },
+                        "customer": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "example": "Mudasir Khan"
+                            },
+                            "phone": {
+                              "type": "string",
+                              "example": "+923009876543"
+                            },
+                            "address_snippet": {
+                              "type": "string",
+                              "example": "block B, Saon Garden"
+                            },
+                            "image_url": {
+                              "type": "string",
+                              "example": "https://cdn.example.com/profile/user.jpg"
+                            }
+                          },
+                          "example": {
+                            "name": "Mudasir Khan",
+                            "phone": "+923009876543",
+                            "address_snippet": "block B, Saon Garden",
+                            "image_url": "https://cdn.example.com/profile/user.jpg"
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "food_name": {
+                                "type": "string",
+                                "example": "Chicken Biryani"
+                              },
+                              "quantity": {
+                                "type": "number",
+                                "example": 1
+                              },
+                              "unit_label": {
+                                "type": "string",
+                                "example": "Plate"
+                              },
+                              "price": {
+                                "type": "number",
+                                "example": 30
+                              },
+                              "line_total": {
+                                "type": "number",
+                                "example": 30
+                              },
+                              "food_image_url": {
+                                "type": "string",
+                                "example": "https://cdn.example.com/food/biryani.png"
+                              }
+                            },
+                            "example": {
+                              "food_name": "Chicken Biryani",
+                              "quantity": 1,
+                              "unit_label": "Plate",
+                              "price": 30,
+                              "line_total": 30,
+                              "food_image_url": "https://cdn.example.com/food/biryani.png"
+                            }
+                          },
+                          "example": [
+                            {
+                              "food_name": "Chicken Biryani",
+                              "quantity": 1,
+                              "unit_label": "Plate",
+                              "price": 30,
+                              "line_total": 30,
+                              "food_image_url": "https://cdn.example.com/food/biryani.png"
+                            }
+                          ]
+                        },
+                        "pricing": {
+                          "type": "object",
+                          "properties": {
+                            "items_price": {
+                              "type": "number",
+                              "example": 160.06
+                            },
+                            "discount": {
+                              "type": "number",
+                              "example": 0
+                            },
+                            "vat_tax": {
+                              "type": "number",
+                              "example": 16
+                            },
+                            "tax_percent": {
+                              "type": "number",
+                              "example": 10
+                            },
+                            "delivery_man_tips": {
+                              "type": "number",
+                              "example": 0
+                            },
+                            "addons": {
+                              "type": "number",
+                              "example": 0
+                            },
+                            "delivery_charge": {
+                              "type": "number",
+                              "example": 30
+                            },
+                            "subtotal": {
+                              "type": "number",
+                              "example": 60
+                            }
+                          },
+                          "example": {
+                            "items_price": 160.06,
+                            "discount": 0,
+                            "vat_tax": 16,
+                            "tax_percent": 10,
+                            "delivery_man_tips": 0,
+                            "addons": 0,
+                            "delivery_charge": 30,
+                            "subtotal": 60
+                          }
+                        },
+                        "can_accept": {
+                          "type": "boolean",
+                          "example": false
+                        },
+                        "can_update_status": {
+                          "type": "boolean",
+                          "example": true
+                        },
+                        "assigned_to_me": {
+                          "type": "boolean",
+                          "example": true
+                        }
+                      },
+                      "example": {
+                        "id": "100178",
+                        "user_id": "7",
+                        "vendor_id": "3",
+                        "order_status": "handover",
+                        "status_label": "Handover",
+                        "payment_status": "unpaid",
+                        "payment_method": "cash_on_delivery",
+                        "order_type": "delivery",
+                        "order_amount": 60,
+                        "delivery_charge": 30,
+                        "is_manual_dispatch": true,
+                        "dispatch_summary": {
+                          "title": "Manual Dispatch delivery request",
+                          "delivery_fee": 30
+                        },
+                        "restaurant": {
+                          "id": "5",
+                          "name": "Quatta Cafe",
+                          "phone": "+923001234567",
+                          "address_snippet": "block D, Saon Garden",
+                          "image_url": "https://cdn.example.com/restaurant/logo.png"
+                        },
+                        "customer": {
+                          "name": "Mudasir Khan",
+                          "phone": "+923009876543",
+                          "address_snippet": "block B, Saon Garden",
+                          "image_url": "https://cdn.example.com/profile/user.jpg"
+                        },
+                        "items": [
+                          {
+                            "food_name": "Chicken Biryani",
+                            "quantity": 1,
+                            "unit_label": "Plate",
+                            "price": 30,
+                            "line_total": 30,
+                            "food_image_url": "https://cdn.example.com/food/biryani.png"
+                          }
+                        ],
+                        "pricing": {
+                          "items_price": 160.06,
+                          "discount": 0,
+                          "vat_tax": 16,
+                          "tax_percent": 10,
+                          "delivery_man_tips": 0,
+                          "addons": 0,
+                          "delivery_charge": 30,
+                          "subtotal": 60
+                        },
+                        "can_accept": false,
+                        "can_update_status": true,
+                        "assigned_to_me": true
+                      }
+                    }
+                  },
+                  "example": {
+                    "status": true,
+                    "msg": "Success",
+                    "data": {
+                      "id": "100178",
+                      "user_id": "7",
+                      "vendor_id": "3",
+                      "order_status": "handover",
+                      "status_label": "Handover",
+                      "payment_status": "unpaid",
+                      "payment_method": "cash_on_delivery",
+                      "order_type": "delivery",
+                      "order_amount": 60,
+                      "delivery_charge": 30,
+                      "is_manual_dispatch": true,
+                      "dispatch_summary": {
+                        "title": "Manual Dispatch delivery request",
+                        "delivery_fee": 30
+                      },
+                      "restaurant": {
+                        "id": "5",
+                        "name": "Quatta Cafe",
+                        "phone": "+923001234567",
+                        "address_snippet": "block D, Saon Garden",
+                        "image_url": "https://cdn.example.com/restaurant/logo.png"
+                      },
+                      "customer": {
+                        "name": "Mudasir Khan",
+                        "phone": "+923009876543",
+                        "address_snippet": "block B, Saon Garden",
+                        "image_url": "https://cdn.example.com/profile/user.jpg"
+                      },
+                      "items": [
+                        {
+                          "food_name": "Chicken Biryani",
+                          "quantity": 1,
+                          "unit_label": "Plate",
+                          "price": 30,
+                          "line_total": 30,
+                          "food_image_url": "https://cdn.example.com/food/biryani.png"
+                        }
+                      ],
+                      "pricing": {
+                        "items_price": 160.06,
+                        "discount": 0,
+                        "vat_tax": 16,
+                        "tax_percent": 10,
+                        "delivery_man_tips": 0,
+                        "addons": 0,
+                        "delivery_charge": 30,
+                        "subtotal": 60
+                      },
+                      "can_accept": false,
+                      "can_update_status": true,
+                      "assigned_to_me": true
+                    }
+                  }
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid order id",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -15713,7 +19153,7 @@
             }
           },
           "403": {
-            "description": "You cannot view this order (outside pool / zone / vehicle)",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -15727,7 +19167,7 @@
             }
           },
           "404": {
-            "description": "Order or driver not found",
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -15757,9 +19197,7 @@
         },
         "tags": [
           "Delivery Man Orders"
-        ],
-        "summary": "Order detail (request / active trip)",
-        "operationId": "getDeliveryManOrderDetails"
+        ]
       }
     },
     "/delivery-man/orders/{id}/accept": {

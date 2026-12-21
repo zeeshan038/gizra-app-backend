@@ -12,6 +12,10 @@ const HOME_CATEGORIES_OVERLAY_FILE = path.join(__dirname, 'swagger.homeCategorie
 const ANALYTICS_OVERLAY_FILE = path.join(__dirname, 'swagger.analytics.overlay.json');
 const POS_OVERLAY_FILE = path.join(__dirname, 'swagger.pos.overlay.json');
 const ADMIN_POS_OVERLAY_FILE = path.join(__dirname, 'swagger.admin.pos.overlay.json');
+const ADMIN_DM_COURIER_PERFORMANCE_OVERLAY_FILE = path.join(
+  __dirname,
+  'swagger.admin.dm-courier-performance.overlay.json'
+);
 const VENDOR_POS_INTEGRATION_OVERLAY_FILE = path.join(
   __dirname,
   'swagger.vendor.pos-integration.overlay.json'
@@ -22,6 +26,13 @@ const VENDOR_DISPATCH_OVERLAY_FILE = path.join(
 );
 const TEMPORARY_PAUSE_OVERLAY_FILE = path.join(__dirname, 'swagger.temporary-pause.overlay.json');
 const APP_FEEDBACK_OVERLAY_FILE = path.join(__dirname, 'swagger.app-feedback.overlay.json');
+const SCHEDULED_ORDERS_OVERLAY_FILE = path.join(__dirname, 'swagger.scheduled-orders.overlay.json');
+const PROMO_STUDIO_OVERLAY_FILE = path.join(__dirname, 'swagger.promo-studio.overlay.json');
+const CUSTOMER_WALLET_OVERLAY_FILE = path.join(__dirname, 'swagger.customer.wallet.overlay.json');
+const ADMIN_CUSTOMER_WALLET_OVERLAY_FILE = path.join(
+  __dirname,
+  'swagger.admin.customer-wallet.overlay.json'
+);
 
 function normalizePathKey(routePath) {
   if (!routePath) return routePath;
@@ -147,6 +158,18 @@ function loadOverlay() {
     }
   }
 
+  const adminDmCourierPerformance = loadOverlayFile(
+    ADMIN_DM_COURIER_PERFORMANCE_OVERLAY_FILE,
+    'swagger.admin.dm-courier-performance.overlay.json'
+  );
+  if (adminDmCourierPerformance) {
+    main.paths = { ...(main.paths || {}), ...(adminDmCourierPerformance.paths || {}) };
+    mergeComponents(main, adminDmCourierPerformance.components);
+    if (Array.isArray(adminDmCourierPerformance.tags) && adminDmCourierPerformance.tags.length) {
+      main.tags = [...(main.tags || []), ...adminDmCourierPerformance.tags];
+    }
+  }
+
   const vendorPos = loadOverlayFile(
     VENDOR_POS_INTEGRATION_OVERLAY_FILE,
     'swagger.vendor.pos-integration.overlay.json'
@@ -192,6 +215,51 @@ function loadOverlay() {
     mergeComponents(main, appFeedback.components);
     if (Array.isArray(appFeedback.tags) && appFeedback.tags.length) {
       main.tags = [...(main.tags || []), ...appFeedback.tags];
+    }
+  }
+
+  const scheduledOrders = loadOverlayFile(
+    SCHEDULED_ORDERS_OVERLAY_FILE,
+    'swagger.scheduled-orders.overlay.json'
+  );
+  if (scheduledOrders) {
+    main.paths = { ...(main.paths || {}), ...(scheduledOrders.paths || {}) };
+    mergeComponents(main, scheduledOrders.components);
+    if (Array.isArray(scheduledOrders.tags) && scheduledOrders.tags.length) {
+      main.tags = [...(main.tags || []), ...scheduledOrders.tags];
+    }
+  }
+
+  const promoStudio = loadOverlayFile(PROMO_STUDIO_OVERLAY_FILE, 'swagger.promo-studio.overlay.json');
+  if (promoStudio) {
+    main.paths = { ...(main.paths || {}), ...(promoStudio.paths || {}) };
+    mergeComponents(main, promoStudio.components);
+    if (Array.isArray(promoStudio.tags) && promoStudio.tags.length) {
+      main.tags = [...(main.tags || []), ...promoStudio.tags];
+    }
+  }
+
+  const customerWallet = loadOverlayFile(
+    CUSTOMER_WALLET_OVERLAY_FILE,
+    'swagger.customer.wallet.overlay.json'
+  );
+  if (customerWallet) {
+    main.paths = { ...(main.paths || {}), ...(customerWallet.paths || {}) };
+    mergeComponents(main, customerWallet.components);
+    if (Array.isArray(customerWallet.tags) && customerWallet.tags.length) {
+      main.tags = [...(main.tags || []), ...customerWallet.tags];
+    }
+  }
+
+  const adminCustomerWallet = loadOverlayFile(
+    ADMIN_CUSTOMER_WALLET_OVERLAY_FILE,
+    'swagger.admin.customer-wallet.overlay.json'
+  );
+  if (adminCustomerWallet) {
+    main.paths = { ...(main.paths || {}), ...(adminCustomerWallet.paths || {}) };
+    mergeComponents(main, adminCustomerWallet.components);
+    if (Array.isArray(adminCustomerWallet.tags) && adminCustomerWallet.tags.length) {
+      main.tags = [...(main.tags || []), ...adminCustomerWallet.tags];
     }
   }
 

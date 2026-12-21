@@ -1,6 +1,8 @@
 import prisma from '../../../config/database';
 import { adminOrdersListBase, buildAdminOrderStatusFilter } from './filters';
 import { buildAdminOrderSearchFilter } from './searchFilter';
+import { getDefaultRestaurantTimeZone } from '../../consumer/restaurantAvailability';
+import { mapOrderScheduleContract } from '../../order/scheduleContract';
 import { mapAdminOrderListRow } from './mapOrderRow';
 
 export type AdminListOrdersParams = {
@@ -30,14 +32,6 @@ export async function listAdminOrders(params: AdminListOrdersParams) {
     ...buildAdminOrderStatusFilter(status, { dispatchStatus, refundStatus, manualOnly }),
     ...searchWhere,
   };
-
-  // PHP marks unchecked orders as seen when opening order lists
-  await prisma.orders.updateMany({
-    where: manualOnly
-      ? { checked: false, is_manual_dispatch: true }
-      : { checked: false, ...notPosOnly() },
-    data: { checked: true },
-  });
 
   const [total, rows] = await Promise.all([
     prisma.orders.count({ where }),
@@ -84,18 +78,19 @@ export async function listAdminOrders(params: AdminListOrdersParams) {
   const userById = new Map(users.map((u) => [Number(u.id), u]));
   const deliveryManById = new Map(deliveryMen.map((d) => [Number(d.id), d]));
 
+  const tz = await getDefaultRestaurantTimeZone();
+
   const orders = rows.map((order) => {
     const uid = order.user_id != null ? Number(order.user_id) : null;
     const customer = uid != null ? userById.get(uid) ?? null : null;
     const restaurantName = restaurantById.get(Number(order.restaurant_id)) ?? '—';
     const dmId = order.delivery_man_id != null ? Number(order.delivery_man_id) : null;
     const deliveryMan = dmId != null ? deliveryManById.get(dmId) ?? null : null;
-    return mapAdminOrderListRow(order, restaurantName, customer, deliveryMan);
+    return {
+      ...mapAdminOrderListRow(order, restaurantName, customer, deliveryMan),
+      ...mapOrderScheduleContract(order, tz),
+    };
   });
 
   return { orders, total };
-}
-
-function notPosOnly() {
-  return { order_type: { not: 'pos' } as const };
 }

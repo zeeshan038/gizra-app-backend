@@ -17,6 +17,7 @@ import {
   vendorResetPasswordSchema,
   vendorVerifyPasswordOtpSchema,
 } from '../../schemas/vendor/password';
+import { onRestaurantCreatedGrantFreeTrial } from '../../utils/promoStudio/adCreditService';
 import {
   deletePasswordReset,
   findPasswordReset,
@@ -410,6 +411,8 @@ export const register = async (req: Request, res: Response): Promise<any> => {
                 })),
               });
             }
+
+            await onRestaurantCreatedGrantFreeTrial(prismaTx, Number(restaurant.id));
         }, { maxWait: 10000, timeout: 30000 });
 
         return res.status(200).json({

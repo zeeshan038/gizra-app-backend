@@ -27,6 +27,7 @@ import {
   updatePaymentMethod,
 } from '../../controllers/consumer/OrderExtras';
 import { generatePaymentLink } from '../../controllers/consumer/PaymentLink';
+import { submitNativeWalletPayment } from '../../controllers/consumer/NativeWalletPayment';
 import { getCheckoutPaymentStatus } from '../../controllers/consumer/PaymentStatus';
 import { verifyConsumer } from '../../middlewares/verifyConsumer';
 
@@ -42,6 +43,7 @@ router.use(verifyConsumer);
 router.post('/attach-checkout-payment', attachCheckoutPayment);
 router.post('/complete-checkout-payment', completeCheckoutPayment);
 router.post('/generate-payment-link', generatePaymentLink);
+router.post('/hyperpay/native-wallet', submitNativeWalletPayment);
 router.get('/payment-status', getCheckoutPaymentStatus);
 
 router.get('/track', trackOrder);

@@ -1,9 +1,8 @@
 import { Request, Response } from 'express';
 import { getPaymentPublicBaseUrl } from '../../utils/payment/hyperPayConfig';
-import { hyperPayCreateSignedCheckoutUrl } from '../../utils/payment/hyperPayService';
+import { resolveUnpaidPaymentForRedirect } from '../../utils/payment/hyperPayCheckoutResolve';
 import {
   findPaymentRequestById,
-  findUnpaidPaymentRequest,
   updatePaymentRequestGatewaySign,
 } from '../../utils/payment/paymentRequestRepository';
 import { hyperPayLog, sanitizeHypParams } from '../../utils/payment/hyperPayLogger';
@@ -126,25 +125,19 @@ export const hyperPayCheckout = async (req: Request, res: Response): Promise<any
   }
 
   try {
-    const payment = await findUnpaidPaymentRequest(paymentId);
-    if (!payment) {
-      hyperPayLog('pay_not_found', { payment_id: paymentId });
-      return res.status(404).json({ status: false, msg: 'Payment not found' });
+    const resolved = await resolveUnpaidPaymentForRedirect(paymentId);
+    if (!resolved.ok) {
+      hyperPayLog('pay_not_found', { payment_id: paymentId, status: resolved.httpStatus });
+      return res.status(resolved.httpStatus).json({ status: false, msg: resolved.message });
     }
 
-    const base = getPaymentPublicBaseUrl();
-    const checkoutUrl = await hyperPayCreateSignedCheckoutUrl(payment, {
-      successUrl: `${base}/payment/hyperpay/success?payment_id=${payment.id}`,
-      errorUrl: `${base}/payment/hyperpay/failed?payment_id=${payment.id}`,
-    });
-
     hyperPayLog('pay_redirect_hyp', {
-      payment_id: payment.id,
-      order_id: payment.attribute_id,
-      amount: payment.payment_amount,
+      payment_id: resolved.payment.id,
+      order_id: resolved.payment.attribute_id,
+      amount: resolved.payment.payment_amount,
     });
 
-    return res.redirect(302, checkoutUrl);
+    return res.redirect(302, resolved.checkoutUrl);
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : 'HyperPay checkout failed';
     hyperPayLog('pay_error', { payment_id: paymentId, error: msg });

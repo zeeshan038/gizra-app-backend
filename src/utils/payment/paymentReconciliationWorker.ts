@@ -21,6 +21,8 @@ import {
   isNotificationOutboxRecoveryAllowed,
   logNotificationOutboxRolloutCutoffMissingOnce,
 } from './notificationOutboxRollout';
+import { finishNativeWalletAttempt } from './hypNativeWalletAttempt';
+import { activateVerifiedPaidOrderPayment } from './hypOrderPaymentActivation';
 
 let timer: NodeJS.Timeout | null = null;
 let running = false;
@@ -314,6 +316,58 @@ async function raiseDispatchAlerts(): Promise<void> {
   void POS_ACK_ALERT_AFTER_MS;
 }
 
+async function reconcileUnresolvedNativeWalletAttempts(limit = 25): Promise<void> {
+  const rows = await prisma.$queryRaw<
+    Array<{
+      attempt_id: bigint;
+      payment_request_id: string;
+      hyp_transaction_id: string | null;
+    }>
+  >`
+    SELECT a.id AS attempt_id, a.payment_request_id, a.hyp_transaction_id
+    FROM hyp_native_wallet_attempts a
+    INNER JOIN payment_requests pr ON pr.id = a.payment_request_id
+    WHERE a.attempt_status = 'unresolved'
+    ORDER BY a.updated_at ASC
+    LIMIT ${limit}
+  `;
+
+  for (const row of rows) {
+    try {
+      const payment = await findPaymentRequestById(row.payment_request_id);
+      if (!payment) continue;
+      if (payment.is_paid) {
+        const orderId = payment.attribute_id ?? null;
+        await finishNativeWalletAttempt({
+          attemptId: row.attempt_id,
+          status: 'succeeded',
+          hypTransactionId: payment.transaction_id ?? row.hyp_transaction_id,
+          resultOrderId: orderId,
+          clearChannel: true,
+        });
+        if (payment.attribute === 'order') {
+          await activateVerifiedPaidOrderPayment(payment);
+        }
+        hyperPayLog('reconcile_native_wallet_paid', { payment_id: payment.id });
+        continue;
+      }
+      await recordManualReviewException(
+        payment,
+        'Unresolved native wallet attempt — financial outcome unknown; checkout remains blocked'
+      );
+      hyperPayLog('reconcile_native_wallet_still_unresolved', {
+        payment_id: payment.id,
+        attempt_id: row.attempt_id.toString(),
+      });
+    } catch (e) {
+      hyperPayLog('reconcile_native_wallet_failed', {
+        payment_id: row.payment_request_id,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+}
+
 async function runReconciliationTask(task: string, fn: () => Promise<unknown>): Promise<void> {
   try {
     await fn();
@@ -339,6 +393,9 @@ export async function tickPaymentReconciliation(): Promise<void> {
   );
   await runReconciliationTask('reconcileLegacyPaidCheckouts', () =>
     reconcileLegacyPaidCheckouts()
+  );
+  await runReconciliationTask('reconcileUnresolvedNativeWalletAttempts', () =>
+    reconcileUnresolvedNativeWalletAttempts()
   );
   await runReconciliationTask('autoResolveDispatchAlerts', () =>
     autoResolveDispatchAlerts()

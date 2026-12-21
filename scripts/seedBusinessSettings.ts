@@ -33,6 +33,10 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   dm_max_cash_in_hand: '10000',
   business_name: 'Gizra APP',
   language: '["en","he"]',
+  promo_studio_enabled: '0',
+  promo_studio_default_free_credits: '2',
+  promo_studio_default_campaign_duration_days: '7',
+  promo_studio_max_active_banners: '3',
 };
 
 async function upsertSetting(key: string, value: string) {

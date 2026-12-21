@@ -19,10 +19,16 @@ export function isPosVendorNewOrderFcmType(type: string): type is 'new_order' | 
   return type === 'new_order' || type === 'scheduled_order';
 }
 
-/** When `1` / `true`, POS new_order / scheduled_order FCM is data-only (high priority); default hybrid. */
+/**
+ * POS new_order / scheduled_order FCM is data-only (high priority) by default so Android
+ * runs the Dart background handler (kitchen alarm). Set `POS_FCM_NEW_ORDER_DATA_ONLY=0` for legacy hybrid.
+ */
 export function isPosNewOrderFcmDataOnlyEnabled(): boolean {
   const raw = process.env[POS_NEW_ORDER_DATA_ONLY_ENV]?.trim().toLowerCase();
-  return raw === '1' || raw === 'true' || raw === 'yes';
+  if (raw === '0' || raw === 'false' || raw === 'no') {
+    return false;
+  }
+  return true;
 }
 
 export function fcmSendOptionsForPosVendorNewOrder(fcmType: string): { dataOnly: boolean } | undefined {

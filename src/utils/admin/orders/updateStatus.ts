@@ -62,6 +62,17 @@ export async function updateAdminOrderStatus(
       data: updateData,
     });
 
+    if (status === 'delivered') {
+      const { creditWeeklyDeliveryIfEligible } = await import(
+        '../../deliveryman/weeklyTarget/credits'
+      );
+      await creditWeeklyDeliveryIfEligible(tx, updated);
+      const { creditMonthlyDeliveryIfEligible } = await import(
+        '../../deliveryman/monthlyLeaderboard/credits'
+      );
+      await creditMonthlyDeliveryIfEligible(tx, updated);
+    }
+
     if ((status === 'delivered' || status === 'canceled') && prevDmId != null) {
       await syncDmCurrentOrdersCount(prevDmId, tx);
       if (status === 'delivered') {

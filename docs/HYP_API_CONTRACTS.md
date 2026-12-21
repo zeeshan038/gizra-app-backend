@@ -9,7 +9,8 @@ Base: `/api` · Auth: `Authorization: Bearer <token>` unless noted.
 - **Body (payment-first):** `placeOrder` checkout fields + `payment_method: hyper_pay`, `callback`, `payment_platform`.
 - **Body (B2):** `order_id`, `payment_method: hyper_pay`, `callback`, `payment_platform`.
 - **Header (optional):** `Idempotency-Key` — scoped per authenticated customer (`user_id` + key).
-- **200:** `{ redirect_link, payment_request_id, amount?, order_id?, checkout_flow, pending_order?, next_step?, idempotent_replay? }`
+- **Body (optional):** `checkout_mode`: `redirect` (default) | `embed` — embed requires `HYP_EMBED_CHECKOUT=1` on server.
+- **200:** `{ redirect_link, payment_request_id, checkout_mode, amount?, order_id?, checkout_flow, pending_order?, next_step?, idempotent_replay?, embedded_checkout_url? }`
 - **409:** idempotency payload conflict.
 
 ### GET `/consumer/order/payment-status?payment_request_id=`

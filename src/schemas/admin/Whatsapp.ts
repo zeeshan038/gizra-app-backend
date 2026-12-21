@@ -57,3 +57,9 @@ export const adminWhatsappCouponWinnerSchema = Joi.object({
   coupon_id: Joi.number().integer().positive().required(),
   locale: Joi.string().valid('he', 'en').optional(),
 });
+
+export const adminWhatsappAppReviewSettingsSchema = Joi.object({
+  panel_enabled: Joi.boolean().required(),
+  delay_minutes: Joi.number().integer().min(1).max(24 * 60).required(),
+  cooldown_days: Joi.number().integer().min(1).max(365).required(),
+});

@@ -54,6 +54,7 @@ export const transferLoyaltyPoints = async (req: Request, res: Response): Promis
         amount: point,
         transactionType: 'loyalty_point',
         reference: reference ?? null,
+        idempotencyKey: `credit:loyalty_point:${userId}:${point}:${reference ?? 'transfer'}`,
       });
       await createLoyaltyPointTransaction(tx, {
         userId,

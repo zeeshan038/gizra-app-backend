@@ -71,6 +71,7 @@ export async function runWalletSuccessPaymentHook(payment: PaymentRequestRow): P
     amount: Number(row.amount),
     transactionType: 'add_fund',
     reference: payment.payment_method,
+    walletPaymentId: Number(row.id),
   });
 }
 

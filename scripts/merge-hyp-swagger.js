@@ -29,9 +29,47 @@ if (gen?.post) {
       description: 'Customer-scoped checkout idempotency (payment-first flow).',
     });
   }
-  gen.post.description =
-    `${gen.post.description || ''}\n\n**Payment-first (no order_id):** full checkout body + hyper_pay; may return order_id when pending-order checkout is enabled server-side.\n**B2:** pass order_id for unpaid order.`;
+  const nativeWalletNote =
+    '**Native wallets:** checkout_mode native_wallet when HYP_NATIVE_WALLET_CHECKOUT=1 — returns native_wallet_config; POST /consumer/order/hyperpay/native-wallet with wallet_token.';
+  if (!String(gen.post.description || '').includes('native_wallet')) {
+    gen.post.description =
+      `${gen.post.description || ''}\n\n**Payment-first (no order_id):** full checkout body + hyper_pay; may return order_id when pending-order checkout is enabled server-side.\n**B2:** pass order_id for unpaid order.\n**Embed:** checkout_mode embed when HYP_EMBED_CHECKOUT=1 — returns embedded_checkout_url; see GET /payment/hyperpay/embed.\n**${nativeWalletNote}`;
+  }
 }
+
+function patchCheckoutModeEnums(components) {
+  const req = components?.schemas?.ConsumerGeneratePaymentLinkRequest;
+  const res = components?.schemas?.ConsumerGeneratePaymentLinkResponse;
+  const modes = ['redirect', 'embed', 'native_wallet'];
+  if (req?.properties?.checkout_mode) {
+    req.properties.checkout_mode.enum = modes;
+    req.properties.checkout_mode.description =
+      'embed requires HYP_EMBED_CHECKOUT=1. native_wallet requires HYP_NATIVE_WALLET_CHECKOUT=1 and returns native_wallet_config.';
+  }
+  if (res?.properties?.checkout_mode) {
+    res.properties.checkout_mode.enum = modes;
+  }
+  if (res?.properties && !res.properties.native_wallet_config) {
+    res.properties.native_wallet_config = {
+      type: 'object',
+      description: 'Present when checkout_mode is native_wallet',
+      properties: {
+        gateway: { type: 'string', example: 'hyp' },
+        gateway_merchant_id: { type: 'string', description: 'Hyp masof for gatewayMerchantId + Soft API' },
+        google_merchant_id: {
+          type: 'string',
+          description: 'Google Pay & Wallet Console merchant id (merchantInfo.merchantId)',
+        },
+        google_pay_environment: { type: 'string', enum: ['TEST', 'PRODUCTION'] },
+        allowed_auth_methods: { type: 'array', items: { type: 'string' } },
+        allowed_card_networks: { type: 'array', items: { type: 'string' } },
+      },
+    };
+    res.properties.next_step_native_wallet = { type: 'string' };
+  }
+}
+
+patchCheckoutModeEnums(swagger.components);
 
 swagger.paths['/consumer/order/complete-checkout-payment'] = swagger.paths[
   '/consumer/order/complete-checkout-payment'
@@ -79,5 +117,9 @@ swagger.paths['/consumer/order/attach-checkout-payment'].post = {
   },
 };
 
-fs.writeFileSync(swaggerPath, `${JSON.stringify(swagger, null, 2)}\n`);
-console.log('Merged HYP paths into swagger-customer.json');
+const out = `${JSON.stringify(swagger, null, 2)}\n`;
+fs.writeFileSync(swaggerPath, out);
+
+const openapiPath = path.join(__dirname, '..', 'gizra_customer.openapi.json');
+fs.writeFileSync(openapiPath, out);
+console.log('Merged HYP paths into swagger-customer.json and gizra_customer.openapi.json');

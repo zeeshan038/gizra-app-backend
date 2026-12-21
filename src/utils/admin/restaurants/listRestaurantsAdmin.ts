@@ -1,6 +1,10 @@
 import prisma from '../../../config/database';
 import { publicRestaurantMediaUrl } from '../../mediaStorage';
 import { buildRestaurantsAdminWhere } from './buildRestaurantsAdminWhere';
+import {
+  computePosPresenceStatus,
+  loadPosTerminalAggregatesByRestaurantIds,
+} from '../../pos/terminal/presence';
 
 export type ListRestaurantsQuery = {
   search?: string;
@@ -113,6 +117,9 @@ export async function listRestaurantsAdmin(query: ListRestaurantsQuery) {
       : [];
   const zoneNameById = new Map(zones.map((z) => [Number(z.id), z.name]));
 
+  const posAggByRestaurant = await loadPosTerminalAggregatesByRestaurantIds(restaurantIds);
+  const presenceNowMs = Date.now();
+
   const data = rows.map((r) => {
     const rid = Number(r.id);
     const cuisineIds = cuisinesByRestaurant.get(rid) ?? [];
@@ -121,6 +128,8 @@ export async function listRestaurantsAdmin(query: ListRestaurantsQuery) {
       name: cuisineNameById.get(id) ?? '',
     }));
     const reviewStats = reviewsByRestaurant.get(rid) ?? { count: 0, avg: 0 };
+    const posAgg = posAggByRestaurant.get(rid);
+    const pos_status = computePosPresenceStatus(r.pos_system, posAgg, presenceNowMs);
 
     return {
       id: rid,
@@ -150,6 +159,11 @@ export async function listRestaurantsAdmin(query: ListRestaurantsQuery) {
           status: v.status,
         };
       })(),
+      pos_status,
+      pos_last_seen_at: posAgg?.last_seen_at?.toISOString() ?? null,
+      pos_last_ack_at: posAgg?.last_ack_at?.toISOString() ?? null,
+      pos_terminal_count: posAgg?.terminal_count ?? 0,
+      pos_online_terminal_count: posAgg?.online_terminal_count ?? 0,
     };
   });
 

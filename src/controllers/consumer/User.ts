@@ -2,6 +2,7 @@
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/database';
+import { onRestaurantCreatedGrantFreeTrial } from '../../utils/promoStudio/adCreditService';
 
 /** Login/session only — avoids 503 when prod DB is missing optional columns (e.g. is_notification_on). */
 const CONSUMER_LOGIN_USER_SELECT = {
@@ -697,6 +698,8 @@ export const applyForRestaurant = async (req: Request, res: Response): Promise<a
           })),
         });
       }
+
+      await onRestaurantCreatedGrantFreeTrial(prismaTx, Number(restaurant.id));
     });
 
     return res.status(200).json({

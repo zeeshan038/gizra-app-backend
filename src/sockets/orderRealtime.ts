@@ -20,6 +20,7 @@ import { customerTrackingCopy } from '../utils/notifications/orderStatusMessage'
 import { mapOrderCookingTimeForApi } from '../utils/vendor/order/cookingTime';
 import { mapOrderIdentityFields } from '../utils/order/orderIdentity';
 import { posVendorIncomingOrderEventId } from '../utils/notifications/posVendorFcm';
+import { mapOrderScheduleContractWithBusinessTz } from '../utils/order/scheduleContract';
 
 function plainId(value: { toString(): string } | null | undefined): string | null {
   if (value == null) return null;
@@ -66,8 +67,9 @@ export function emitNewOrderRealtime(payload: {
   );
 }
 
-export function buildOrderRequestPayload(order: orders): OrderRequestPayload {
+export async function buildOrderRequestPayload(order: orders): Promise<OrderRequestPayload> {
   const identity = mapOrderIdentityFields(order);
+  const schedule = await mapOrderScheduleContractWithBusinessTz(order);
   return {
     order_id: order.id.toString(),
     restaurant_id: Number(order.restaurant_id),
@@ -79,6 +81,7 @@ export function buildOrderRequestPayload(order: orders): OrderRequestPayload {
     vehicle_id: order.vehicle_id != null ? Number(order.vehicle_id) : null,
     is_manual_dispatch: Boolean(order.is_manual_dispatch),
     ...identity,
+    ...schedule,
   };
 }
 
@@ -94,7 +97,7 @@ export async function emitManualDispatchOrderRequest(order: orders): Promise<voi
   const topics = await getManualDispatchBroadcastTopics(zoneId);
   if (topics.length === 0) return;
 
-  publishOrderRequest(topics, buildOrderRequestPayload(order));
+  publishOrderRequest(topics, await buildOrderRequestPayload(order));
 }
 
 /** `order_request` for drivers when a delivery job is in the unassigned pool. */
@@ -110,7 +113,7 @@ export async function emitDriverOrderRequestIfEligible(order: orders): Promise<v
     logDriverPoolDispatchRejection(order, 'no_broadcast_topics');
     return;
   }
-  publishOrderRequest(topics, buildOrderRequestPayload(order));
+  publishOrderRequest(topics, await buildOrderRequestPayload(order));
 }
 
 export function emitOrderStatusRealtime(order: orders): void {

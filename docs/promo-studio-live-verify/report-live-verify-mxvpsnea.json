@@ -1,0 +1,97 @@
+{
+  "generated_at": "2026-12-20T10:40:39.221Z",
+  "headline": "פיצה שנייה ב-50%",
+  "restaurant": {
+    "restaurantId": 9,
+    "restaurantName": "בבא גריל בשרים",
+    "foodId": 102,
+    "foodName": "שווארמה"
+  },
+  "model": "",
+  "banner_public_url": null,
+  "local_preview": null,
+  "checks": [
+    {
+      "name": "PROMO_STUDIO_BANNER_MOCK disabled",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "GEMINI_API_KEY present",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "CLOUDFLARE_PUBLIC_URL present",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "DATABASE_URL is local dev (5434)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "advisory lock held on same connection",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "advisory unlock on same connection",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no leaked advisory lock after transaction",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "existing restaurant dish selected",
+      "ok": true,
+      "detail": "בבא גריל בשרים (id=9, food=102)"
+    },
+    {
+      "name": "live Gemini generation",
+      "ok": false,
+      "detail": "Failed to fetch image (404)"
+    },
+    {
+      "name": "duplicate generate without regenerate rejected",
+      "ok": false,
+      "detail": ""
+    },
+    {
+      "name": "failed generation (missing campaign)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "stale draft blocked after submit",
+      "ok": false,
+      "detail": ""
+    },
+    {
+      "name": "rate limit enforced",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "concurrent generate serialized (one wins)",
+      "ok": false,
+      "detail": "success=0 ms=17546"
+    },
+    {
+      "name": "no lock leak after concurrent run",
+      "ok": true,
+      "detail": "locks=0"
+    },
+    {
+      "name": "Gemini failure surfaces cleanly",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "passed": 12,
+  "failed": 4
+}

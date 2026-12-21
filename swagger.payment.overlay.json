@@ -2,39 +2,85 @@
   "tags": [
     {
       "name": "Consumer Digital Payment (HyperPay)",
-      "description": "Israeli HyperPay checkout after placing an order with `payment_method: digital_payment`. App flow: **place order** → **generate payment link** → open `redirect_link` (302 to HyperPay) → user pays → backend **success/failed/notify** callbacks mark the order paid and redirect to your `callback` URL with `flag` + `token`."
+      "description": "Israeli HyperPay (Hyp Pay) checkout. **Payment-first:** `POST /consumer/order/generate-payment-link` with full checkout body + `hyper_pay` (optional `checkout_mode: embed` when server `HYP_EMBED_CHECKOUT=1`). Open `redirect_link` or `embedded_checkout_url` → poll `GET /consumer/order/payment-status`. Legacy B2: place unpaid order first, then generate link with `order_id`. Verify payment server-side — do not trust `flag=success` alone."
     }
   ],
   "paths": {
     "/consumer/order/generate-payment-link": {
       "post": {
-        "summary": "Create HyperPay checkout URL for an unpaid order",
-        "description": "Requires a logged-in **registered** customer (guest JWT is rejected).\n\nCreates or reuses a row in `payment_requests` and returns a URL on **this backend** (`/payment/hyperpay/pay?payment_id=…`). Opening that URL redirects the browser to HyperPay.\n\nTypical `payment_method` value from the PHP app: `hyper_pay`.\n\n`callback` is your app deep link or web URL; after payment the user is sent back with `flag=success|fail` and a base64 `token` (same idea as legacy PHP).",
+        "summary": "Create HyperPay checkout session (redirect and/or embed)",
+        "description": "Requires a logged-in **registered** customer (guest JWT is rejected).\n\nCreates or reuses a row in `payment_requests` and returns `redirect_link` (`/payment/hyperpay/pay?payment_id=…` → 302 to Hyp).\n\n**Payment-first:** omit `order_id`; send full checkout body (same as place order). Optional header `Idempotency-Key`.\n\n**Embed (optional):** `checkout_mode: \"embed\"` when server `HYP_EMBED_CHECKOUT=1` — response includes `embedded_checkout_url` for WebView.\n\n**B2:** pass `order_id` for an existing unpaid order.\n\n`payment_method` must be `hyper_pay`. `callback` is app deep link or web URL (`flag=success|fail|pending`). Poll `GET /consumer/order/payment-status` after checkout.",
         "tags": ["Consumer Digital Payment (HyperPay)"],
         "security": [{ "bearerAuth": [] }],
-        "parameters": [{ "$ref": "#/components/parameters/ConsumerAuthorizationHeader" }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ConsumerAuthorizationHeader" },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string" },
+            "description": "Customer-scoped checkout idempotency (payment-first flow)."
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": { "$ref": "#/components/schemas/ConsumerGeneratePaymentLinkRequest" },
-              "example": {
-                "order_id": 100001,
-                "payment_method": "hyper_pay",
-                "callback": "myapp://payment-result",
-                "payment_platform": "app"
+              "examples": {
+                "paymentFirstEmbed": {
+                  "summary": "Payment-first with embedded checkout",
+                  "value": {
+                    "restaurant_id": 4,
+                    "payment_method": "hyper_pay",
+                    "checkout_mode": "embed",
+                    "callback": "gizra://payment-result",
+                    "payment_platform": "app",
+                    "order_type": "delivery",
+                    "distance": 2.5,
+                    "delivery_address_id": 12
+                  }
+                },
+                "orderFirstRedirect": {
+                  "summary": "B2 — existing unpaid order",
+                  "value": {
+                    "order_id": 100001,
+                    "payment_method": "hyper_pay",
+                    "callback": "myapp://payment-result",
+                    "payment_platform": "app"
+                  }
+                }
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Open `redirect_link` in WebView or browser.",
+            "description": "Open `redirect_link` and/or `embedded_checkout_url`. Poll payment-status after Hyp completes.",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/ConsumerGeneratePaymentLinkResponse" },
-                "example": {
-                  "redirect_link": "https://backend-prod.gizra.app/payment/hyperpay/pay?payment_id=550e8400-e29b-41d4-a716-446655440000"
+                "examples": {
+                  "redirect": {
+                    "value": {
+                      "redirect_link": "https://backend-prod.gizra.app/payment/hyperpay/pay?payment_id=550e8400-e29b-41d4-a716-446655440000",
+                      "payment_request_id": "550e8400-e29b-41d4-a716-446655440000",
+                      "checkout_mode": "redirect"
+                    }
+                  },
+                  "embed": {
+                    "value": {
+                      "redirect_link": "https://backend-prod.gizra.app/payment/hyperpay/pay?payment_id=550e8400-e29b-41d4-a716-446655440000",
+                      "payment_request_id": "550e8400-e29b-41d4-a716-446655440000",
+                      "embedded_checkout_url": "https://backend-prod.gizra.app/payment/hyperpay/embed?session=eyJ...",
+                      "checkout_mode": "embed",
+                      "order_id": "100042",
+                      "pending_order": true,
+                      "amount": 45.5,
+                      "checkout_flow": "payment_first",
+                      "next_step": "payment_only_then_backend_auto_activates"
+                    }
+                  }
                 }
               }
             }
@@ -49,11 +95,27 @@
             }
           },
           "403": {
-            "description": "Validation error",
+            "description": "Validation error or embedded checkout disabled",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/ApiError" },
-                "example": { "status": false, "msg": "order_id is required" }
+                "examples": {
+                  "embedDisabled": {
+                    "value": { "status": false, "msg": "Embedded checkout is not enabled on this server" }
+                  },
+                  "invalidMode": {
+                    "value": { "status": false, "msg": "Invalid checkout_mode" }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency-Key conflict (different checkout payload)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "example": { "status": false, "msg": "Idempotency-Key was already used with a different checkout payload" }
               }
             }
           },
@@ -113,6 +175,32 @@
               }
             }
           }
+        }
+      }
+    },
+    "/payment/hyperpay/embed": {
+      "servers": [{ "url": "/", "description": "Same backend host as the API (no /api prefix)." }],
+      "get": {
+        "summary": "Embedded HyperPay checkout (HTML + iframe)",
+        "description": "Public HTTPS page that validates a short-lived `session` token from `embedded_checkout_url`, signs Hyp APISign server-side, and renders an iframe to `https://pay.hyp.co.il/p/…`. Requires `HYP_EMBED_CHECKOUT=1` when the session was minted. Does not expose API credentials. Success/failure still handled by `/payment/hyperpay/success` and `/failed` — poll `GET /api/consumer/order/payment-status` from the app.",
+        "tags": ["Consumer Digital Payment (HyperPay)"],
+        "parameters": [
+          {
+            "name": "session",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Signed checkout session from `embedded_checkout_url`"
+          }
+        ],
+        "responses": {
+          "200": { "description": "HTML wrapper with Hyp payment iframe (RTL Hebrew UI shell)" },
+          "400": { "description": "Missing session — HTML error page" },
+          "403": { "description": "Invalid session — HTML error page" },
+          "404": { "description": "Embed disabled or payment not found — HTML error page" },
+          "409": { "description": "Payment already completed — HTML error page" },
+          "410": { "description": "Expired session or superseded payment — HTML error page" },
+          "500": { "description": "Hyp signing error — HTML error page" }
         }
       }
     },
@@ -191,16 +279,16 @@
     "schemas": {
       "ConsumerGeneratePaymentLinkRequest": {
         "type": "object",
-        "required": ["order_id", "payment_method", "callback"],
+        "required": ["payment_method", "callback"],
         "properties": {
           "order_id": {
             "oneOf": [{ "type": "integer" }, { "type": "string" }],
-            "description": "Unpaid order id belonging to the logged-in user"
+            "description": "Optional. B2: unpaid order id belonging to the logged-in user. Omit for payment-first checkout."
           },
           "payment_method": {
             "type": "string",
             "example": "hyper_pay",
-            "description": "Gateway key stored on payment_requests (PHP uses hyper_pay / hypay after pay)"
+            "description": "Must be `hyper_pay` for Hyp hosted checkout"
           },
           "callback": {
             "type": "string",
@@ -210,17 +298,45 @@
             "type": "string",
             "enum": ["app", "web"],
             "default": "app"
+          },
+          "checkout_mode": {
+            "type": "string",
+            "enum": ["redirect", "embed"],
+            "default": "redirect",
+            "description": "`embed` requires server env HYP_EMBED_CHECKOUT=1; returns embedded_checkout_url"
           }
-        }
+        },
+        "description": "Payment-first: include place-order fields (restaurant_id, cart, address, etc.) without order_id."
       },
       "ConsumerGeneratePaymentLinkResponse": {
         "type": "object",
+        "required": ["redirect_link", "payment_request_id", "checkout_mode"],
         "properties": {
           "redirect_link": {
             "type": "string",
             "format": "uri",
-            "description": "Backend URL that 302s to HyperPay — open in WebView/browser"
-          }
+            "description": "Backend URL that 302s to HyperPay — legacy full-page checkout"
+          },
+          "payment_request_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "payment_requests.id — use for payment-status polling"
+          },
+          "embedded_checkout_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Present when checkout_mode is embed and HYP_EMBED_CHECKOUT=1"
+          },
+          "checkout_mode": {
+            "type": "string",
+            "enum": ["redirect", "embed"]
+          },
+          "amount": { "type": "number", "description": "Quoted or order amount (payment-first)" },
+          "order_id": { "type": "string", "description": "Pending or linked order id when applicable" },
+          "pending_order": { "type": "boolean" },
+          "checkout_flow": { "type": "string", "example": "payment_first" },
+          "next_step": { "type": "string" },
+          "idempotent_replay": { "type": "boolean" }
         }
       }
     }

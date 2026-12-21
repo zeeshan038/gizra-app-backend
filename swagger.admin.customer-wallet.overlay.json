@@ -1,0 +1,105 @@
+{
+  "tags": [
+    {
+      "name": "Admin Customer Wallet",
+      "description": "Super-admin customer **personal wallet** credits and reports. Ledger uses `wallet_transactions` + internal credit buckets (Phase 2). Credits are **idempotent** when the same admin `referance` is reused with `add-fund`."
+    }
+  ],
+  "components": {
+    "schemas": {
+      "AdminCustomerWalletAddFundRequest": {
+        "type": "object",
+        "required": ["customer_id", "amount"],
+        "properties": {
+          "customer_id": { "type": "integer", "example": 149 },
+          "amount": { "type": "number", "exclusiveMinimum": 0, "example": 25.5 },
+          "referance": {
+            "type": "string",
+            "maxLength": 191,
+            "description": "Optional note; also used for idempotency key when provided (API field name `referance` — legacy spelling)",
+            "example": "goodwill-2026-12"
+          }
+        }
+      },
+      "AdminCustomerWalletAddFundResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "boolean", "example": true },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "description": "wallet_transactions.id", "example": "10042" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/admin/customers/wallet/add-fund": {
+      "post": {
+        "summary": "Credit customer wallet (admin)",
+        "description": "Creates `add_fund_by_admin` ledger credit and a non-expiring personal credit bucket. Re-posting with the same `referance` returns the existing transaction (idempotent).",
+        "tags": ["Admin Customer Wallet"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AdminCustomerWalletAddFundRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Credit applied",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminCustomerWalletAddFundResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation or customer not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiError" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/customers/wallet/report": {
+      "get": {
+        "summary": "Customer wallet transaction report",
+        "description": "Paginated `wallet_transactions` for customers (`delivery_man_id` null). Optional filters: date range, `transaction_type`, `customer_id`. Includes types such as `credit_expired` after Phase 2.",
+        "tags": ["Admin Customer Wallet"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" } },
+          {
+            "name": "transaction_type",
+            "in": "query",
+            "schema": { "type": "string", "example": "order_refund" }
+          },
+          { "name": "customer_id", "in": "query", "schema": { "type": "integer" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 25 } }
+        ],
+        "responses": {
+          "200": { "description": "Report payload with rows and aggregates" }
+        }
+      }
+    },
+    "/admin/reports/customer-wallet": {
+      "get": {
+        "summary": "Customer wallet report (reports module)",
+        "description": "Same data domain as `/admin/customers/wallet/report` — legacy reports route.",
+        "tags": ["Admin Customer Wallet"],
+        "security": [{ "bearerAuth": [] }]
+      }
+    }
+  }
+}

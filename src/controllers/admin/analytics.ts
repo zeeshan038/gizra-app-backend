@@ -8,6 +8,10 @@ import {
   isWhatsappCartRecoveryEnabled,
 } from '../../utils/analytics/config';
 import { isWhatsappCartTwilioEnabled, isWhatsappMasterEnabled } from '../../utils/whatsapp/config';
+import {
+  describeWhatsappTwilioPipelineStatus,
+  formatWhatsappSkipReason,
+} from '../../utils/whatsapp/abandonedCartSkipReasons';
 
 function parseDateRange(query: Request['query']): { from: Date; to: Date } {
   const to = query.to ? new Date(String(query.to)) : new Date();
@@ -76,6 +80,8 @@ export const adminAnalyticsFunnel = async (req: Request, res: Response): Promise
             isWhatsappCartTwilioEnabled() || isWhatsappCartRecoveryEnabled(),
           whatsapp_twilio_enabled: isWhatsappCartTwilioEnabled(),
           whatsapp_master_enabled: isWhatsappMasterEnabled(),
+          whatsapp_recovery_eligibility_note:
+            'Global recovery ON only enables attempts. Each customer still needs a valid phone and WhatsApp marketing opt-in (profile or inbound START).',
         },
       },
     });
@@ -151,32 +157,56 @@ export const adminAbandonedCartsList = async (req: Request, res: Response): Prom
       }),
     ]);
 
+    const cartIds = rows.map((r) => Number(r.id)).filter((id) => Number.isFinite(id));
+    const waRows =
+      cartIds.length > 0
+        ? await prisma.whatsapp_messages.findMany({
+            where: { abandoned_cart_id: { in: cartIds } },
+            orderBy: { id: 'desc' },
+          })
+        : [];
+    const waByCartId = new Map<number, (typeof waRows)[0]>();
+    for (const m of waRows) {
+      const cid = m.abandoned_cart_id != null ? Number(m.abandoned_cart_id) : NaN;
+      if (!Number.isFinite(cid) || waByCartId.has(cid)) continue;
+      waByCartId.set(cid, m);
+    }
+
     return res.status(200).json({
       status: true,
       data: {
         page,
         limit,
         total,
-        items: rows.map((r) => ({
-          id: r.id.toString(),
-          user_id: String(r.user_id),
-          status: r.status,
-          restaurant_id: r.restaurant_id != null ? String(r.restaurant_id) : null,
-          restaurant_name: r.restaurant_name,
-          customer_name: r.customer_name,
-          customer_phone: r.customer_phone,
-          cart_total: r.cart_total,
-          last_activity_at: r.last_activity_at?.toISOString() ?? null,
-          abandoned_at: r.abandoned_at?.toISOString() ?? null,
-          recovered_at: r.recovered_at?.toISOString() ?? null,
-          recovered_order_id:
-            r.recovered_order_id != null ? String(r.recovered_order_id) : null,
-          deeplink: r.deeplink,
-          whatsapp_status: r.whatsapp_status,
-          whatsapp_sent_at: r.whatsapp_sent_at?.toISOString() ?? null,
-          whatsapp_attempts: r.whatsapp_attempts,
-          whatsapp_last_error: r.whatsapp_last_error,
-        })),
+        items: rows.map((r) => {
+          const wa = waByCartId.get(Number(r.id));
+          const pipeline = describeWhatsappTwilioPipelineStatus(wa?.status);
+          return {
+            id: r.id.toString(),
+            user_id: String(r.user_id),
+            status: r.status,
+            restaurant_id: r.restaurant_id != null ? String(r.restaurant_id) : null,
+            restaurant_name: r.restaurant_name,
+            customer_name: r.customer_name,
+            customer_phone: r.customer_phone,
+            cart_total: r.cart_total,
+            last_activity_at: r.last_activity_at?.toISOString() ?? null,
+            abandoned_at: r.abandoned_at?.toISOString() ?? null,
+            recovered_at: r.recovered_at?.toISOString() ?? null,
+            recovered_order_id:
+              r.recovered_order_id != null ? String(r.recovered_order_id) : null,
+            deeplink: r.deeplink,
+            whatsapp_status: r.whatsapp_status,
+            whatsapp_sent_at: r.whatsapp_sent_at?.toISOString() ?? null,
+            whatsapp_attempts: r.whatsapp_attempts,
+            whatsapp_last_error: r.whatsapp_last_error,
+            whatsapp_skip_reason_label: formatWhatsappSkipReason(r.whatsapp_last_error),
+            whatsapp_twilio_message_status: wa?.status ?? null,
+            whatsapp_twilio_delivery_label: pipeline?.label ?? null,
+            whatsapp_twilio_accepted: pipeline?.accepted_by_twilio ?? false,
+            whatsapp_twilio_delivered: pipeline?.delivered_to_device ?? false,
+          };
+        }),
       },
     });
   } catch (e: any) {
