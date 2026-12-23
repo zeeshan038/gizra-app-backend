@@ -1,7 +1,14 @@
 import { resolvePosApiEnv } from '../../../src/utils/pos/auth/token';
 
-const FORBIDDEN_DB = [/backend-prod\.gizra\.app/i, /gizra_prod/i, /prod\.gizra/i, /gizra-postgres(?!-dev)/i];
+const FORBIDDEN_DB = [
+  /backend-prod\.gizra\.app/i,
+  /gizra_prod/i,
+  /prod\.gizra/i,
+  /gizra-postgres(?!-dev)/i,
+  /:5434(\/|$|\?)/,
+];
 const FORBIDDEN_API = [/backend-prod\.gizra\.app/i];
+const ALLOWED_LOOPBACK_PORTS = new Set(['5435']);
 
 export type SandboxOnboardingTarget = {
   apiBase: string;
@@ -25,6 +32,12 @@ export function resolveOnboardingDatabaseUrl(): string {
       'DATABASE_URL or SANDBOX_ONBOARDING_DATABASE_URL is required for sandbox POS onboarding.'
     );
   }
+  return url;
+}
+
+export function applyOnboardingDatabaseUrl(): string {
+  const url = resolveOnboardingDatabaseUrl();
+  process.env.DATABASE_URL = url;
   return url;
 }
 
@@ -70,11 +83,25 @@ export function assertSandboxOnboardingTarget(apiBaseInput: string): SandboxOnbo
 
   const databaseUrl = resolveOnboardingDatabaseUrl();
   if (FORBIDDEN_DB.some((r) => r.test(databaseUrl))) {
-    throw new Error('Refusing to run: database URL looks like production.');
+    throw new Error(
+      'Refusing to run: database URL looks like production or the prod tunnel port 5434.'
+    );
   }
 
   const db = parseDbUrl(databaseUrl);
   const databaseHost = db.host;
+  const hostname = db.hostname.toLowerCase();
+  const port = db.port || '5432';
+
+  if (hostname === '167.233.245.44' && port !== '5435') {
+    throw new Error('Refusing to run: VPS database port must be 5435 (gizra-dev-postgres).');
+  }
+
+  if ((hostname === '127.0.0.1' || hostname === 'localhost') && !ALLOWED_LOOPBACK_PORTS.has(port)) {
+    throw new Error(
+      `Refusing to run: loopback database port must be 5435 (gizra-dev-postgres tunnel). Got ${port}. Port 5434 is production/local shared Postgres.`
+    );
+  }
 
   if (process.env.SANDBOX_ONBOARDING_ACK_DEV_DATABASE !== '1') {
     throw new Error(

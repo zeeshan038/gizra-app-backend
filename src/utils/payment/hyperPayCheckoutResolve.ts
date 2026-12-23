@@ -6,6 +6,7 @@ import {
   type PaymentRequestRow,
 } from './paymentRequestRepository';
 import prisma from '../../config/database';
+import { isLinkedOrderAlreadyPaid } from './hypPaymentRetry';
 import { reserveHostedChargeChannel } from './hypNativeWalletAttempt';
 
 export type EmbedPaymentValidationResult =
@@ -49,7 +50,7 @@ export async function validatePaymentForEmbedAccess(params: {
       code: 'superseded',
     };
   }
-  if (payment.is_paid) {
+  if (payment.is_paid || (await isLinkedOrderAlreadyPaid(id))) {
     return {
       ok: false,
       httpStatus: 409,
@@ -60,9 +61,28 @@ export async function validatePaymentForEmbedAccess(params: {
   return { ok: true, payment };
 }
 
+async function restaurantIdForPayment(payment: PaymentRequestRow): Promise<number | null> {
+  if (!payment.attribute_id) return null;
+  try {
+    const order = await prisma.orders.findUnique({
+      where: { id: BigInt(payment.attribute_id) },
+      select: { restaurant_id: true },
+    });
+    return order?.restaurant_id != null ? Number(order.restaurant_id) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function createSignedCheckoutUrlForPayment(
   payment: PaymentRequestRow
 ): Promise<string> {
+  const { sandboxDigitalPaymentBlockReason } = await import('../pos/sandbox/partnerSandboxIsolation');
+  const restaurantId = await restaurantIdForPayment(payment);
+  const sandboxPayBlock = sandboxDigitalPaymentBlockReason(restaurantId);
+  if (sandboxPayBlock) {
+    throw new Error(sandboxPayBlock);
+  }
   const reserved = await reserveHostedChargeChannel(payment.id);
   if (!reserved.ok) {
     throw new Error(reserved.message);
@@ -94,6 +114,9 @@ export async function resolveUnpaidPaymentForRedirect(
       return { ok: false, httpStatus: 409, message: 'Payment already completed' };
     }
     return { ok: false, httpStatus: 404, message: 'Payment not found' };
+  }
+  if (await isLinkedOrderAlreadyPaid(payment.id)) {
+    return { ok: false, httpStatus: 409, message: 'Payment already completed' };
   }
   const checkoutUrl = await createSignedCheckoutUrlForPayment(payment);
   return { ok: true, payment, checkoutUrl };

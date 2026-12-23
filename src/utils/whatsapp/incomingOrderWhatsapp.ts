@@ -21,6 +21,7 @@ import {
 import type { WhatsappLocale } from './types';
 import { isOrderOpenForIncomingOrderWhatsapp } from './orderCancellationWhatsappEligibility';
 import { resolveDropOffTown } from './dropOffTown';
+import { isPartnerSandboxIsolatedRestaurant } from '../pos/sandbox/partnerSandboxIsolation';
 
 export { resolveDropOffTown } from './dropOffTown';
 
@@ -219,6 +220,11 @@ export async function dispatchIncomingOrderWhatsappFulfillment(input: {
   if (!order) {
     const missing = { stampChannel: false, reason: 'order_not_found' } as const;
     return { restaurant: missing, admin: missing };
+  }
+
+  if (isPartnerSandboxIsolatedRestaurant(input.restaurantId)) {
+    const skipped = { stampChannel: true, reason: 'sandbox_partner_isolated' } as const;
+    return { restaurant: skipped, admin: skipped };
   }
 
   if (!isOrderOpenForIncomingOrderWhatsapp(String(order.order_status))) {

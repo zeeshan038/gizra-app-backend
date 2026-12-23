@@ -48,6 +48,29 @@ export async function verifyRestaurantApiIsolation(
   };
 }
 
+/**
+ * Pre-credential isolation: prove loadOrderForPosKey is restaurant-scoped
+ * using a synthetic key record. Does not create or rotate tokens.
+ */
+export async function verifyRestaurantScopeBeforeCredentials(
+  prisma: PrismaClient,
+  restaurantId: number
+): Promise<IsolationCheckResult> {
+  const syntheticKey = {
+    id: BigInt(0),
+    restaurant_id: new Prisma.Decimal(restaurantId),
+    name: 'sandbox-onboarding-scope-probe',
+    key_id: 'probe',
+    scopes: JSON.stringify(['orders:read', 'orders:write']),
+    environment: 'sandbox',
+    provider: 'generic',
+    key_prefix: 'gz_test_probe',
+    revoked_at: null,
+  } satisfies PosApiKeyRecord;
+
+  return verifyRestaurantApiIsolation(prisma, syntheticKey, restaurantId);
+}
+
 export async function verifyPosTokenHttpIsolation(input: {
   apiBase: string;
   token: string;

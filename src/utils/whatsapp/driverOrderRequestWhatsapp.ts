@@ -235,6 +235,10 @@ async function listDriverWhatsappRecipients(order: orders): Promise<DriverWhatsa
  * Called from driver pool FCM dispatch — does not change FCM/socket behavior.
  */
 export async function dispatchDriverOrderRequestWhatsappForPool(order: orders): Promise<void> {
+  const { isPartnerSandboxIsolatedRestaurant } = await import('../pos/sandbox/partnerSandboxIsolation');
+  if (isPartnerSandboxIsolatedRestaurant(order.restaurant_id != null ? Number(order.restaurant_id) : null)) {
+    return;
+  }
   if (!isWhatsappDriverNewOrderEnabled()) return;
 
   const settings = await loadSuperAdminWhatsappOrderNotifySettings();

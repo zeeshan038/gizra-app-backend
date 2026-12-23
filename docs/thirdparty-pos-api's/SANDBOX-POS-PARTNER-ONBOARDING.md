@@ -28,17 +28,22 @@ Idempotent onboarding for sandbox POS partners (e.g. HaTaboon) on **development 
 ## Prerequisites
 
 1. **`POS_API_ENV=sandbox`** on the machine running the script **and** on `backend-dev` (never rely on `NODE_ENV` alone).
-2. **Development database** — same data as `backend-dev` (tunnel to `gizra-dev-postgres` or run on the dev server).
+2. **Development database** — `gizra-dev-postgres` on port **5435**. From a Mac:
+   ```bash
+   ./scripts/mac-dev-db-tunnel.sh
+   export SANDBOX_ONBOARDING_DATABASE_URL=postgresql://postgres:PASSWORD@127.0.0.1:5435/gizra_db
+   ```
+   Port **5434** is production/shared Postgres and is rejected.
 3. Confirm you are **not** on production:
    ```bash
    export SANDBOX_ONBOARDING_ACK_DEV_DATABASE=1
    ```
-4. When targeting `backend-dev.gizra.app`, confirm **server** side-effect flags (not your laptop `.env`):
+4. SSH access to the VPS is required so the script can inspect `gizra-dev-backend` flags (WhatsApp, voice, Hyp, FCM project presence, `POS_API_ENV`). Do **not** globally disable existing development flags without approval. For HaTaboon, use partner-specific isolation:
    ```bash
-   export SANDBOX_ONBOARDING_CONFIRM_REMOTE_DEV_SIDE_EFFECTS=1
+   POS_API_ENV=sandbox
+   POS_SANDBOX_ISOLATED_RESTAURANT_IDS=11
    ```
-   Optional: `SANDBOX_ONBOARDING_AUDIT_LOCAL_ENV=1` to also audit the local process environment.
-5. Optional: `SANDBOX_ONBOARDING_DATABASE_URL=postgresql://…/gizra_db` if different from `DATABASE_URL`.
+   Isolation stays off unless `POS_API_ENV=sandbox` **and** the restaurant ID is listed.
 5. `POS_TOKEN_SECRET` or `JWT_SECRET` must match **backend-dev** if you need vault decrypt after reuse.
 
 ---
@@ -51,7 +56,7 @@ Idempotent onboarding for sandbox POS partners (e.g. HaTaboon) on **development 
 cd gizra-backend
 export POS_API_ENV=sandbox
 export SANDBOX_ONBOARDING_ACK_DEV_DATABASE=1
-# export SANDBOX_ONBOARDING_DATABASE_URL=postgresql://postgres:PASSWORD@127.0.0.1:5435/gizra_db
+export SANDBOX_ONBOARDING_DATABASE_URL=postgresql://postgres:PASSWORD@127.0.0.1:5435/gizra_db
 
 npm run onboard:sandbox-pos-partner -- --partner=hataboon --dry-run
 ```
@@ -59,8 +64,10 @@ npm run onboard:sandbox-pos-partner -- --partner=hataboon --dry-run
 Dry-run:
 
 - Verifies restaurant on **remote** dev API (`GET /api/consumer/restaurants/{id}`)
+- Fingerprints the connected database against backend-dev **and** production public APIs
 - Verifies `id`, `name`, `zone_id` in the **development database**
-- Audits side-effect env flags (WhatsApp, voice escalation, Hyp live)
+- Runs restaurant isolation **before** any credential create/reuse decision is applied
+- Audits backend-dev public payment flags and server env over SSH
 - Prints **planned actions** (create vs reuse credentials)
 
 ### 2) Apply (development DB only)
@@ -73,7 +80,7 @@ On success:
 
 - Writes **`credentials/sandbox-pos/hataboon-r11-YYYY-MM-DD.credentials.json`** (`chmod 0600`, gitignored)
 - Console shows a **redacted** summary only
-- Runs **DB + HTTP** restaurant isolation checks
+- Re-runs **DB + HTTP** restaurant isolation checks with the issued token
 
 ### 3) Rotate credentials (explicit)
 

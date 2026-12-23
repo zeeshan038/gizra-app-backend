@@ -38,6 +38,7 @@ import {
   fcmSendOptionsForPosVendorNewOrder,
   posVendorIncomingOrderEventId,
 } from './posVendorFcm';
+import { isPartnerSandboxIsolatedRestaurant } from '../pos/sandbox/partnerSandboxIsolation';
 
 const ORDER_PUSH_TITLE = 'Order notification';
 
@@ -298,6 +299,10 @@ export async function sendFulfillmentIncomingOrderCustomerNotification(
       ? await prisma.orders.findUnique({ where: { id: orderInput } })
       : orderInput;
   if (!order) return;
+  if (isPartnerSandboxIsolatedRestaurant(order.restaurant_id != null ? Number(order.restaurant_id) : null)) {
+    console.info(`[notify] sandbox partner isolation skipped customer FCM order=${order.id}`);
+    return;
+  }
 
   const ctx = await loadOrderContext(order);
   const orderId = order.id.toString();
@@ -476,6 +481,10 @@ export async function sendOrderNotification(orderInput: orders | bigint): Promis
       ? await prisma.orders.findUnique({ where: { id: orderInput } })
       : orderInput;
   if (!order) return;
+  if (isPartnerSandboxIsolatedRestaurant(order.restaurant_id != null ? Number(order.restaurant_id) : null)) {
+    console.info(`[notify] sandbox partner isolation skipped order lifecycle side effects order=${order.id}`);
+    return;
+  }
 
   const ctx = await loadOrderContext(order);
   const orderId = order.id.toString();
@@ -763,6 +772,12 @@ export async function persistAndPushVendorNewOrder(input: {
   vendorTokens?: VendorPushTargets;
   recipientPushOn?: boolean;
 }): Promise<VendorNewOrderFcmDispatch> {
+  if (isPartnerSandboxIsolatedRestaurant(input.restaurant_id)) {
+    console.info(
+      `[notify] sandbox partner isolation skipped vendor FCM order=${input.order_id} restaurant=${input.restaurant_id}`
+    );
+    return { stampChannel: true, reason: 'sandbox_partner_isolated' };
+  }
   await ensureRestaurantOrderPushSetup(input.restaurant_id);
   const scheduleSuffix =
     input.scheduled && input.schedule_at

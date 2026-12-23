@@ -12,6 +12,7 @@ Base: `/api` · Auth: `Authorization: Bearer <token>` unless noted.
 - **Body (optional):** `checkout_mode`: `redirect` (default) | `embed` — embed requires `HYP_EMBED_CHECKOUT=1` on server.
 - **200:** `{ redirect_link, payment_request_id, checkout_mode, amount?, order_id?, checkout_flow, pending_order?, next_step?, idempotent_replay?, embedded_checkout_url? }`
 - **409:** idempotency payload conflict.
+- **Retry after a decline:** reusing the key (or sending the same `order_id`) keeps the order but returns a **new** `payment_request_id`. Always open the `redirect_link` from the latest response and poll `payment-status` with its id.
 
 ### GET `/consumer/order/payment-status?payment_request_id=`
 

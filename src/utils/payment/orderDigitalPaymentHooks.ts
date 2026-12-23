@@ -34,20 +34,29 @@ export async function runOrderFailedPaymentHook(payment: PaymentRequestRow): Pro
   if (payment.attribute !== 'order' || !payment.attribute_id) return;
 
   const orderId = BigInt(payment.attribute_id);
-  const order = await prisma.orders.findUnique({ where: { id: orderId } });
-  if (!order || order.payment_status === 'paid') return;
-
   const payMethod = payment.payment_method ?? 'hypay';
+  const now = new Date();
 
-  await prisma.orders.update({
-    where: { id: orderId },
-    data: {
-      order_status: 'failed',
-      payment_method: order.payment_method === 'partial_payment' ? order.payment_method : payMethod,
-      failed: new Date(),
-      updated_at: new Date(),
-    },
-  });
+  // One conditional statement: a late decline must not overwrite a paid order, and a
+  // decline for a superseded attempt must not fail the order its replacement is paying.
+  await prisma.$executeRaw`
+    UPDATE orders
+    SET order_status = 'failed',
+        payment_method = CASE
+          WHEN payment_method = 'partial_payment' THEN payment_method
+          ELSE ${payMethod}
+        END,
+        failed = ${now},
+        updated_at = ${now}
+    WHERE id = ${orderId}
+      AND payment_status IS DISTINCT FROM 'paid'
+      AND order_status IN ('pending_payment', 'pending', 'failed')
+      AND NOT EXISTS (
+        SELECT 1 FROM payment_requests pr
+        WHERE pr.id = ${payment.id}
+          AND (pr.is_paid = true OR pr.superseded_at IS NOT NULL)
+      )
+  `;
 }
 
 /** PHP `wallet_success` after HyperPay add-fund. */

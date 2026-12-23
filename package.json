@@ -122,6 +122,7 @@
     "test:hyp-payment-reliability": "node ./node_modules/ts-node/dist/bin.js scripts/test-hyp-payment-reliability.ts",
     "test:hyp-native-wallet": "node ./node_modules/ts-node/dist/bin.js scripts/test-hyp-native-wallet.ts",
     "test:hyp-payment-confirm-integration": "node ./node_modules/ts-node/dist/bin.js scripts/test-hyp-payment-confirm-integration.ts",
+    "test:hyp-payment-retry-integration": "node ./node_modules/ts-node/dist/bin.js scripts/test-hyp-payment-retry-integration.ts",
     "test:hyp-local-e2e": "node scripts/test-hyp-local-e2e.js",
     "test": "npm run test:hyp-payment-reliability",
     "onboard:sandbox-pos-partner": "node ./node_modules/ts-node/dist/bin.js scripts/onboardSandboxPosPartner.ts",
