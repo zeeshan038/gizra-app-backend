@@ -3,11 +3,14 @@ import { enqueueEscalationDelivery } from './deliveries';
 import { revalidateOrderForEscalationSend } from './revalidate';
 import { resolveEscalationRecipients } from './whatsappEscalation';
 import { isPosEscalationVoiceEnabled, isPosEscalationWhatsappEnabled } from './config';
+import { isPartnerSandboxIsolatedRestaurant } from '../sandbox/partnerSandboxIsolation';
 
 export async function enqueueEscalationForOrder(
   orderId: string,
   restaurantId: string
 ): Promise<void> {
+  if (isPartnerSandboxIsolatedRestaurant(restaurantId)) return;
+
   const valid = await revalidateOrderForEscalationSend(orderId, restaurantId);
   if (!valid.ok) return;
 

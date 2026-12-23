@@ -11,6 +11,11 @@ import { resolvePartnerPreset } from './lib/sandboxPosOnboarding/presets';
 import { buildOnboardingPlan } from './lib/sandboxPosOnboarding/service';
 import { auditSandboxSideEffectEnv } from './lib/sandboxPosOnboarding/sideEffects';
 import { POS_WEBHOOK_EVENTS } from './lib/sandboxPosOnboarding/types';
+import {
+  isPartnerSandboxIsolatedRestaurant,
+  parseSandboxIsolatedRestaurantIds,
+  sandboxDigitalPaymentBlockReason,
+} from '../src/utils/pos/sandbox/partnerSandboxIsolation';
 
 function withEnv(
   patch: Record<string, string | undefined>,
@@ -126,6 +131,27 @@ function testEnvRequiresPosSandboxFlag() {
   console.log('OK requires POS_API_ENV=sandbox');
 }
 
+function testEnvRejectsProdTunnelPort() {
+  withEnv(
+    {
+      POS_API_ENV: 'sandbox',
+      SANDBOX_ONBOARDING_ACK_DEV_DATABASE: '1',
+      DATABASE_URL: 'postgresql://postgres:x@127.0.0.1:5434/gizra_db',
+      SANDBOX_ONBOARDING_DATABASE_URL: undefined,
+    },
+    () => {
+      let threw = false;
+      try {
+        assertSandboxOnboardingTarget('https://backend-dev.gizra.app');
+      } catch (e) {
+        threw = e instanceof Error && /5434|5435/.test(e.message);
+      }
+      assert.strictEqual(threw, true);
+    }
+  );
+  console.log('OK rejects production/local port 5434');
+}
+
 function testSideEffectAuditBlocksCustomerWhatsapp() {
   withEnv(
     {
@@ -140,13 +166,47 @@ function testSideEffectAuditBlocksCustomerWhatsapp() {
   console.log('OK side-effect audit flags customer WhatsApp');
 }
 
+function testPartnerIsolationDefaultOff() {
+  withEnv(
+    {
+      POS_API_ENV: 'sandbox',
+      POS_SANDBOX_ISOLATED_RESTAURANT_IDS: undefined,
+    },
+    () => {
+      assert.deepStrictEqual(parseSandboxIsolatedRestaurantIds(), []);
+      assert.strictEqual(isPartnerSandboxIsolatedRestaurant(11), false);
+    }
+  );
+  console.log('OK partner isolation default off');
+}
+
+function testPartnerIsolationAllowlist() {
+  withEnv(
+    {
+      POS_API_ENV: 'sandbox',
+      POS_SANDBOX_ISOLATED_RESTAURANT_IDS: '11',
+      HYP_MASOF: '4502319132',
+    },
+    () => {
+      assert.strictEqual(isPartnerSandboxIsolatedRestaurant(11), true);
+      assert.strictEqual(isPartnerSandboxIsolatedRestaurant(3), false);
+      assert.ok(sandboxDigitalPaymentBlockReason(11));
+      assert.strictEqual(sandboxDigitalPaymentBlockReason(3), null);
+    }
+  );
+  console.log('OK partner isolation allowlist is restaurant-specific');
+}
+
 function main(): void {
   testHataboonPreset();
   testEventsMatch();
   testIdempotentPlanReusesCredentials();
   testEnvGuardsRejectProdApi();
   testEnvRequiresPosSandboxFlag();
+  testEnvRejectsProdTunnelPort();
   testSideEffectAuditBlocksCustomerWhatsapp();
+  testPartnerIsolationDefaultOff();
+  testPartnerIsolationAllowlist();
   console.log('All sandbox POS onboarding unit tests passed.');
 }
 

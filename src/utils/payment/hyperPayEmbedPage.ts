@@ -121,6 +121,19 @@ export function renderHyperPayEmbedHtml(params: {
         err.style.display = 'block';
         err.textContent = 'לא ניתן לטעון את דף התשלום. נסו שוב מאוחר יותר.';
       });
+      // Payment result page rendered inside the iframe cannot navigate to gizra://
+      // itself (blocked by this page's frame-src CSP), so it posts the deep link up
+      // here instead. Validate origin, source (must be our own iframe) and payload
+      // shape before trusting it, then perform the redirect from this top-level page.
+      window.addEventListener('message', function (event) {
+        if (event.origin !== window.location.origin) return;
+        if (event.source !== iframe.contentWindow) return;
+        var data = event.data;
+        if (!data || typeof data !== 'object' || data.type !== 'HYP_PAYMENT_REDIRECT') return;
+        var url = data.url;
+        if (typeof url !== 'string' || url.indexOf('gizra://') !== 0) return;
+        window.location.href = url;
+      });
     })();
   </script>
 </body>

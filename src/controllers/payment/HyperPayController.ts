@@ -62,9 +62,15 @@ function htmlResultPage(flag: 'success' | 'fail' | 'pending'): string {
 }
 
 /** PHP PaypalPaymentController::sendFinalResponse — WebViews often ignore 302 to custom schemes. */
-function htmlDeepLinkRedirect(deepLink: string): string {
+export function htmlDeepLinkRedirect(deepLink: string): string {
   const safe = deepLink.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><script>window.location.replace("${safe}");</script></head><body></body></html>`;
+  // When rendered inside the embed checkout iframe, a direct window.location to a
+  // custom scheme is blocked by the parent page's frame-src CSP. Hand the deep link
+  // to the (same-origin) top-level parent via postMessage instead; it performs the
+  // actual gizra:// navigation, which is not subject to frame-src. Non-embed (top-level
+  // WebView) flow is unaffected and keeps the direct redirect.
+  const parentOrigin = getPaymentPublicBaseUrl().replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><script>(function(){var deepLink="${safe}";var parentOrigin="${parentOrigin}";if(window.top!==window.self){try{window.top.postMessage({type:"HYP_PAYMENT_REDIRECT",url:deepLink},parentOrigin);}catch(e){}}else{window.location.replace(deepLink);}})();</script></head><body></body></html>`;
 }
 
 async function sendFinalResponse(

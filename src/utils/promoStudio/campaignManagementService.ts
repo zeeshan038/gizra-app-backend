@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Prisma, promo_studio_campaigns } from '@prisma/client';
 import prisma from '../../config/database';
 import { releaseReservedAdvertisingCreditInTransaction } from './adCreditService';
@@ -5,6 +6,7 @@ import { assertCampaignTransition, campaignNotDeletedWhere } from './campaignLif
 import {
   PROMO_STUDIO_TX_OPTIONS,
   promoStudioCampaignAdminDeleteIdempotencyKey,
+  promoStudioCampaignCycleCreditReference,
   promoStudioCampaignEndEarlyIdempotencyKey,
   promoStudioCampaignVendorDeleteIdempotencyKey,
   promoStudioCampaignWithdrawIdempotencyKey,
@@ -72,7 +74,7 @@ export async function withdrawVendorCampaign(params: {
     await releasePendingReservationInTx(
       tx,
       campaign,
-      promoStudioCampaignWithdrawIdempotencyKey(campaign.id)
+      promoStudioCampaignWithdrawIdempotencyKey(campaign.id, campaign.credit_reservation_reference)
     );
     assertCampaignTransition('pending', 'draft');
     const now = new Date();
@@ -82,6 +84,11 @@ export async function withdrawVendorCampaign(params: {
         status: 'draft',
         submitted_at: null,
         credit_reservation_id: null,
+        // Released reservation stays tied to the old reference; next submit needs a fresh one.
+        credit_reservation_reference: promoStudioCampaignCycleCreditReference(
+          campaign.id,
+          randomUUID()
+        ),
         updated_at: now,
       },
     });
@@ -160,7 +167,10 @@ export async function deleteVendorCampaign(params: {
       actor: 'vendor',
       actorId: params.vendorId,
       reason: params.reason,
-      releaseIdempotencyKey: promoStudioCampaignVendorDeleteIdempotencyKey(campaign.id),
+      releaseIdempotencyKey: promoStudioCampaignVendorDeleteIdempotencyKey(
+        campaign.id,
+        campaign.credit_reservation_reference
+      ),
     });
   }, PROMO_STUDIO_TX_OPTIONS);
 
@@ -187,7 +197,10 @@ export async function deleteAdminCampaign(params: {
       actor: 'admin',
       actorId: params.adminId,
       reason: params.reason,
-      releaseIdempotencyKey: promoStudioCampaignAdminDeleteIdempotencyKey(campaign.id),
+      releaseIdempotencyKey: promoStudioCampaignAdminDeleteIdempotencyKey(
+        campaign.id,
+        campaign.credit_reservation_reference
+      ),
     });
   }, PROMO_STUDIO_TX_OPTIONS);
 

@@ -926,6 +926,16 @@ export async function executePlaceOrder(params: {
     throw new PlaceOrderError('Restaurant not found', 403, 'restaurant');
   }
 
+  if (payload.payment_method === 'digital_payment') {
+    const { sandboxDigitalPaymentBlockReason } = await import(
+      '../../utils/pos/sandbox/partnerSandboxIsolation'
+    );
+    const sandboxPayBlock = sandboxDigitalPaymentBlockReason(payload.restaurant_id);
+    if (sandboxPayBlock) {
+      throw new PlaceOrderError(sandboxPayBlock, 403, 'digital_payment');
+    }
+  }
+
   const restaurantConfig = await loadRestaurantConfigForSchedule(Number(restaurant.id));
   const sellingTz = await getDefaultRestaurantTimeZone();
   const scheduleRows =

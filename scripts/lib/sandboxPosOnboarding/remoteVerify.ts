@@ -1,6 +1,8 @@
 export type RemoteRestaurantSnapshot = {
   id: number;
   name: string;
+  latitude: string;
+  longitude: string;
   source: 'consumer_api';
 };
 
@@ -18,7 +20,7 @@ export async function fetchRemoteRestaurant(
   }
   const body = (await res.json()) as {
     status?: boolean;
-    data?: { id?: string | number; name?: string };
+    data?: { id?: string | number; name?: string; latitude?: string | number; longitude?: string | number };
     msg?: string;
   };
   if (!body.status || !body.data?.name) {
@@ -32,7 +34,12 @@ export async function fetchRemoteRestaurant(
       `Remote restaurant id mismatch: expected ${restaurantId}, got ${body.data.id}`
     );
   }
-  return { id, name: String(body.data.name), source: 'consumer_api' };
+  const latitude = body.data.latitude != null ? String(body.data.latitude) : '';
+  const longitude = body.data.longitude != null ? String(body.data.longitude) : '';
+  if (!latitude || !longitude) {
+    throw new Error(`Remote restaurant check failed: missing coordinates (${url})`);
+  }
+  return { id, name: String(body.data.name), latitude, longitude, source: 'consumer_api' };
 }
 
 export function assertRemoteRestaurantMatches(

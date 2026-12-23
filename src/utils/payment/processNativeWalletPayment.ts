@@ -20,6 +20,7 @@ import {
   resolveSoftWalletTrustLevel,
   validateSoftWalletFinancialResponse,
 } from './hyperPaySoftWalletVerification';
+import { isLinkedOrderAlreadyPaid } from './hypPaymentRetry';
 import { recordManualReviewException } from './hypCheckoutRecoveryEligibility';
 import {
   findPaymentRequestById,
@@ -214,6 +215,19 @@ export async function processNativeWalletPayment(
     return { ok: false, status: 'error', httpStatus: 400, message: msg };
   }
 
+  // Another attempt may already have paid this order; never charge it twice.
+  if (await isLinkedOrderAlreadyPaid(paymentId)) {
+    const paid = await findPaymentRequestById(paymentId);
+    if (paid && paid.payer_id === String(input.userId)) {
+      return {
+        ok: true,
+        status: 'paid',
+        order_id: paid.attribute_id,
+        payment_request_id: paymentId,
+      };
+    }
+  }
+
   const tokenFingerprint = fingerprintNativeWalletToken(walletTokenJson);
   const slot = await beginNativeWalletAttempt({
     paymentRequestId: paymentId,
@@ -269,6 +283,26 @@ export async function processNativeWalletPayment(
       clearChannel: true,
     });
     return { ok: false, status: 'error', httpStatus: 404, message: 'Payment not found' };
+  }
+
+  if (payment.attribute_id) {
+    const order = await prisma.orders.findUnique({
+      where: { id: BigInt(payment.attribute_id) },
+      select: { restaurant_id: true },
+    });
+    const { sandboxDigitalPaymentBlockReason } = await import('../pos/sandbox/partnerSandboxIsolation');
+    const sandboxPayBlock = sandboxDigitalPaymentBlockReason(
+      order?.restaurant_id != null ? Number(order.restaurant_id) : null
+    );
+    if (sandboxPayBlock) {
+      await finishNativeWalletAttempt({
+        attemptId,
+        status: 'failed',
+        lastError: sandboxPayBlock,
+        clearChannel: true,
+      });
+      return { ok: false, status: 'error', httpStatus: 403, message: sandboxPayBlock };
+    }
   }
 
   let soft: Record<string, string>;

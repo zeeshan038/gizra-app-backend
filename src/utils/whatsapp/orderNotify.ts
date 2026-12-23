@@ -59,6 +59,10 @@ export async function notifyOrderWhatsapp(orderInput: orders | bigint): Promise<
       ? await prisma.orders.findUnique({ where: { id: orderInput } })
       : orderInput;
   if (!order || order.is_guest || order.user_id == null) return;
+  const { isPartnerSandboxIsolatedRestaurant } = await import('../pos/sandbox/partnerSandboxIsolation');
+  if (isPartnerSandboxIsolatedRestaurant(order.restaurant_id != null ? Number(order.restaurant_id) : null)) {
+    return;
+  }
 
   const userId = Number(order.user_id);
   if (!Number.isFinite(userId)) return;

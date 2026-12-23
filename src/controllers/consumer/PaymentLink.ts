@@ -10,6 +10,7 @@ import {
   resolveCheckoutIdempotency,
 } from '../../utils/payment/checkoutIdempotency';
 import { startAtomicPaymentFirstCheckout } from '../../utils/payment/hypAtomicCheckoutStart';
+import { resolvePaymentRequestForRetry } from '../../utils/payment/hypPaymentRetry';
 import { withCheckoutIdempotencyLock } from '../../utils/payment/checkoutIdempotencyLock';
 import { isHypEmbedCheckoutEnabled } from '../../utils/payment/hypEmbedCheckoutConfig';
 import { isHypNativeWalletCheckoutEnabled } from '../../utils/payment/hypNativeWalletConfig';
@@ -187,10 +188,15 @@ export const generatePaymentLink = async (req: Request, res: Response): Promise<
           throw e;
         }
         if (replay.isReplay && replay.paymentRequestId) {
+          // A declined attempt is never handed out again; the order is kept.
+          const retryPaymentRequestId = await resolvePaymentRequestForRetry(
+            replay.paymentRequestId,
+            { callback, paymentPlatform: payment_platform }
+          );
           return res.status(200).json(
             buildPaymentLinkApiResponse({
               paymentMethod: payment_method,
-              paymentRequestId: replay.paymentRequestId,
+              paymentRequestId: retryPaymentRequestId,
               userId,
               checkoutMode,
               orderId: replay.orderId,

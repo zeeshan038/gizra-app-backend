@@ -278,7 +278,7 @@ export async function submitVendorCampaign(params: {
       reserve = await reserveAdvertisingCreditInTransaction(tx, {
         restaurantId: params.restaurantId,
         campaignReference: campaign.credit_reservation_reference,
-        idempotencyKey: promoStudioCampaignSubmitIdempotencyKey(campaign.id),
+        idempotencyKey: promoStudioCampaignSubmitIdempotencyKey(campaign.id, campaign.credit_reservation_reference),
       });
     } catch (e) {
       if (e instanceof PromoStudioCreditError) {
@@ -449,7 +449,7 @@ export async function approveAdminCampaign(params: {
     const consume = await consumeReservedAdvertisingCreditInTransaction(tx, {
       restaurantId,
       campaignReference: campaign.credit_reservation_reference,
-      idempotencyKey: promoStudioCampaignApproveIdempotencyKey(campaign.id),
+      idempotencyKey: promoStudioCampaignApproveIdempotencyKey(campaign.id, campaign.credit_reservation_reference),
     });
     if (!consume.ok) {
       throw new PromoStudioCampaignError('CONFLICT', consume.msg ?? 'Failed to consume credit');
@@ -505,7 +505,10 @@ export async function rejectAdminCampaign(params: {
     const release = await releaseReservedAdvertisingCreditInTransaction(tx, {
       restaurantId,
       campaignReference: campaign.credit_reservation_reference,
-      idempotencyKey: promoStudioCampaignPendingReleaseIdempotencyKey(campaign.id),
+      idempotencyKey: promoStudioCampaignPendingReleaseIdempotencyKey(
+        campaign.id,
+        campaign.credit_reservation_reference
+      ),
     });
     if (!release.ok) {
       throw new PromoStudioCampaignError('CONFLICT', release.msg ?? 'Failed to release credit');

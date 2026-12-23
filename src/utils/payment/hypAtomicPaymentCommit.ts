@@ -79,7 +79,7 @@ async function lockOrderRow(tx: Prisma.TransactionClient, orderId: bigint) {
   return rows[0] ?? null;
 }
 
-async function recordDuplicateChargeException(
+async function recordFinancialException(
   tx: Prisma.TransactionClient,
   input: {
     orderId: bigint;
@@ -87,21 +87,28 @@ async function recordDuplicateChargeException(
     gatewayTransactionId: string;
     amount: number;
     detail: string;
-  }
+  },
+  type: 'duplicate_successful_charge' | 'manual_review_required' = 'duplicate_successful_charge'
 ): Promise<void> {
   const now = new Date();
   await tx.$executeRaw`
     INSERT INTO hyp_payment_financial_exceptions (
       order_id, payment_request_id, gateway_transaction_id,
       exception_type, payment_amount, detail, created_at
-    ) VALUES (
+    )
+    SELECT
       CAST(${input.orderId.toString()} AS numeric),
       ${input.paymentRequestId},
       ${input.gatewayTransactionId},
-      'duplicate_successful_charge',
-      ${input.amount},
+      ${type},
+      CAST(${input.amount} AS numeric),
       ${input.detail},
       ${now}
+    WHERE NOT EXISTS (
+      SELECT 1 FROM hyp_payment_financial_exceptions
+      WHERE payment_request_id = ${input.paymentRequestId}
+        AND gateway_transaction_id = ${input.gatewayTransactionId}
+        AND exception_type = ${type}
     )
   `;
 }
@@ -183,12 +190,15 @@ async function activateOrderPaidInTx(
 ): Promise<void> {
   const now = new Date();
   const currentStatus = String(orderRow.order_status ?? '');
-  const nextStatus = currentStatus === 'pending_payment' ? 'pending' : currentStatus;
+  // `failed` came from an earlier decline; a verified charge supersedes it.
+  const nextStatus =
+    currentStatus === 'pending_payment' || currentStatus === 'failed' ? 'pending' : currentStatus;
   await tx.$executeRaw`
     UPDATE orders
     SET payment_status = 'paid',
         payment_method = ${payMethod},
         order_status = ${nextStatus},
+        failed = CASE WHEN ${nextStatus} = 'pending' THEN NULL ELSE failed END,
         checked = false,
         updated_at = ${now}
     WHERE id = ${orderId}
@@ -265,6 +275,28 @@ export async function commitVerifiedOrderPaymentInTransaction(
   const orderPaid = String(orderRow.payment_status ?? '') === 'paid';
   const orderActive = String(orderRow.order_status ?? '') !== 'pending_payment';
 
+  // Second successful charge on the same request (e.g. two open payment pages).
+  if (
+    payment.is_paid &&
+    payment.transaction_id &&
+    payment.transaction_id !== input.hypTransactionId
+  ) {
+    await recordFinancialException(tx, {
+      orderId,
+      paymentRequestId: input.paymentRequestId,
+      gatewayTransactionId: input.hypTransactionId,
+      amount: payment.payment_amount,
+      detail: `Payment request already paid by transaction ${payment.transaction_id}`,
+    });
+    return {
+      orderId,
+      alreadyProcessed: true,
+      duplicateSuccessfulCharge: true,
+      fulfillmentDispatchNeeded: false,
+      newlyMarkedPaid: false,
+    };
+  }
+
   if (payment.is_paid && orderPaid && orderActive) {
     return {
       orderId,
@@ -285,7 +317,7 @@ export async function commitVerifiedOrderPaymentInTransaction(
   `;
 
   if (orderPaid && orderActive && otherPaid.length) {
-    await recordDuplicateChargeException(tx, {
+    await recordFinancialException(tx, {
       orderId,
       paymentRequestId: input.paymentRequestId,
       gatewayTransactionId: input.hypTransactionId,
@@ -336,6 +368,21 @@ export async function commitVerifiedOrderPaymentInTransaction(
   );
 
   await ensureOutboxRowInTx(tx, orderId, input.paymentRequestId);
+
+  const closedStatus = String(orderRow.order_status ?? '');
+  if (['canceled', 'refunded', 'refund_requested'].includes(closedStatus)) {
+    await recordFinancialException(
+      tx,
+      {
+        orderId,
+        paymentRequestId: input.paymentRequestId,
+        gatewayTransactionId: input.hypTransactionId,
+        amount: payment.payment_amount,
+        detail: `Charge succeeded for an order in status ${closedStatus}`,
+      },
+      'manual_review_required'
+    );
+  }
 
   return {
     orderId,

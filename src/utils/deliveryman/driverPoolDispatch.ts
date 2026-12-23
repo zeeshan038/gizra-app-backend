@@ -6,6 +6,7 @@ import {
   passesNotDigitalPending,
 } from './orderHelpers';
 import { shouldEmitDriverOrderRequest } from './pushTopics';
+import { isPartnerSandboxIsolatedRestaurant } from '../pos/sandbox/partnerSandboxIsolation';
 
 export type DriverPoolDispatchRejectionReason =
   | 'not_delivery'
@@ -14,7 +15,8 @@ export type DriverPoolDispatchRejectionReason =
   | 'digital_pending_unpaid'
   | 'not_pool_eligible_status'
   | 'no_broadcast_topics'
-  | 'manual_dispatch_excluded';
+  | 'manual_dispatch_excluded'
+  | 'sandbox_partner_isolated';
 
 export type DriverPoolDispatchContext = {
   order_id: string;
@@ -75,6 +77,9 @@ export type DriverPoolDispatchEvaluation =
 
 /** Sync eligibility checks shared by socket, FCM, GET /latest, WhatsApp. */
 export function evaluateDriverPoolDispatchSync(order: orders): DriverPoolDispatchEvaluation {
+  if (isPartnerSandboxIsolatedRestaurant(order.restaurant_id != null ? Number(order.restaurant_id) : null)) {
+    return { ok: false, reason: 'sandbox_partner_isolated' };
+  }
   if (order.order_type !== 'delivery') {
     return { ok: false, reason: 'not_delivery' };
   }

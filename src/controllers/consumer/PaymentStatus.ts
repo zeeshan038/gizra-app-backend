@@ -70,7 +70,10 @@ export async function getCheckoutPaymentStatus(req: Request, res: Response): Pro
     if (order) {
       orderStatus = order.order_status;
       orderPaymentStatus = order.payment_status;
-      if (order.order_status === 'failed' || order.order_status === 'canceled') {
+      if (order.order_status === 'failed' && order.payment_status === 'paid') {
+        // Charged but not yet reactivated: never invite the customer to pay again.
+        lifecycle = 'paid_processing';
+      } else if (order.order_status === 'failed' || order.order_status === 'canceled') {
         lifecycle = 'failed';
       } else if (order.order_status === 'pending_payment') {
         lifecycle = payment.is_paid ? 'paid_processing' : 'awaiting_payment';

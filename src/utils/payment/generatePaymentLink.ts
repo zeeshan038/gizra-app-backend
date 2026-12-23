@@ -2,6 +2,7 @@ import prisma from '../../config/database';
 import { getBusinessSetting } from '../consumer/businessSettings';
 import { createPaymentRequest } from './paymentRequestRepository';
 import { getPaymentPublicBaseUrl } from './hyperPayConfig';
+import { resolvePaymentRequestForRetry } from './hypPaymentRetry';
 
 const GATEWAY_ROUTE: Record<string, string> = {
   hyper_pay: '/payment/hyperpay/pay',
@@ -43,6 +44,20 @@ export async function generateOrderPaymentLink(params: {
   ]);
 
   const currencyCode = (await getBusinessSetting('currency')) ?? 'ILS';
+
+  // createPaymentRequest reuses the open unpaid request, so retire a declined one first.
+  const openRequest = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT id::text AS id FROM payment_requests
+    WHERE attribute = 'order' AND attribute_id = ${String(order.id)}
+      AND is_paid = false AND superseded_at IS NULL
+    LIMIT 1
+  `;
+  if (openRequest[0]) {
+    await resolvePaymentRequestForRetry(openRequest[0].id.trim(), {
+      callback: params.callback,
+      paymentPlatform: params.paymentPlatform,
+    });
+  }
 
   const paymentId = await createPaymentRequest({
     payer_id: String(params.userId),

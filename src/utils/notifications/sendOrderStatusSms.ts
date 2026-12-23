@@ -4,6 +4,7 @@ import { getBusinessSetting } from '../deliveryman/orderHelpers';
 import { sendSmsMessage } from '../sms/smsModule';
 import { buildOrderStatusDescription } from './orderStatusMessage';
 import { isSmsNotificationEnabled } from './notificationSettings';
+import { isPartnerSandboxIsolatedRestaurant } from '../pos/sandbox/partnerSandboxIsolation';
 
 const DEFAULT_MANUAL_DISPATCH_DELIVERED_SMS =
   "Bon appétit! We were happy to serve you - Gizra Team. Didn't order directly through our app? Download it now to get your food even faster next time! {appStoreLink} {playStoreLink}";
@@ -93,6 +94,10 @@ export async function sendOrderDeliveredSmsIfEnabled(
   order: orders,
   notifyStatus: string
 ): Promise<void> {
+  if (isPartnerSandboxIsolatedRestaurant(order.restaurant_id != null ? Number(order.restaurant_id) : null)) {
+    console.info('[sms order] skipped — sandbox partner isolation', { order_id: order.id });
+    return;
+  }
   if (order.order_status !== 'delivered') return;
   if (notifyStatus !== 'delivered' && notifyStatus !== 'delivery_boy_delivered') return;
 

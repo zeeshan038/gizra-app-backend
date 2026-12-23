@@ -24,35 +24,74 @@ export function promoStudioCampaignCreditReference(campaignId: number | bigint):
   return `promo_studio:campaign:${campaignId}`;
 }
 
-export function promoStudioCampaignSubmitIdempotencyKey(campaignId: number | bigint): string {
-  return `promo_studio:submit:${campaignId}`;
+/** Fresh reference for a new submit cycle (used after withdraw, whose reservation is already released). */
+export function promoStudioCampaignCycleCreditReference(
+  campaignId: number | bigint,
+  cycleId: string
+): string {
+  return `${promoStudioCampaignCreditReference(campaignId)}:r:${cycleId}`;
 }
 
-export function promoStudioCampaignApproveIdempotencyKey(campaignId: number | bigint): string {
-  return `promo_studio:approve:${campaignId}`;
+/**
+ * Suffix that scopes credit idempotency keys to one submit cycle.
+ * Empty for the original reference, so keys for existing campaigns are unchanged.
+ */
+function cycleSuffix(campaignId: number | bigint, creditReference?: string | null): string {
+  const base = promoStudioCampaignCreditReference(campaignId);
+  if (!creditReference || creditReference === base) return '';
+  return creditReference.startsWith(`${base}:`)
+    ? creditReference.slice(base.length)
+    : `:${creditReference}`;
 }
 
-export function promoStudioCampaignRejectIdempotencyKey(campaignId: number | bigint): string {
-  return `promo_studio:reject:${campaignId}`;
+export function promoStudioCampaignSubmitIdempotencyKey(
+  campaignId: number | bigint,
+  creditReference?: string | null
+): string {
+  return `promo_studio:submit:${campaignId}${cycleSuffix(campaignId, creditReference)}`;
+}
+
+export function promoStudioCampaignApproveIdempotencyKey(
+  campaignId: number | bigint,
+  creditReference?: string | null
+): string {
+  return `promo_studio:approve:${campaignId}${cycleSuffix(campaignId, creditReference)}`;
+}
+
+export function promoStudioCampaignRejectIdempotencyKey(
+  campaignId: number | bigint,
+  creditReference?: string | null
+): string {
+  return `promo_studio:reject:${campaignId}${cycleSuffix(campaignId, creditReference)}`;
 }
 
 /** Single release key for any pending un-reserve (withdraw, reject, delete). */
 export function promoStudioCampaignPendingReleaseIdempotencyKey(
-  campaignId: number | bigint
+  campaignId: number | bigint,
+  creditReference?: string | null
 ): string {
-  return `promo_studio:pending_release:${campaignId}`;
+  return `promo_studio:pending_release:${campaignId}${cycleSuffix(campaignId, creditReference)}`;
 }
 
-export function promoStudioCampaignWithdrawIdempotencyKey(campaignId: number | bigint): string {
-  return promoStudioCampaignPendingReleaseIdempotencyKey(campaignId);
+export function promoStudioCampaignWithdrawIdempotencyKey(
+  campaignId: number | bigint,
+  creditReference?: string | null
+): string {
+  return promoStudioCampaignPendingReleaseIdempotencyKey(campaignId, creditReference);
 }
 
-export function promoStudioCampaignVendorDeleteIdempotencyKey(campaignId: number | bigint): string {
-  return promoStudioCampaignPendingReleaseIdempotencyKey(campaignId);
+export function promoStudioCampaignVendorDeleteIdempotencyKey(
+  campaignId: number | bigint,
+  creditReference?: string | null
+): string {
+  return promoStudioCampaignPendingReleaseIdempotencyKey(campaignId, creditReference);
 }
 
-export function promoStudioCampaignAdminDeleteIdempotencyKey(campaignId: number | bigint): string {
-  return promoStudioCampaignPendingReleaseIdempotencyKey(campaignId);
+export function promoStudioCampaignAdminDeleteIdempotencyKey(
+  campaignId: number | bigint,
+  creditReference?: string | null
+): string {
+  return promoStudioCampaignPendingReleaseIdempotencyKey(campaignId, creditReference);
 }
 
 export function promoStudioCampaignEndEarlyIdempotencyKey(
