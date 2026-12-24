@@ -11,6 +11,7 @@ import { readHypChargeChannel } from '../src/utils/payment/hypCheckoutChargeChan
 import type { PaymentRequestRow } from '../src/utils/payment/paymentRequestRepository';
 import {
   HyperPaySoftWalletError,
+  hyperPaySoftWalletCharge,
   softResponseToHypParams,
 } from '../src/utils/payment/hyperPaySoftWallet';
 import {
@@ -74,6 +75,7 @@ function testGooglePayTokenForwardedUnchanged() {
 function testSoftValidationMissingIdUnresolved() {
   Object.assign(process.env, {
     HYP_MASOF: '0012345678',
+    HYP_NATIVE_WALLET_MASOF: '0012345678',
     HYP_FINANCIAL_SUCCESS_CCODES: '0',
     HYP_GOOGLE_PAY_ENVIRONMENT: 'TEST',
   });
@@ -93,6 +95,7 @@ function testSoftValidationMissingIdUnresolved() {
 async function testSoftValidationAndTrust() {
   Object.assign(process.env, {
     HYP_MASOF: '0012345678',
+    HYP_NATIVE_WALLET_MASOF: '0012345678',
     HYP_FINANCIAL_SUCCESS_CCODES: '0',
     HYP_GOOGLE_PAY_ENVIRONMENT: 'TEST',
   });
@@ -138,6 +141,91 @@ async function testSoftValidationAndTrust() {
 
   assert.deepStrictEqual(validateHyperPayCallbackBinding(payment, okParams), { ok: true });
   console.log('OK soft validation and VERIFY when Sign present');
+}
+
+/** Runs one Soft charge against a stubbed fetch; returns the outgoing params, result and log lines. */
+async function captureSoftCharge(payerId: string | null, responseBody: string) {
+  const envKeys = ['HYP_BASE_URL', 'HYP_MASOF', 'HYP_PASSP', 'HYP_API_KEY', 'HYP_NATIVE_WALLET_MASOF', 'HYP_NATIVE_WALLET_PASSP'];
+  const savedEnv = envKeys.map((k) => [k, process.env[k]] as const);
+  const originalFetch = global.fetch;
+  const originalLog = console.log;
+  const urls: string[] = [];
+  const logs: string[] = [];
+  Object.assign(process.env, {
+    HYP_BASE_URL: 'https://hyp.invalid/p/',
+    HYP_MASOF: '0012345678',
+    HYP_PASSP: 'test-passp',
+    HYP_API_KEY: 'test-key',
+    HYP_NATIVE_WALLET_MASOF: '0087654321',
+    HYP_NATIVE_WALLET_PASSP: 'test-native-passp',
+  });
+  global.fetch = async (url) => {
+    urls.push(String(url));
+    return new Response(responseBody);
+  };
+  console.log = (...args: unknown[]) => void logs.push(args.join(' '));
+  try {
+    const result = await hyperPaySoftWalletCharge(
+      { id: 'pay-1', payer_id: payerId, payment_amount: 20, payer_information: null } as PaymentRequestRow,
+      '{"secretToken":"tok-secret"}'
+    );
+    assert.equal(urls.length, 1, 'exactly one Soft request');
+    return { params: new URL(urls[0]).searchParams, result, logs: logs.join('\n') };
+  } finally {
+    global.fetch = originalFetch;
+    console.log = originalLog;
+    for (const [k, v] of savedEnv) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
+async function testSoftChargeNeverSendsCustomerIdAsIsraeliId() {
+  for (const payerId of ['13', '117', '123456789', null]) {
+    const { params } = await captureSoftCharge(payerId, 'Id=1&CCode=0&Amount=20');
+    assert.deepStrictEqual(params.getAll('UserId'), ['000000000']);
+    assert.equal(params.get('action'), 'soft');
+    assert.equal(params.get('Masof'), '0087654321');
+    assert.equal(params.get('Order'), 'pay-1');
+    assert.equal(params.get('Amount'), '20');
+    assert.equal(params.get('WalletToken'), '{"secretToken":"tok-secret"}');
+  }
+  console.log('OK Soft charge sends UserId=000000000, never the customer id');
+}
+
+async function testSoftResponseLogSanitized() {
+  const body = new URLSearchParams({
+    Id: '536162406',
+    CCode: '6',
+    Amount: '20',
+    ACode: 'acode-secret',
+    UserId: '987654321',
+    L4digit: '4242',
+    Tmonth: '11',
+    BinCard: '532610',
+    firstname: 'FirstSecret',
+    cell: '0521234567',
+    email: 'secret@example.com',
+    errMsg: 'ת.ז. או CVV שגויים. (6)',
+  }).toString();
+  const { result, logs } = await captureSoftCharge('13', body);
+  const line = logs.split('\n').find((l) => l.includes('soft_wallet_response'));
+  assert.ok(line, 'response is logged');
+  const logged = JSON.parse(line.slice(line.indexOf('{')));
+  assert.equal(logged.ccode, '6');
+  assert.equal(logged.hyp_id, '536162406');
+  assert.equal(logged.err_msg, 'ת.ז. או CVV שגויים. (6)');
+  for (const secret of [
+    'acode-secret', '987654321', '4242', '532610', 'FirstSecret', '0521234567',
+    'secret@example.com', 'secret%40example.com', 'tok-secret', 'test-native-passp',
+  ]) {
+    assert.ok(!logs.includes(secret), `log must not contain ${secret}`);
+  }
+  // The caller still receives the full response for validation and reconciliation.
+  assert.equal(result.UserId, '987654321');
+  assert.equal(result.ACode, 'acode-secret');
+  console.log('OK Soft response log keeps CCode/errMsg/Id only');
 }
 
 function testStaleMsDefault() {
@@ -369,6 +457,8 @@ async function main() {
   testGooglePayTokenForwardedUnchanged();
   testSoftValidationMissingIdUnresolved();
   await testSoftValidationAndTrust();
+  await testSoftChargeNeverSendsCustomerIdAsIsraeliId();
+  await testSoftResponseLogSanitized();
   testStaleMsDefault();
   testConcurrentFingerprintCollision();
   await testConcurrentBeginAttemptsIntegration();
