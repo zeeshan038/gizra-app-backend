@@ -1,3 +1,4 @@
+import { getJwtSecret } from '../../config/jwtSecret';
 import crypto from 'crypto';
 
 export type SignedCarouselSessionPayload = {
@@ -10,7 +11,7 @@ export type SignedCarouselSessionPayload = {
 const SESSION_TTL_SEC = 2 * 60 * 60;
 
 function sessionSecret(): string {
-  return process.env.JWT_SECRET || 'your_jwt_secret_here';
+  return getJwtSecret();
 }
 
 function base64urlEncode(buf: Buffer): string {

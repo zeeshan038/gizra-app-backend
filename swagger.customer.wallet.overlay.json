@@ -2,7 +2,7 @@
   "tags": [
     {
       "name": "Consumer Wallet",
-      "description": "Customer **personal wallet** (`users.wallet_balance`) — balance, HyperPay top-up, transaction history, and **full wallet checkout** (`payment_method: wallet`).\n\n**Phase 2 (credit buckets):** Spendable balance is backed by `wallet_credit_buckets` on the server. **Expired promotional credits** are excluded from checkout and removed by a background job; debits appear as `transaction_type: credit_expired`. Refunds restore the **same expiry/source** as the original order payment when bucket data exists.\n\n**Auth:** Registered customer JWT on all routes below (guests cannot pay with wallet).\n\n**Config:** `GET /consumer/config` → `customer_wallet_status`, `add_fund_status`, `digital_payment`.\n\n**Not HyperPay native wallet:** Apple Pay / Google Pay via Hyp uses tag **Consumer Digital Payment (HyperPay)** — separate from stored balance.\n\nHandoff: `docs/FLUTTER_WALLET.md`."
+      "description": "Customer **personal wallet** (`users.wallet_balance`) — balance, HyperPay top-up, transaction history, and **full wallet checkout** (`payment_method: wallet`).\n\n**Phase 2 (credit buckets):** Spendable balance is backed by `wallet_credit_buckets` on the server. **Expired promotional credits** are excluded from checkout and removed by a background job; debits appear as `transaction_type: credit_expired`. Refunds restore the **same expiry/source** as the original order payment when bucket data exists.\n\n**Auth:** Registered customer JWT on all routes below (guests cannot pay with wallet).\n\n**Config:** `GET /consumer/config` → `customer_wallet_status`, `add_fund_status`, `digital_payment`.\n\n**Apple Pay / Google Pay:** top up with `/consumer/wallet/native-top-up` and `/native-top-up/pay`. Paying for an *order* with them uses tag **Consumer Digital Payment (HyperPay)**.\n\n**Gift codes:** `/consumer/wallet/gift-codes/redeem`.\n\nHandoff: `docs/FLUTTER_WALLET.md`."
     }
   ],
   "components": {
@@ -11,13 +11,36 @@
         "type": "object",
         "description": "One row from `wallet_transactions` (customer rows only; `delivery_man_id` is null).",
         "properties": {
-          "id": { "type": "string", "example": "10042" },
-          "user_id": { "type": "string", "example": "149" },
-          "transaction_id": { "type": "string", "format": "uuid" },
-          "credit": { "type": "number", "example": 0 },
-          "debit": { "type": "number", "example": 35.5 },
-          "admin_bonus": { "type": "number", "description": "Top-up bonus portion on `add_fund`", "example": 0 },
-          "balance": { "type": "number", "description": "Running balance after this row", "example": 12.5 },
+          "id": {
+            "type": "string",
+            "example": "10042"
+          },
+          "user_id": {
+            "type": "string",
+            "example": "149"
+          },
+          "transaction_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "credit": {
+            "type": "number",
+            "example": 0
+          },
+          "debit": {
+            "type": "number",
+            "example": 35.5
+          },
+          "admin_bonus": {
+            "type": "number",
+            "description": "Top-up bonus portion on `add_fund`",
+            "example": 0
+          },
+          "balance": {
+            "type": "number",
+            "description": "Running balance after this row",
+            "example": 12.5
+          },
           "transaction_type": {
             "type": "string",
             "enum": [
@@ -29,7 +52,10 @@
               "loyalty_point",
               "referrer",
               "CashBack",
-              "credit_expired"
+              "credit_expired",
+              "promotional_credit",
+              "debit_by_admin",
+              "gift_code"
             ],
             "example": "order_place"
           },
@@ -39,63 +65,335 @@
             "description": "Order id, wallet payment id, phone (referrer), or bucket id for expiration",
             "example": "100636"
           },
-          "created_at": { "type": "string", "format": "date-time" },
-          "updated_at": { "type": "string", "format": "date-time" }
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "ConsumerWalletTransactionsResponse": {
         "type": "object",
         "properties": {
-          "status": { "type": "boolean", "example": true },
-          "total_size": { "type": "integer", "example": 3 },
-          "limit": { "type": "integer", "example": 20 },
-          "offset": { "type": "integer", "description": "Page number starting at 1", "example": 1 },
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
+          "total_size": {
+            "type": "integer",
+            "example": 3
+          },
+          "limit": {
+            "type": "integer",
+            "example": 20
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Page number starting at 1",
+            "example": 1
+          },
           "data": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/ConsumerWalletTransaction" }
+            "items": {
+              "$ref": "#/components/schemas/ConsumerWalletTransaction"
+            }
           }
         }
       },
       "ConsumerWalletAddFundRequest": {
         "type": "object",
-        "required": ["amount", "callback"],
+        "required": [
+          "amount",
+          "callback"
+        ],
         "properties": {
-          "amount": { "type": "number", "minimum": 0.001, "example": 50 },
-          "payment_method": { "type": "string", "enum": ["hyper_pay"], "default": "hyper_pay" },
-          "callback": { "type": "string", "description": "App deep link after HyperPay", "example": "gizra://wallet-result" },
-          "payment_platform": { "type": "string", "enum": ["app", "web"], "default": "app" }
+          "amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "multipleOf": 0.01,
+            "description": "ILS, at most 2 decimal places",
+            "example": 50
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "hyper_pay"
+            ],
+            "default": "hyper_pay"
+          },
+          "callback": {
+            "type": "string",
+            "description": "App deep link after HyperPay",
+            "example": "gizra://wallet-result"
+          },
+          "payment_platform": {
+            "type": "string",
+            "enum": [
+              "app",
+              "web"
+            ],
+            "default": "app"
+          }
         }
       },
       "ConsumerWalletAddFundResponse": {
         "type": "object",
         "properties": {
-          "status": { "type": "boolean", "example": true },
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
           "redirect_link": {
             "type": "string",
-            "description": "Open in WebView; success hook credits wallet idempotently per wallet_payments row"
+            "description": "Open in WebView. The wallet is credited once, after the server verifies the payment with HYP"
           }
         }
       },
       "ConsumerWalletBonusesResponse": {
         "type": "object",
         "properties": {
-          "status": { "type": "boolean", "example": true },
+          "status": {
+            "type": "boolean",
+            "example": true
+          },
           "data": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "id": { "type": "string" },
-                "title": { "type": "string" },
-                "description": { "type": "string", "nullable": true },
-                "bonus_type": { "type": "string", "enum": ["percentage", "amount"] },
-                "bonus_amount": { "type": "number" },
-                "minimum_add_amount": { "type": "number" },
-                "maximum_bonus_amount": { "type": "number" },
-                "start_date": { "type": "string", "format": "date", "nullable": true },
-                "end_date": { "type": "string", "format": "date", "nullable": true }
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "bonus_type": {
+                  "type": "string",
+                  "enum": [
+                    "percentage",
+                    "amount"
+                  ]
+                },
+                "bonus_amount": {
+                  "type": "number"
+                },
+                "minimum_add_amount": {
+                  "type": "number"
+                },
+                "maximum_bonus_amount": {
+                  "type": "number"
+                },
+                "start_date": {
+                  "type": "string",
+                  "format": "date",
+                  "nullable": true
+                },
+                "end_date": {
+                  "type": "string",
+                  "format": "date",
+                  "nullable": true
+                }
               }
             }
+          }
+        }
+      },
+      "ConsumerNativeTopUpRequest": {
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "multipleOf": 0.01,
+            "description": "ILS, at most 2 decimal places",
+            "example": 50
+          }
+        }
+      },
+      "ConsumerNativeTopUpResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "payment_request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number",
+            "example": 50
+          },
+          "currency_code": {
+            "type": "string",
+            "example": "ILS"
+          },
+          "native_wallet_config": {
+            "type": "object",
+            "description": "Same object as order checkout",
+            "properties": {
+              "gateway": {
+                "type": "string",
+                "example": "hyp"
+              },
+              "gateway_merchant_id": {
+                "type": "string"
+              },
+              "google_merchant_id": {
+                "type": "string"
+              },
+              "google_pay_environment": {
+                "type": "string",
+                "enum": [
+                  "TEST",
+                  "PRODUCTION"
+                ]
+              },
+              "allowed_auth_methods": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "allowed_card_networks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ConsumerNativeTopUpPayRequest": {
+        "type": "object",
+        "required": [
+          "payment_request_id",
+          "wallet_type",
+          "wallet_token"
+        ],
+        "properties": {
+          "payment_request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "wallet_type": {
+            "type": "string",
+            "enum": [
+              "apple_pay",
+              "google_pay"
+            ]
+          },
+          "wallet_token": {
+            "type": "string",
+            "description": "Raw JSON string from the wallet SDK, unchanged. Apple Pay must include `paymentData`"
+          }
+        }
+      },
+      "ConsumerNativeTopUpPayResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "payment_request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payment_status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "unresolved",
+              "failed"
+            ]
+          }
+        }
+      },
+      "ConsumerGiftCodeRedeemRequest": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Not case-sensitive",
+            "example": "GIFT-7K2M9QXA"
+          }
+        }
+      },
+      "ConsumerGiftCodeRedeemResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string",
+            "example": "Gift code redeemed"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "number",
+                "example": 10
+              },
+              "credit_expires_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "wallet_balance": {
+                "type": "number",
+                "example": 35.5
+              },
+              "transaction_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        }
+      },
+      "ConsumerGiftCodeError": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": false
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "invalid_code",
+              "already_redeemed",
+              "usage_limit_reached",
+              "code_expired",
+              "not_eligible",
+              "too_many_attempts",
+              "wallet_disabled"
+            ]
+          },
+          "msg": {
+            "type": "string"
           }
         }
       }
@@ -106,20 +404,37 @@
       "get": {
         "summary": "Wallet transaction history",
         "description": "Paginated ledger for the authenticated customer. Filter with `type` maps to grouped `transaction_type` values (see `docs/FLUTTER_WALLET.md`). Includes **`credit_expired`** under `type=order` (promotional credit expired by background worker).",
-        "tags": ["Consumer Wallet"],
-        "security": [{ "bearerAuth": [] }],
+        "tags": [
+          "Consumer Wallet"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
-          { "$ref": "#/components/parameters/ConsumerAuthorizationHeader" },
+          {
+            "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
+          },
           {
             "name": "limit",
             "in": "query",
-            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 }
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            }
           },
           {
             "name": "offset",
             "in": "query",
             "description": "Page number (starts at 1)",
-            "schema": { "type": "integer", "minimum": 1, "default": 1 }
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
           },
           {
             "name": "type",
@@ -127,7 +442,14 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": ["order", "loyalty_point", "add_fund", "referrer", "CashBack"]
+              "enum": [
+                "order",
+                "loyalty_point",
+                "add_fund",
+                "referrer",
+                "CashBack",
+                "gift_code"
+              ]
             },
             "description": "`order` → order_place, order_refund, partial_payment, credit_expired"
           }
@@ -137,7 +459,9 @@
             "description": "History page",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ConsumerWalletTransactionsResponse" },
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerWalletTransactionsResponse"
+                },
                 "example": {
                   "status": true,
                   "total_size": 2,
@@ -179,7 +503,9 @@
             "description": "Invalid query",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
@@ -190,15 +516,27 @@
       "get": {
         "summary": "Active wallet top-up bonus rules",
         "description": "Marketing rules for HyperPay add-fund (percentage/amount bonus). Bonuses credit as non-expiring `top_up_bonus` buckets when add-fund succeeds.",
-        "tags": ["Consumer Wallet"],
-        "security": [{ "bearerAuth": [] }],
-        "parameters": [{ "$ref": "#/components/parameters/ConsumerAuthorizationHeader" }],
+        "tags": [
+          "Consumer Wallet"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Active bonuses",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ConsumerWalletBonusesResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerWalletBonusesResponse"
+                }
               }
             }
           }
@@ -208,15 +546,27 @@
     "/consumer/wallet/add-fund": {
       "post": {
         "summary": "Start HyperPay wallet top-up",
-        "description": "Creates `wallet_payments` + `payment_requests` (attribute `wallet_payments`). On successful Hyp callback, server credits `add_fund` **idempotently** (one ledger row per wallet payment id). Requires `digital_payment` and `customer_wallet_status`.",
-        "tags": ["Consumer Wallet"],
-        "security": [{ "bearerAuth": [] }],
-        "parameters": [{ "$ref": "#/components/parameters/ConsumerAuthorizationHeader" }],
+        "description": "Creates `wallet_payments` + `payment_requests` (attribute `wallet_payments`). After the server verifies the HYP callback (amount, currency, reference, owner), it marks the payment paid and credits `add_fund` in one transaction, **once per top-up**. Interrupted confirmations are retried in the background. Requires `digital_payment`, `customer_wallet_status` and `add_fund_status`; a payment already started is still credited if these are turned off later.",
+        "tags": [
+          "Consumer Wallet"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/ConsumerWalletAddFundRequest" }
+              "schema": {
+                "$ref": "#/components/schemas/ConsumerWalletAddFundRequest"
+              }
             }
           }
         },
@@ -225,18 +575,44 @@
             "description": "Open redirect_link",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ConsumerWalletAddFundResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerWalletAddFundResponse"
+                }
               }
             }
           },
           "403": {
-            "description": "Wallet or digital payment disabled",
+            "description": "Wallet, top-up or digital payment disabled, or invalid amount",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
                 "examples": {
-                  "digitalOff": { "value": { "status": false, "msg": "digital_payment_is_disable" } },
-                  "walletOff": { "value": { "status": false, "msg": "Customer wallet is disabled" } }
+                  "digitalOff": {
+                    "value": {
+                      "status": false,
+                      "msg": "digital_payment_is_disable"
+                    }
+                  },
+                  "walletOff": {
+                    "value": {
+                      "status": false,
+                      "msg": "Customer wallet is disabled"
+                    }
+                  },
+                  "topUpOff": {
+                    "value": {
+                      "status": false,
+                      "msg": "Wallet top-up is disabled"
+                    }
+                  },
+                  "tooManyDecimals": {
+                    "value": {
+                      "status": false,
+                      "msg": "\"amount\" must have at most 2 decimal places"
+                    }
+                  }
                 }
               }
             }
@@ -247,23 +623,32 @@
     "/consumer/loyalty-point/transfer": {
       "post": {
         "summary": "Convert loyalty points to wallet",
-        "description": "Debits `loyalty_point`, credits wallet (`transaction_type: loyalty_point`). Idempotent per request key derived from points + optional reference. Credits non-expiring personal buckets.",
-        "tags": ["Consumer Wallet"]
+        "description": "Deducts points and credits the wallet (`transaction_type: loyalty_point`) in one transaction. Send a unique `idempotency_key` (max 100 characters) per transfer so a retry is not converted twice; without it every request is a separate transfer. **203** insufficient points, **403** wallet disabled, **409** key reused with a different `point`.",
+        "tags": [
+          "Consumer Wallet"
+        ]
       }
     },
     "/consumer/order/place": {
       "post": {
-        "description": "Place a marketplace order (Figma checkout / legacy PHP parity). Default: line items loaded from server `carts` for the authenticated user or guest (`guest_id`). Buy-now: set `is_buy_now` true and send `cart` or `items`. Delivery requires `distance` plus either `delivery_address_id` (from GET /consumer/addresses) or inline `address`, `latitude`, `longitude`. Totals (tax, delivery, platform fee, tips) are calculated server-side. Prefer **POST /consumer/order/quote** for checkout UI. Triggers vendor FCM for Web Panel & POS.\n\n**Wallet checkout:** `payment_method: \"wallet\"` (registered users only). Server debits **spendable** balance (non-expired buckets) in the same transaction as order create; `payment_status` is `paid`. **Full wallet only** — entire order total must be covered; partial wallet + card is not supported yet. Duplicate debits are prevented server-side per order id.",
+        "description": "Place a marketplace order (Figma checkout / legacy PHP parity). Default: line items loaded from server `carts` for the authenticated user or guest (`guest_id`). Buy-now: set `is_buy_now` true and send `cart` or `items`. Delivery requires `distance` plus either `delivery_address_id` (from GET /consumer/addresses) or inline `address`, `latitude`, `longitude`. Totals (tax, delivery, platform fee, tips) are calculated server-side. Prefer **POST /consumer/order/quote** for checkout UI. Triggers vendor FCM for Web Panel & POS.\n\n**Wallet checkout:** `payment_method: \"wallet\"` (registered users only; guests get **401** `Login required to pay with wallet`, on quote as well). Server debits **spendable** balance (non-expired buckets) in the same transaction as order create; `payment_status` is `paid`. **Full wallet only** — entire order total must be covered; split payment is not supported and `partial_payment: true` is rejected with **400**. Duplicate debits are prevented server-side per order id.",
         "responses": {
           "203": {
             "description": "Insufficient wallet balance (wallet payment only)",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
                 "example": {
                   "status": false,
                   "msg": "Insufficient wallet balance",
-                  "errors": [{ "code": "order_amount", "message": "Insufficient wallet balance" }]
+                  "errors": [
+                    {
+                      "code": "order_amount",
+                      "message": "Insufficient wallet balance"
+                    }
+                  ]
                 }
               }
             }
@@ -273,13 +658,15 @@
     },
     "/consumer/order/cancel": {
       "put": {
-        "description": "Cancel order while status is pending, failed, or already canceled. Sets canceled_by=customer and emits realtime order_status_changed. Legacy PHP: PUT customer/order/cancel.\n\n**Wallet refund:** If `wallet_add_refund` is enabled and order was paid, credits wallet (`order_refund`) **once per order** (idempotent). Restores promotional expiry/source from original wallet debit buckets when available.",
+        "description": "Cancel order while status is pending, failed, or already canceled. Sets canceled_by=customer and emits realtime order_status_changed. Legacy PHP: PUT customer/order/cancel.\n\n**Wallet refund:** If `wallet_add_refund` is enabled, the amount **paid from the wallet** is credited back (`order_refund`) **once per order**, in the same transaction as the cancellation. Card payments are not credited to the wallet. Promotional credit keeps its original expiry. The same refund runs for restaurant, driver, POS and admin cancellations. **409** if the order changed while the request was running.",
         "responses": {
           "200": {
             "description": "Order canceled (optional wallet refund message)",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ConsumerOrderCancelResponse" },
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerOrderCancelResponse"
+                },
                 "examples": {
                   "plain": {
                     "value": {
@@ -295,6 +682,268 @@
                       "message": "Order canceled successfully and refunded to wallet"
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/consumer/wallet/native-top-up": {
+      "post": {
+        "summary": "Start an Apple Pay / Google Pay top-up",
+        "description": "Creates a pending top-up. Nothing is charged. Requires `HYP_NATIVE_WALLET_CHECKOUT=1` plus `digital_payment`, `wallet_status` and `add_fund_status`.",
+        "tags": [
+          "Consumer Wallet"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumerNativeTopUpRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Show the Apple Pay / Google Pay sheet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerNativeTopUpResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid amount, or top-up disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/consumer/wallet/native-top-up/pay": {
+      "post": {
+        "summary": "Charge a top-up with an Apple Pay / Google Pay token",
+        "description": "Charges through HYP and, after checking amount, currency, reference and customer, credits the wallet **once** in one transaction. On **202** (`unresolved`) never charge again: poll `GET /consumer/order/payment-status`. On **402** the card was not charged; retry with a new token and a new `Idempotency-Key`.",
+        "tags": [
+          "Consumer Wallet"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "One UUID per attempt; reuse it only to repeat the same attempt"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumerNativeTopUpPayRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Credited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerNativeTopUpPayResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Outcome not known yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerNativeTopUpPayResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Token is not valid JSON, or this payment is not a top-up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Declined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerNativeTopUpPayResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid input, top-up disabled, or another customer's payment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Payment not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A charge is already running, or the token was used for another payment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/consumer/wallet/gift-codes/redeem": {
+      "post": {
+        "summary": "Redeem a gift code",
+        "description": "Credits the wallet once per customer (`transaction_type: gift_code`). If the response is lost, retry: **409** `already_redeemed` means the credit was added.",
+        "tags": [
+          "Consumer Wallet"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumerGiftCodeRedeemRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Credited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerGiftCodeRedeemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`code_expired`, `not_eligible` or `wallet_disabled`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerGiftCodeError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`invalid_code`: unknown or disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerGiftCodeError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`already_redeemed` or `usage_limit_reached`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerGiftCodeError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_attempts`: 10 invalid codes within 10 minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerGiftCodeError"
                 }
               }
             }

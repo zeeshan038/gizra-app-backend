@@ -459,9 +459,16 @@ export async function expireWalletCreditBucket(
   bucketId: bigint,
   now: Date
 ): Promise<boolean> {
-  const bucket = await tx.wallet_credit_buckets.findUnique({
+  const owner = await tx.wallet_credit_buckets.findUnique({
     where: { id: bucketId },
+    select: { user_id: true },
   });
+  if (!owner) return false;
+  const userId = Number(owner.user_id);
+
+  // Checkout holds this same lock while spending, so read the bucket only after acquiring it.
+  await lockCustomerWalletUser(tx, userId);
+  const bucket = await tx.wallet_credit_buckets.findUnique({ where: { id: bucketId } });
   if (!bucket) return false;
   if (bucket.expires_at == null) return false;
   if (bucket.expires_at.getTime() > now.getTime()) return false;
@@ -469,12 +476,10 @@ export async function expireWalletCreditBucket(
   const remainingMilli = toMilli(bucket.remaining_amount);
   if (remainingMilli <= 0n) return false;
 
-  const userId = Number(bucket.user_id);
   const idempotencyKey = ledgerIdempotencyKey('expire', WALLET_TX_CREDIT_EXPIRED, String(bucketId));
   const replay = await findIdempotentLedgerTx(tx, idempotencyKey);
   if (replay) return false;
 
-  await lockCustomerWalletUser(tx, userId);
   let balanceMilli = await loadUserBalanceMilli(tx, userId);
   if (balanceMilli < remainingMilli) {
     throw new CustomerWalletError('Wallet balance/bucket mismatch', 'reconciliation_mismatch');

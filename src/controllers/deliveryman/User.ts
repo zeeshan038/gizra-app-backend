@@ -1,3 +1,4 @@
+import { getJwtSecret } from '../../utils/config/jwtSecret';
 import { Request, Response } from 'express';
 import prisma from '../../config/database';
 import bcrypt from 'bcrypt';
@@ -45,8 +46,6 @@ import {
   otpTestingFields,
   treatOtpDeliveryAsSuccess,
 } from '../../utils/otp/otpTestingResponse';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret_here';
 
 type ResetIdentityBody = {
   field_type: 'email' | 'phone';
@@ -240,7 +239,7 @@ async function issueDeliveryManLoginSession(driver: DeliveryManRecord, res: Resp
 
   const token = jwt.sign(
     { id: driver.id.toString(), phone: driver.phone, role: 'delivery_man' },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: '30d' }
   );
 

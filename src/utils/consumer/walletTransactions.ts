@@ -236,4 +236,5 @@ export const WALLET_TX_TYPE_FILTERS: Record<string, string[]> = {
   add_fund: ['add_fund'],
   referrer: ['referrer'],
   CashBack: ['CashBack'],
+  gift_code: ['gift_code'],
 };

@@ -62,7 +62,8 @@ export async function validatePaymentForEmbedAccess(params: {
 }
 
 async function restaurantIdForPayment(payment: PaymentRequestRow): Promise<number | null> {
-  if (!payment.attribute_id) return null;
+  // Other attributes (e.g. wallet_payments) hold ids that are not order ids.
+  if (payment.attribute !== 'order' || !payment.attribute_id) return null;
   try {
     const order = await prisma.orders.findUnique({
       where: { id: BigInt(payment.attribute_id) },

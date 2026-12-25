@@ -1,6 +1,12 @@
-import { orders } from '@prisma/client';
+import { orders, Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
 import { emitOrderStatusRealtime } from '../../../sockets/orderRealtime';
+import {
+  lockOrderForStatusChange,
+  OrderStatusConflictError,
+  refundCanceledOrderToWallet,
+} from '../../customerWallet/orderRefund';
+import { ORDER_SETTLEMENT_TX_OPTIONS } from '../../order/createOrderTransaction';
 import { notifyPosOfOrderChange } from '../webhook/publisher';
 
 export class PosOrderActionError extends Error {
@@ -8,6 +14,21 @@ export class PosOrderActionError extends Error {
   constructor(statusCode: number, message: string) {
     super(message);
     this.statusCode = statusCode;
+  }
+}
+
+/** Applies a status change under the order lock; a cancellation also returns wallet money. */
+async function updateOrderLocked(order: orders, data: Prisma.ordersUpdateInput): Promise<orders> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await lockOrderForStatusChange(tx, order, String(data.order_status));
+      const row = await tx.orders.update({ where: { id: order.id }, data });
+      if (row.order_status === 'canceled') await refundCanceledOrderToWallet(tx, row);
+      return row;
+    }, ORDER_SETTLEMENT_TX_OPTIONS);
+  } catch (e) {
+    if (e instanceof OrderStatusConflictError) throw new PosOrderActionError(e.statusCode, e.message);
+    throw e;
   }
 }
 
@@ -49,10 +70,7 @@ export async function acceptOrderViaPos(order: orders): Promise<orders> {
     updateData.zone_id = Number(restaurantZone.zone_id);
   }
 
-  const updated = await prisma.orders.update({
-    where: { id: order.id },
-    data: updateData,
-  });
+  const updated = await updateOrderLocked(order, updateData);
 
   emitOrderStatusRealtime(updated);
   void notifyPosOfOrderChange(updated, previousStatus);
@@ -78,15 +96,12 @@ export async function rejectOrderViaPos(
 
   const previousStatus = String(order.order_status);
   const now = new Date();
-  const updated = await prisma.orders.update({
-    where: { id: order.id },
-    data: {
-      order_status: 'canceled',
-      canceled: now,
-      canceled_by: 'restaurant',
-      cancellation_reason: cancellationReason?.trim() || 'Rejected via POS',
-      updated_at: now,
-    },
+  const updated = await updateOrderLocked(order, {
+    order_status: 'canceled',
+    canceled: now,
+    canceled_by: 'restaurant',
+    cancellation_reason: cancellationReason?.trim() || 'Rejected via POS',
+    updated_at: now,
   });
 
   emitOrderStatusRealtime(updated);
@@ -136,10 +151,7 @@ export async function markOrderReadyViaPos(order: orders): Promise<orders> {
     updateData.zone_id = Number(restaurantZone.zone_id);
   }
 
-  const updated = await prisma.orders.update({
-    where: { id: order.id },
-    data: updateData,
-  });
+  const updated = await updateOrderLocked(order, updateData);
 
   emitOrderStatusRealtime(updated);
   void notifyPosOfOrderChange(updated, previousStatus);

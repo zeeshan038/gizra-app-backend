@@ -1,11 +1,10 @@
+import { getJwtSecret } from '../utils/config/jwtSecret';
 import jwt from 'jsonwebtoken';
 import prisma from '../config/database';
 import { getDeliveryManFcmTopics } from '../utils/deliveryman/pushTopics';
 import type { SocketActor, SocketJwtPayload } from '../types/sockets/auth';
 
 export type { SocketActor } from '../types/sockets/auth';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret_here';
 
 async function authenticateVendor(
   token: string,
@@ -37,7 +36,7 @@ export async function authenticateSocketToken(token: string): Promise<SocketActo
 
   let decoded: SocketJwtPayload;
   try {
-    decoded = jwt.verify(token.trim(), JWT_SECRET) as SocketJwtPayload;
+    decoded = jwt.verify(token.trim(), getJwtSecret()) as SocketJwtPayload;
   } catch {
     return null;
   }

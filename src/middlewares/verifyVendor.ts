@@ -1,3 +1,4 @@
+import { getJwtSecret } from "../utils/config/jwtSecret";
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import prisma from "../config/database";
@@ -14,7 +15,7 @@ export const verifyVendor = async (req: Request, res: Response, next: NextFuncti
 
       const decoded: any = jwt.verify(
         token,
-        process.env.JWT_SECRET || "your_jwt_secret_here"
+        getJwtSecret()
       );
 
       const vendorId = decoded.id || decoded._id;

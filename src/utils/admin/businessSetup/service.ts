@@ -517,8 +517,7 @@ export async function updateBusinessTab(body: Record<string, any>) {
     additional_charge_status: flag01(rules.additional_charge_status ?? body.additional_charge_status),
     additional_charge_name: rules.additional_charge_name ?? body.additional_charge_name,
     additional_charge: rules.additional_charge ?? body.additional_charge,
-    partial_payment_status: flag01(rules.partial_payment_status ?? body.partial_payment_status),
-    partial_payment_method: rules.partial_payment_method ?? body.partial_payment_method,
+    partial_payment_status: 0, // Not supported; full wallet or full card only.
     guest_checkout_status: flag01(rules.guest_checkout_status ?? body.guest_checkout_status),
     country_picker_status: flag01(rules.country_picker_status ?? body.country_picker_status),
     tax: rules.tax ?? body.tax,

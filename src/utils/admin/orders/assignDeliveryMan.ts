@@ -1,3 +1,4 @@
+import { lockOrderForStatusChange } from '../../customerWallet/orderRefund';
 import prisma from '../../../config/database';
 import { emitOrderStatusRealtime } from '../../../sockets/orderRealtime';
 import { ORDER_SETTLEMENT_TX_OPTIONS } from '../../order/createOrderTransaction';
@@ -130,6 +131,7 @@ export async function assignAdminOrderDeliveryMan(
       : order.order_status;
 
   const updatedOrder = await prisma.$transaction(async (tx) => {
+    await lockOrderForStatusChange(tx, order, nextStatus);
     const { assertCourierNotWeeklyTargetLocked } = await import(
       '../../deliveryman/weeklyTarget/restrictions'
     );

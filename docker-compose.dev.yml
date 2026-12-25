@@ -18,7 +18,7 @@ services:
       - GIZRA_DATABASE_URL_INTERNAL=${GIZRA_DATABASE_URL_INTERNAL:?Run npm run deploy:dev}
       - DATABASE_URL=${GIZRA_DATABASE_URL_INTERNAL}
       - REDIS_URL=redis://redis:6379
-      - JWT_SECRET=${JWT_SECRET:-your_jwt_secret_here}
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in .env to the value currently in use}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     healthcheck:
       test:

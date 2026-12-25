@@ -208,6 +208,7 @@ export async function adminResolveNativeWalletAttempt(req: Request, res: Respons
   }
   const resolution = String(req.body?.resolution ?? '').trim();
   const adminId = req.user?.id != null ? String(req.user.id) : 'admin';
+  const isSuperAdmin = String(req.user?.role_id ?? '').trim() === '1';
   const detail = req.body?.detail != null ? String(req.body.detail) : undefined;
   const { adminResolveNativeWalletAttempt: resolveAttempt } = await import(
     '../../utils/payment/hypNativeWalletAdminReconcile'
@@ -216,12 +217,13 @@ export async function adminResolveNativeWalletAttempt(req: Request, res: Respons
   const attemptId = BigInt(attemptIdRaw);
   const result =
     resolution === 'no_charge'
-      ? await resolveAttempt({ attemptId, resolution: 'no_charge', adminId, detail })
+      ? await resolveAttempt({ attemptId, resolution: 'no_charge', adminId, isSuperAdmin, detail })
       : resolution === 'confirm_paid'
         ? await resolveAttempt({
             attemptId,
             resolution: 'confirm_paid',
             adminId,
+            isSuperAdmin,
             hypTransactionId: String(req.body?.hyp_transaction_id ?? '').trim(),
             detail,
           })

@@ -8,11 +8,18 @@ const HYP_UNKNOWN_ISRAELI_ID = '000000000';
 
 export class HyperPaySoftWalletError extends Error {
   readonly code: 'timeout' | 'network' | 'invalid_response';
+  /** The connection was never made, so HYP cannot have charged the card. */
+  readonly neverSent: boolean;
 
-  constructor(message: string, code: 'timeout' | 'network' | 'invalid_response') {
+  constructor(
+    message: string,
+    code: 'timeout' | 'network' | 'invalid_response',
+    neverSent = false
+  ) {
     super(message);
     this.name = 'HyperPaySoftWalletError';
     this.code = code;
+    this.neverSent = neverSent;
   }
 }
 
@@ -78,7 +85,8 @@ export async function hyperPaySoftWalletCharge(
       (e.name === 'TimeoutError' || e.name === 'AbortError' || msg.toLowerCase().includes('timeout'));
     throw new HyperPaySoftWalletError(
       timeout ? 'HyperPay Soft wallet request timed out' : `HyperPay Soft wallet network error: ${msg}`,
-      timeout ? 'timeout' : 'network'
+      timeout ? 'timeout' : 'network',
+      ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'].includes((e as any)?.cause?.code)
     );
   }
   const text = await response.text();

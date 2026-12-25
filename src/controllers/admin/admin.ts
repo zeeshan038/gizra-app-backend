@@ -1,3 +1,4 @@
+import { getJwtSecret } from '../../utils/config/jwtSecret';
 import { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
@@ -49,7 +50,7 @@ export const login = async (req: Request, res: Response): Promise<any> => {
         // 4. Generate JWT
         const token = jwt.sign(
             { id: admin.id.toString(), email: admin.email, role_id: admin.role_id?.toString() },
-            process.env.JWT_SECRET || 'your_jwt_secret_here',
+            getJwtSecret(),
             { expiresIn: '30d' }
         );
 

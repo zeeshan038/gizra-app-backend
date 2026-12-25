@@ -1,3 +1,4 @@
+import { getJwtSecret } from '../../utils/config/jwtSecret';
 import { Request, Response } from 'express';
 import prisma from '../../config/database';
 import bcrypt from 'bcrypt';
@@ -114,8 +115,6 @@ function formatRestaurantPublic(restaurant: Record<string, unknown>) {
   return formatted;
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret_here';
-
 type VendorRecord = NonNullable<Awaited<ReturnType<typeof prisma.vendors.findFirst>>>;
 
 async function issueVendorLoginSession(vendor: VendorRecord, res: Response): Promise<any> {
@@ -139,7 +138,7 @@ async function issueVendorLoginSession(vendor: VendorRecord, res: Response): Pro
     });
   }
 
-  const tokenData = await genrateToken(vendor, restaurant, JWT_SECRET);
+  const tokenData = await genrateToken(vendor, restaurant, getJwtSecret());
 
   if (restaurant?.restaurant_model === 'none' || restaurant?.restaurant_model === 'unsubscribed') {
     return res.status(200).json({

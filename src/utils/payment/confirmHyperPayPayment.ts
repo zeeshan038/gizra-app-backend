@@ -13,13 +13,25 @@ import {
   validateHyperPayCallbackBinding,
 } from './hypPaymentValidation';
 import { HypPaymentCommitError, runAtomicVerifiedOrderPayment } from './hypAtomicPaymentCommit';
+import {
+  recordWalletTopUpManualReview,
+  runAtomicVerifiedWalletTopUp,
+  WALLET_TOP_UP_ATTRIBUTE,
+  WalletTopUpMismatchError,
+} from './hypWalletTopUpCommit';
 
 export type ConfirmHyperPayInput = {
   paymentRequestId: string;
   hypParams: Record<string, unknown>;
-  source: 'notify' | 'success' | 'reconcile' | 'recovery';
+  /**
+   * `native_wallet`: a validated Soft API response our server received directly from HYP.
+   * Never use it for data a client sent; the reconciler trusts these events.
+   */
+  source: 'notify' | 'success' | 'reconcile' | 'recovery' | 'native_wallet';
   /** Test hook — skip live VERIFY. */
   skipGatewayVerify?: boolean;
+  /** Terminal the charge was made on, when it is not the hosted checkout terminal. */
+  expectedMasof?: string;
 };
 
 export type ConfirmHyperPayResult =
@@ -40,6 +52,41 @@ async function resolveLinkedOrderId(payment: PaymentRequestRow): Promise<bigint 
     return BigInt(payment.attribute_id);
   }
   return null;
+}
+
+/** Runs after callback binding and gateway VERIFY have both passed. */
+async function confirmWalletTopUp(
+  payment: PaymentRequestRow,
+  hypParams: Record<string, unknown>,
+  auditFingerprint: string
+): Promise<ConfirmHyperPayResult> {
+  const hypTransactionId = String(hypParams.Id);
+  try {
+    const commit = await runAtomicVerifiedWalletTopUp({
+      paymentRequestId: payment.id,
+      hypTransactionId,
+      gatewaySign: hypParams.Sign != null ? String(hypParams.Sign) : null,
+      gatewayAmount: Number(hypParams.Amount),
+    });
+    await markHypPaymentEventProcessed(auditFingerprint);
+    return {
+      ok: true,
+      status: 'paid',
+      orderId: null,
+      paymentRequestId: payment.id,
+      alreadyProcessed: commit.alreadyProcessed,
+      duplicateCharge: commit.duplicateSuccessfulCharge || undefined,
+    };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    hyperPayLog('confirm_wallet_top_up_failed', { payment_id: payment.id, error: message });
+    if (e instanceof WalletTopUpMismatchError) {
+      await recordWalletTopUpManualReview(payment, hypTransactionId, message);
+      return { ok: false, httpStatus: 400, message, paymentRequestId: payment.id };
+    }
+    // Nothing was committed; the reconciliation worker retries from the stored callback.
+    return { ok: false, httpStatus: 500, message, paymentRequestId: payment.id };
+  }
 }
 
 export async function confirmAndCompleteHyperPayPayment(
@@ -106,7 +153,9 @@ export async function confirmAndCompleteHyperPayPayment(
     };
   }
 
-  const binding = validateHyperPayCallbackBinding(payment, input.hypParams);
+  const binding = validateHyperPayCallbackBinding(payment, input.hypParams, {
+    expectedMasof: input.expectedMasof,
+  });
   if (!binding.ok) {
     hyperPayLog('confirm_validation_failed', {
       payment_id: paymentId,
@@ -149,6 +198,10 @@ export async function confirmAndCompleteHyperPayPayment(
       paymentRequestId: paymentId,
       message: 'Awaiting gateway verification',
     };
+  }
+
+  if (payment.attribute === WALLET_TOP_UP_ATTRIBUTE) {
+    return confirmWalletTopUp(payment, input.hypParams, auditFingerprint);
   }
 
   if (payment.attribute !== 'order' || !payment.attribute_id) {

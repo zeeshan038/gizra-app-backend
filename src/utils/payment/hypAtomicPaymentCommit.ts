@@ -61,7 +61,7 @@ async function advisoryLockPaymentAndOrder(
   }
 }
 
-async function lockPaymentRow(
+export async function lockPaymentRow(
   tx: Prisma.TransactionClient,
   paymentRequestId: string
 ): Promise<PaymentRequestRow | null> {
@@ -79,7 +79,7 @@ async function lockOrderRow(tx: Prisma.TransactionClient, orderId: bigint) {
   return rows[0] ?? null;
 }
 
-async function recordFinancialException(
+export async function recordFinancialException(
   tx: Prisma.TransactionClient,
   input: {
     orderId: bigint;
@@ -113,7 +113,7 @@ async function recordFinancialException(
   `;
 }
 
-async function markPaymentPaidInTx(
+export async function markPaymentPaidInTx(
   tx: Prisma.TransactionClient,
   paymentRequestId: string,
   hypTransactionId: string,

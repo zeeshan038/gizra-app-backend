@@ -809,6 +809,11 @@ export async function executePlaceOrder(params: {
     deferPostCommitSideEffects = false,
   } = params;
 
+  // Guests have no wallet to debit, so this must never reach order creation.
+  if (isGuest && payload.payment_method === 'wallet') {
+    throw new PlaceOrderError('Login required to pay with wallet', 401, 'payment_method');
+  }
+
   if (payload.payment_request_id) {
     if (payload.payment_method !== 'digital_payment') {
       throw new PlaceOrderError(
