@@ -154,6 +154,33 @@ async function main() {
     bal = await loadBalances(restaurantId);
     assertOk('manual bonus', bal.available === 5, JSON.stringify(bal));
 
+    const replay = await grantManualBonusCredits({
+      restaurantId,
+      amount: 3,
+      idempotencyKey: bonusKey,
+      adminId: 1,
+    });
+    bal = await loadBalances(restaurantId);
+    assertOk('manual bonus replay adds nothing', replay.idempotentReplay === true && bal.available === 5);
+    let conflict = '';
+    try {
+      await grantManualBonusCredits({ restaurantId, amount: 4, idempotencyKey: bonusKey, adminId: 1 });
+    } catch (e) {
+      conflict = e instanceof PromoStudioCreditError ? e.code : String(e);
+    }
+    assertOk('same key with another amount rejected', conflict === 'IDEMPOTENCY_CONFLICT', conflict);
+    const bonusRow = await prisma.restaurant_ad_credit_transactions.findUnique({
+      where: { idempotency_key: bonusKey },
+    });
+    assertOk(
+      'ledger records admin and amount',
+      bonusRow?.kind === 'manual_bonus' && Number(bonusRow.created_by_id) === 1 && bonusRow.amount === 3
+    );
+    const owed = await prisma.promo_studio_package_purchases.count({
+      where: { restaurant_id: BigInt(restaurantId) },
+    });
+    assertOk('manual bonus creates no purchase, VAT or settlement debt', owed === 0);
+
     const ref = `campaign:${TAG}:${crypto.randomUUID()}`;
     const reserveKey = `reserve:${ref}`;
     const r1 = await reserveAdvertisingCredit({

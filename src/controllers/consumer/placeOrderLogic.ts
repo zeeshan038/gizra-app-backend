@@ -240,7 +240,7 @@ function buildPlaceOrderPricing(params: {
   };
 }
 
-function productDiscountAmount(
+export function productDiscountAmount(
   food: { discount: unknown; discount_type: string },
   unitPrice: number
 ): number {

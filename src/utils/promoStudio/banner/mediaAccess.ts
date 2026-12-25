@@ -1,5 +1,6 @@
 import prisma from '../../../config/database';
 import { normalizeStoredMedia, publicFoodMediaUrl, publicMediaUrl } from '../../mediaStorage';
+import { resolveBannerLanguage, sponsoredLabel } from '../bannerLanguage';
 import { PromoStudioBannerError } from '../errors';
 import { PROMO_FETCH_IMAGE_MAX_BYTES, promoStudioRestaurantPrefix } from './constants';
 
@@ -62,7 +63,12 @@ export function assertRestaurantOwnsStoredMediaPath(
     if (path.startsWith(vendorPrefix)) return;
   }
 
-  if (path.startsWith('product/') || !path.includes('/')) {
+  // Menu photos: legacy uploads, and photos made by the menu's own AI image tool.
+  if (
+    path.startsWith('product/') ||
+    path.startsWith('vendor/ai/foods/') ||
+    !path.includes('/')
+  ) {
     return;
   }
 
@@ -136,8 +142,8 @@ export async function fetchImageBufferWithLimits(
   }
 }
 
-export function sponsoredLabelForHeadline(headline: string): string {
-  return containsHebrew(headline) ? 'ממומן' : 'Sponsored';
+export function sponsoredLabelForHeadline(headline: string, language?: string | null): string {
+  return sponsoredLabel(resolveBannerLanguage(language, headline));
 }
 
 export function xmlEscape(text: string): string {

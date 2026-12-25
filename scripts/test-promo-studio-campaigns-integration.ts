@@ -14,8 +14,8 @@ import {
   getVendorCampaign,
   rejectAdminCampaign,
   submitVendorCampaign,
-  updateVendorDraftCampaign,
 } from '../src/utils/promoStudio/campaignService';
+import { updateDraftCampaignText } from '../src/utils/promoStudio/banner/bannerGenerationService';
 import { upsertBusinessSettings } from '../src/utils/admin/businessSetup/store';
 
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
@@ -77,6 +77,7 @@ async function cleanupCampaignData(campaignId: number) {
 
 async function cleanupRestaurant(restaurantId: number) {
   await prisma.promo_studio_campaigns.deleteMany({ where: { restaurant_id: BigInt(restaurantId) } });
+  await prisma.food.deleteMany({ where: { restaurant_id: restaurantId } });
   const restaurant = await prisma.restaurants.findUnique({
     where: { id: BigInt(restaurantId) },
     select: { vendor_id: true },
@@ -100,6 +101,7 @@ async function main() {
 
   const { restaurantId } = await createFixtureRestaurant();
   await grantFreeTrialForRestaurant(restaurantId);
+  const product = await prisma.food.create({ data: { name: TAG, price: 10, restaurant_id: restaurantId, status: true } });
 
   let campaignId = 0;
   try {
@@ -112,15 +114,22 @@ async function main() {
     await prisma.promo_studio_campaigns.update({
       where: { id: BigInt(campaignId) },
       data: {
+        menu_food_id: product.id,
         dish_image: `promo-studio/restaurants/${restaurantId}/campaigns/${campaignId}/dish/test.jpg`,
         banner_image: `promo-studio/restaurants/${restaurantId}/campaigns/${campaignId}/banners/test.jpg`,
       },
     });
 
-    await updateVendorDraftCampaign({
+    await updateDraftCampaignText({
       restaurantId,
       campaignId,
-      headline: 'Updated headline',
+      patch: { headline: 'Updated headline' },
+    });
+    const redrawn = await getVendorCampaign(restaurantId, campaignId);
+    assertOk('draft banner without background is dropped on text change', redrawn.banner_image === null);
+    await prisma.promo_studio_campaigns.update({
+      where: { id: BigInt(campaignId) },
+      data: { banner_image: `promo-studio/restaurants/${restaurantId}/campaigns/${campaignId}/banners/test.jpg` },
     });
     const updated = await getVendorCampaign(restaurantId, campaignId);
     assertOk('draft updated', updated.headline === 'Updated headline');
@@ -175,6 +184,7 @@ async function main() {
     await prisma.promo_studio_campaigns.update({
       where: { id: BigInt(draft2.id) },
       data: {
+        menu_food_id: product.id,
         dish_image: `promo-studio/restaurants/${restaurantId}/campaigns/${draft2.id}/dish/test.jpg`,
         banner_image: `promo-studio/restaurants/${restaurantId}/campaigns/${draft2.id}/banners/test.jpg`,
       },

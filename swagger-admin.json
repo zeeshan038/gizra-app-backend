@@ -13257,11 +13257,136 @@
           }
         }
       },
+      "PromoStudioProductDiscount": {
+        "type": "object",
+        "nullable": true,
+        "description": "Live menu product discount (same calculation as checkout). Null when there is none.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "percent",
+              "amount"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "example": 20
+          },
+          "original_price": {
+            "type": "number",
+            "example": 50
+          },
+          "discounted_price": {
+            "type": "number",
+            "example": 40
+          }
+        }
+      },
+      "PromoStudioBannerLanguage": {
+        "type": "string",
+        "enum": [
+          "en",
+          "he",
+          "ur"
+        ]
+      },
+      "PromoStudioDraftText": {
+        "type": "object",
+        "properties": {
+          "headline": {
+            "type": "string",
+            "maxLength": 35
+          },
+          "supporting_text": {
+            "type": "string",
+            "maxLength": 60,
+            "nullable": true
+          },
+          "footer_text": {
+            "type": "string",
+            "maxLength": 40,
+            "nullable": true
+          },
+          "language": {
+            "$ref": "#/components/schemas/PromoStudioBannerLanguage"
+          }
+        }
+      },
       "PromoStudioCampaign": {
         "type": "object",
         "properties": {
           "id": {
             "type": "integer"
+          },
+          "product_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Promoted menu product (stored as menu_food_id)"
+          },
+          "product": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string",
+                "nullable": true
+              },
+              "image_full_url": {
+                "type": "string",
+                "nullable": true
+              },
+              "price": {
+                "type": "number"
+              },
+              "is_available": {
+                "type": "boolean"
+              }
+            }
+          },
+          "discount": {
+            "$ref": "#/components/schemas/PromoStudioProductDiscount"
+          },
+          "discount_status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "valid",
+              "stale"
+            ],
+            "description": "stale: the banner advertises a discount that no longer matches the product, so customers do not see it"
+          },
+          "supporting_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "footer_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "he",
+              "ur"
+            ],
+            "nullable": true
+          },
+          "banner_source": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "upload"
+            ],
+            "nullable": true,
+            "description": "Null for campaigns created before product banners"
+          },
+          "banner_mentions_discount": {
+            "type": "boolean"
           },
           "restaurant_id": {
             "type": "integer"
@@ -13503,6 +13628,34 @@
           },
           "is_pinned": {
             "type": "boolean"
+          },
+          "product_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "description": "Open this product. Null: open the restaurant."
+          },
+          "product_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "supporting_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "footer_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "language": {
+            "$ref": "#/components/schemas/PromoStudioBannerLanguage"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/PromoStudioProductDiscount"
+          },
+          "discount_in_banner": {
+            "type": "boolean",
+            "description": "True: the artwork already shows the discount, do not draw a badge"
           }
         }
       },
@@ -42464,6 +42617,9 @@
               }
             }
           },
+          "409": {
+            "description": "Product unavailable or its advertised discount changed; credit is not consumed"
+          },
           "500": {
             "description": "Internal Server Error - Something went wrong on the server",
             "content": {
@@ -43153,7 +43309,7 @@
     },
     "/admin/promo-studio/credits/bonus": {
       "post": {
-        "description": "",
+        "description": "Free credits: no VAT and no settlement deduction.",
         "parameters": [
           {
             "name": "authorization",
@@ -43199,7 +43355,7 @@
             }
           },
           "400": {
-            "description": "Bad Request",
+            "description": "Invalid input",
             "content": {
               "application/json": {
                 "schema": {
@@ -43241,7 +43397,7 @@
             }
           },
           "404": {
-            "description": "Not Found - The requested resource could not be found",
+            "description": "Restaurant not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -43253,6 +43409,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Idempotency key already used for a different grant"
           },
           "500": {
             "description": "Internal Server Error - Something went wrong on the server",
@@ -43277,7 +43436,45 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "restaurant_id",
+                  "amount",
+                  "idempotency_key",
+                  "note"
+                ],
+                "properties": {
+                  "restaurant_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "idempotency_key": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 191
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "Reason; also visible to the restaurant"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/admin/promo-studio/packages": {

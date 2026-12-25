@@ -3,13 +3,18 @@ import { getVendorContext } from '../../utils/vendor/context';
 import { sendApiError, joiFirstMessage } from '../../utils/apiErrorResponse';
 import { getRestaurantAdCreditSnapshot } from '../../utils/promoStudio/creditsRead';
 import { PROMO_STUDIO_CREDIT_RESERVE_AMOUNT } from '../../utils/promoStudio/constants';
+import {
+  PROMO_BANNER_LANGUAGES,
+  PROMO_FOOTER_TEXT_MAX,
+  PROMO_HEADLINE_MAX,
+  PROMO_SUPPORTING_TEXT_MAX,
+} from '../../utils/promoStudio/bannerLanguage';
 import { getPromoStudioSettings } from '../../utils/promoStudio/settings';
 import {
   createVendorDraftCampaign,
   getVendorCampaign,
   listVendorCampaigns,
   submitVendorCampaign,
-  updateVendorDraftCampaign,
 } from '../../utils/promoStudio/campaignService';
 import { sendPromoStudioBannerError, sendPromoStudioCampaignError } from '../../utils/promoStudio/promoStudioHttp';
 import { publishAdminPromoStudioCampaignSubmitted } from '../../sockets/publish';
@@ -19,9 +24,12 @@ import {
   listRestaurantDishPhotos,
   setDraftCampaignDishFromFood,
   setDraftCampaignDishUpload,
+  setDraftCampaignBannerUpload,
   updateDraftCampaignHeadline,
+  updateDraftCampaignText,
 } from '../../utils/promoStudio/banner/bannerGenerationService';
 import {
+  vendorPromoStudioBannerUploadSchema,
   vendorPromoStudioDeleteBodySchema,
   vendorPromoStudioDraftBodySchema,
   vendorPromoStudioDraftPatchSchema,
@@ -66,6 +74,9 @@ export const postVendorPromoStudioCampaign = async (req: Request, res: Response)
     const campaign = await createVendorDraftCampaign({
       restaurantId: ctx.restaurantId,
       headline: validated.value.headline,
+      supporting_text: validated.value.supporting_text,
+      footer_text: validated.value.footer_text,
+      language: validated.value.language,
     });
     return res.status(201).json({ status: true, msg: 'Draft campaign created', data: campaign });
   } catch (e) {
@@ -89,15 +100,18 @@ export const patchVendorPromoStudioCampaign = async (req: Request, res: Response
   }
 
   try {
-    const campaign = await updateVendorDraftCampaign({
+    const patch = { ...validated.value };
+    for (const key of ['supporting_text', 'footer_text'] as const) {
+      if (patch[key] !== undefined) patch[key] = patch[key] || null;
+    }
+    const campaign = await updateDraftCampaignText({
       restaurantId: ctx.restaurantId,
       campaignId,
-      headline: validated.value.headline,
-      duration_days: validated.value.duration_days,
+      patch,
     });
     return res.status(200).json({ status: true, msg: 'Campaign updated', data: campaign });
   } catch (e) {
-    return sendPromoStudioCampaignError(res, e);
+    return sendPromoStudioBannerError(res, e);
   }
 };
 
@@ -271,6 +285,12 @@ export const getVendorPromoStudioConfig = async (_req: Request, res: Response): 
         default_campaign_duration_days: base,
         duration_options: options,
         credits_per_sponsored_campaign: PROMO_STUDIO_CREDIT_RESERVE_AMOUNT,
+        banner_languages: PROMO_BANNER_LANGUAGES,
+        text_limits: {
+          headline: PROMO_HEADLINE_MAX,
+          supporting_text: PROMO_SUPPORTING_TEXT_MAX,
+          footer_text: PROMO_FOOTER_TEXT_MAX,
+        },
       },
     });
   } catch (e) {
@@ -309,7 +329,12 @@ export const postVendorPromoStudioDishPhoto = async (req: Request, res: Response
 
   try {
     const file = req.file;
+    const foodId = Number(req.body?.food_id);
+    const hasFood = Number.isFinite(foodId) && foodId > 0;
     if (file) {
+      if (hasFood) {
+        await setDraftCampaignDishFromFood({ restaurantId: ctx.restaurantId, campaignId, foodId });
+      }
       const campaign = await setDraftCampaignDishUpload({
         restaurantId: ctx.restaurantId,
         campaignId,
@@ -320,20 +345,51 @@ export const postVendorPromoStudioDishPhoto = async (req: Request, res: Response
       return res.status(200).json({ status: true, msg: 'Dish photo saved', data: campaign });
     }
 
-    const foodId = Number(req.body?.food_id);
-    if (Number.isFinite(foodId) && foodId > 0) {
+    if (hasFood) {
       const campaign = await setDraftCampaignDishFromFood({
         restaurantId: ctx.restaurantId,
         campaignId,
         foodId,
       });
-      return res.status(200).json({ status: true, msg: 'Dish photo selected', data: campaign });
+      return res.status(200).json({ status: true, msg: 'Product selected', data: campaign });
     }
 
     return res.status(400).json({
       status: false,
       msg: 'Provide food_id (JSON/multipart field) or upload dish_image file',
     });
+  } catch (e) {
+    return sendPromoStudioBannerError(res, e);
+  }
+};
+
+/**
+ * @Route POST /api/vendor/promo-studio/campaigns/:campaignId/banner/upload
+ */
+export const postVendorPromoStudioBannerUpload = async (req: Request, res: Response): Promise<any> => {
+  const ctx = getVendorContext(req);
+  if (!ctx) return sendApiError(res, 403, 'Restaurant context not found for vendor');
+
+  const campaignId = parseCampaignId(req);
+  if (!campaignId) return res.status(400).json({ status: false, msg: 'Invalid campaign id' });
+  if (!req.file) {
+    return res.status(400).json({ status: false, msg: 'Upload a banner_image file' });
+  }
+  const validated = vendorPromoStudioBannerUploadSchema.validate(req.body ?? {}, {
+    stripUnknown: true,
+  });
+  if (validated.error) {
+    return res.status(400).json({ status: false, msg: joiFirstMessage(validated.error) });
+  }
+
+  try {
+    const campaign = await setDraftCampaignBannerUpload({
+      restaurantId: ctx.restaurantId,
+      campaignId,
+      buffer: req.file.buffer,
+      mentionsDiscount: validated.value.mentions_discount,
+    });
+    return res.status(200).json({ status: true, msg: 'Banner uploaded', data: campaign });
   } catch (e) {
     return sendPromoStudioBannerError(res, e);
   }

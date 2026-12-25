@@ -2525,6 +2525,19 @@ model promo_studio_campaigns {
   dish_image_source           String?                       @db.VarChar(32)
   banner_generation_model     String?                       @db.VarChar(64)
   banner_generated_at         DateTime?                     @db.Timestamptz(6)
+  supporting_text             String?                       @db.VarChar(60)
+  footer_text                 String?                       @db.VarChar(40)
+  /// en | he | ur
+  language                    String?                       @db.VarChar(5)
+  /// ai | upload. NULL = campaign created before product-based banners.
+  banner_source               String?                       @db.VarChar(16)
+  /// Text-free AI background, reused when only the text changes.
+  banner_background_image     String?                       @db.VarChar(191)
+  /// Vendor declaration that an uploaded banner advertises a discount.
+  banner_mentions_discount    Boolean                       @default(false)
+  /// Product discount at submission, set only when the banner advertises one.
+  claimed_discount_type       String?                       @db.VarChar(20)
+  claimed_discount_value      Decimal?                      @db.Decimal(24, 2)
   created_at                  DateTime                      @default(now()) @db.Timestamptz(6)
   updated_at                  DateTime                      @default(now()) @db.Timestamptz(6)
   deleted_at                  DateTime?                     @db.Timestamptz(6)

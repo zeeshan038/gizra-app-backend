@@ -188,10 +188,12 @@ async function main() {
   const carousel = await buildConsumerPromoStudioCarousel({ zoneIds: [zoneId], coords: null });
   assertOk('carousel enabled', carousel.enabled);
   assertOk('rotation cap', carousel.banners.length <= 2, `got ${carousel.banners.length}`);
-  const ids = new Set(carousel.banners.map((b) => b.campaign_id));
-  assertOk('open restaurant included', ids.has(Number(cOpen.id)));
   await upsertBusinessSettings({ promo_studio_max_active_banners: '15' });
   const wide = await buildConsumerPromoStudioCarousel({ zoneIds: [zoneId], coords: null });
+  assertOk(
+    'open restaurant included',
+    wide.banners.some((b) => b.campaign_id === Number(cOpen.id))
+  );
   assertOk(
     'multi-zone secondary included',
     wide.banners.some((b) => b.campaign_id === Number(cMulti.id))

@@ -11,6 +11,7 @@ import { createVendorDraftCampaign } from '../src/utils/promoStudio/campaignServ
 import {
   generateDraftCampaignBanner,
   getDraftBannerPreview,
+  setDraftCampaignDishFromFood,
   setDraftCampaignDishUpload,
   updateDraftCampaignHeadline,
 } from '../src/utils/promoStudio/banner/bannerGenerationService';
@@ -70,6 +71,7 @@ async function cleanup(restaurantId: number) {
   await prisma.promo_studio_banner_generations.deleteMany({
     where: { restaurant_id: BigInt(restaurantId) },
   });
+  await prisma.food.deleteMany({ where: { restaurant_id: restaurantId } });
   await prisma.promo_studio_campaigns.deleteMany({ where: { restaurant_id: BigInt(restaurantId) } });
   const restaurant = await prisma.restaurants.findUnique({
     where: { id: BigInt(restaurantId) },
@@ -96,6 +98,8 @@ async function main() {
       .jpeg()
       .toBuffer();
 
+    const product = await prisma.food.create({ data: { name: TAG, price: 10, restaurant_id: restaurantId, status: true } });
+    await setDraftCampaignDishFromFood({ restaurantId, campaignId, foodId: Number(product.id) });
     await setDraftCampaignDishUpload({
       restaurantId,
       campaignId,
