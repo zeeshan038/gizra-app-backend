@@ -25,10 +25,54 @@
           }
         }
       },
+      "PromoStudioProductDiscount": {
+        "type": "object",
+        "nullable": true,
+        "description": "Live menu product discount (same calculation as checkout). Null when there is none.",
+        "properties": {
+          "type": { "type": "string", "enum": ["percent", "amount"] },
+          "value": { "type": "number", "example": 20 },
+          "original_price": { "type": "number", "example": 50 },
+          "discounted_price": { "type": "number", "example": 40 }
+        }
+      },
+      "PromoStudioBannerLanguage": { "type": "string", "enum": ["en", "he", "ur"] },
+      "PromoStudioDraftText": {
+        "type": "object",
+        "properties": {
+          "headline": { "type": "string", "maxLength": 35 },
+          "supporting_text": { "type": "string", "maxLength": 60, "nullable": true },
+          "footer_text": { "type": "string", "maxLength": 40, "nullable": true },
+          "language": { "$ref": "#/components/schemas/PromoStudioBannerLanguage" }
+        }
+      },
       "PromoStudioCampaign": {
         "type": "object",
         "properties": {
           "id": { "type": "integer" },
+          "product_id": { "type": "integer", "nullable": true, "description": "Promoted menu product (stored as menu_food_id)" },
+          "product": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": { "type": "integer" },
+              "name": { "type": "string", "nullable": true },
+              "image_full_url": { "type": "string", "nullable": true },
+              "price": { "type": "number" },
+              "is_available": { "type": "boolean" }
+            }
+          },
+          "discount": { "$ref": "#/components/schemas/PromoStudioProductDiscount" },
+          "discount_status": {
+            "type": "string",
+            "enum": ["none", "valid", "stale"],
+            "description": "stale: the banner advertises a discount that no longer matches the product, so customers do not see it"
+          },
+          "supporting_text": { "type": "string", "nullable": true },
+          "footer_text": { "type": "string", "nullable": true },
+          "language": { "type": "string", "enum": ["en", "he", "ur"], "nullable": true },
+          "banner_source": { "type": "string", "enum": ["ai", "upload"], "nullable": true, "description": "Null for campaigns created before product banners" },
+          "banner_mentions_discount": { "type": "boolean" },
           "restaurant_id": { "type": "integer" },
           "headline": { "type": "string", "maxLength": 35 },
           "dish_image": { "type": "string", "nullable": true },
@@ -125,7 +169,14 @@
           "headline": { "type": "string" },
           "sponsored_label": { "type": "string" },
           "expires_at": { "type": "string", "format": "date-time", "nullable": true },
-          "is_pinned": { "type": "boolean" }
+          "is_pinned": { "type": "boolean" },
+          "product_id": { "type": "integer", "format": "int64", "nullable": true, "description": "Open this product. Null: open the restaurant." },
+          "product_name": { "type": "string", "nullable": true },
+          "supporting_text": { "type": "string", "nullable": true },
+          "footer_text": { "type": "string", "nullable": true },
+          "language": { "$ref": "#/components/schemas/PromoStudioBannerLanguage" },
+          "discount": { "$ref": "#/components/schemas/PromoStudioProductDiscount" },
+          "discount_in_banner": { "type": "boolean", "description": "True: the artwork already shows the discount, do not draw a badge" }
         }
       },
       "PromoStudioCarouselData": {
@@ -246,13 +297,8 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "required": ["headline"],
-                "properties": {
-                  "headline": { "type": "string", "maxLength": 35 },
-                  "dish_image": { "type": "string" },
-                  "banner_image": { "type": "string" }
-                }
+                "allOf": [{ "$ref": "#/components/schemas/PromoStudioDraftText" }],
+                "required": ["headline"]
               }
             }
           }
@@ -263,16 +309,33 @@
     "/vendor/promo-studio/dish-photos": {
       "get": {
         "tags": ["Vendor Promo Studio"],
-        "summary": "List menu dishes with photos for banner source selection",
+        "summary": "List active menu products for campaign selection",
         "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Food items with image paths" } }
+        "responses": { "200": { "description": "items[]: product_id (= food_id), name, image_full_url (nullable), price, discount" } }
       }
     },
     "/vendor/promo-studio/campaigns/{campaignId}/dish-photo": {
       "post": {
         "tags": ["Vendor Promo Studio"],
-        "summary": "Set draft campaign dish from menu food_id or secure upload",
+        "summary": "Select the promoted product and/or upload a custom product photo",
+        "description": "food_id selects the product (mandatory before submit). dish_image replaces its photo and keeps the product. Changing either clears an existing AI banner.",
         "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "campaignId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "food_id": { "type": "integer" },
+                  "dish_image": { "type": "string", "format": "binary", "description": "JPEG/PNG/WebP, max 5 MB" }
+                }
+              }
+            }
+          }
+        },
         "responses": { "200": { "description": "Dish image stored under promo-studio R2 prefix" } }
       }
     },
@@ -287,16 +350,46 @@
     "/vendor/promo-studio/campaigns/{campaignId}/banner/preview": {
       "get": {
         "tags": ["Vendor Promo Studio"],
-        "summary": "Banner preview metadata (2:1, sponsored label, readiness)",
+        "summary": "Banner preview and submission readiness (can_submit, problems[])",
         "security": [{ "bearerAuth": [] }],
         "responses": { "200": { "description": "Preview payload" } }
+      }
+    },
+    "/vendor/promo-studio/campaigns/{campaignId}/banner/upload": {
+      "post": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "Upload a finished banner (no AI, no product photo)",
+        "description": "Normalised to 1200x600 without cropping; a small Sponsored label is stamped in the top corner.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "campaignId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["banner_image"],
+                "properties": {
+                  "banner_image": { "type": "string", "format": "binary", "description": "JPEG/PNG/WebP, max 8 MB, min 800x400" },
+                  "mentions_discount": { "type": "boolean", "default": false, "description": "The artwork advertises a discount" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Updated campaign", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "boolean" }, "msg": { "type": "string" }, "data": { "$ref": "#/components/schemas/PromoStudioCampaign" } } } } } },
+          "400": { "description": "Invalid image or campaign is not a draft" }
+        }
       }
     },
     "/vendor/promo-studio/campaigns/{campaignId}/banner/generate": {
       "post": {
         "tags": ["Vendor Promo Studio"],
         "summary": "Generate AI banner (no credit consumption)",
-        "description": "Uses Gemini image models for visual composition and deterministic SVG text overlay for Hebrew/RTL headline accuracy.",
+        "description": "Gemini creates only the backdrop. The real product photo and exact text (English, Hebrew, Urdu) are composited by the server.",
         "security": [{ "bearerAuth": [] }],
         "responses": {
           "200": { "description": "Banner stored in R2 promo-studio path" },
@@ -317,6 +410,7 @@
       "post": {
         "tags": ["Vendor Promo Studio"],
         "summary": "Submit campaign and reserve 1 credit atomically",
+        "description": "Requires an available product and a banner. Discount wording must match the live product discount. Validated before any credit is reserved.",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "campaignId", "in": "path", "required": true, "schema": { "type": "integer" } }
@@ -387,6 +481,35 @@
       }
     },
     "/vendor/promo-studio/campaigns/{campaignId}": {
+      "patch": {
+        "tags": ["Vendor Promo Studio"],
+        "summary": "Edit draft text, language or duration",
+        "description": "Text edits redraw an existing AI banner without another AI call. Empty string clears an optional field.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "campaignId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/PromoStudioDraftText" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "duration_days": { "type": "integer", "minimum": 1, "maximum": 365 },
+                      "banner_mentions_discount": { "type": "boolean" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Updated campaign" }, "409": { "description": "Edited concurrently; retry" } }
+      },
       "delete": {
         "tags": ["Vendor Promo Studio"],
         "summary": "Soft-delete own campaign",
@@ -548,7 +671,10 @@
         "parameters": [
           { "name": "campaignId", "in": "path", "required": true, "schema": { "type": "integer" } }
         ],
-        "responses": { "200": { "description": "Active; duration starts at approval time" } }
+        "responses": {
+          "200": { "description": "Active; duration starts at approval time" },
+          "409": { "description": "Product unavailable or its advertised discount changed; credit is not consumed" }
+        }
       }
     },
     "/admin/promo-studio/campaigns/{campaignId}/reject": {
@@ -589,8 +715,31 @@
       "post": {
         "tags": ["Admin Promo Studio"],
         "summary": "Grant manual bonus advertising credits",
+        "description": "Free credits: no VAT and no settlement deduction.",
         "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Credits granted (idempotent key)" } }
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["restaurant_id", "amount", "idempotency_key", "note"],
+                "properties": {
+                  "restaurant_id": { "type": "integer", "minimum": 1 },
+                  "amount": { "type": "integer", "minimum": 1, "maximum": 100 },
+                  "idempotency_key": { "type": "string", "minLength": 8, "maxLength": 191 },
+                  "note": { "type": "string", "minLength": 1, "maxLength": 255, "description": "Reason; also visible to the restaurant" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Credits granted (idempotent key)" },
+          "400": { "description": "Invalid input" },
+          "404": { "description": "Restaurant not found" },
+          "409": { "description": "Idempotency key already used for a different grant" }
+        }
       }
     },
     "/consumer/promo-studio/carousel": {
@@ -641,7 +790,14 @@
                             "headline": "שווארמה חמה",
                             "sponsored_label": "ממומן",
                             "expires_at": "2026-12-27T12:00:00.000Z",
-                            "is_pinned": true
+                            "is_pinned": true,
+                            "product_id": 315,
+                            "product_name": "Shawarma",
+                            "supporting_text": null,
+                            "footer_text": null,
+                            "language": "he",
+                            "discount": { "type": "percent", "value": 20, "original_price": 50, "discounted_price": 40 },
+                            "discount_in_banner": false
                           }
                         ]
                       }

@@ -1,7 +1,7 @@
 import prisma from '../../config/database';
 import { getBusinessSetting } from '../consumer/businessSettings';
 import { createPaymentRequest } from './paymentRequestRepository';
-import { getPaymentPublicBaseUrl } from './hyperPayConfig';
+import { getPaymentPublicBaseUrl, HYP_CHECKOUT_CURRENCY } from './hyperPayConfig';
 import { resolvePaymentRequestForRetry } from './hypPaymentRetry';
 
 const GATEWAY_ROUTE: Record<string, string> = {
@@ -177,10 +177,9 @@ export async function generateWalletAddFundLink(params: {
     },
   });
 
-  const [businessName, logoSetting, currency] = await Promise.all([
+  const [businessName, logoSetting] = await Promise.all([
     getBusinessSetting('business_name'),
     getBusinessSetting('logo'),
-    getBusinessSetting('currency'),
   ]);
 
   const paymentId = await createPaymentRequest({
@@ -189,7 +188,7 @@ export async function generateWalletAddFundLink(params: {
     payment_amount: params.amount,
     success_hook: 'wallet_success',
     failure_hook: 'wallet_failed',
-    currency_code: (currency ?? 'ILS').toUpperCase(),
+    currency_code: HYP_CHECKOUT_CURRENCY,
     payment_method: params.paymentMethod,
     additional_data: {
       business_name: businessName,

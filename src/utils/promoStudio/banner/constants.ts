@@ -3,6 +3,9 @@ export const PROMO_BANNER_HEIGHT = 600;
 export const PROMO_BANNER_ASPECT = '2:1';
 
 export const PROMO_DISH_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+export const PROMO_BANNER_UPLOAD_MAX_BYTES = 8 * 1024 * 1024;
+export const PROMO_BANNER_UPLOAD_MIN_WIDTH = 800;
+export const PROMO_BANNER_UPLOAD_MIN_HEIGHT = 400;
 export const PROMO_FETCH_IMAGE_MAX_BYTES = 12 * 1024 * 1024;
 export const PROMO_DISH_ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 

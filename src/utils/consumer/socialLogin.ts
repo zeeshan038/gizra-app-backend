@@ -1,3 +1,4 @@
+import { getJwtSecret } from '../config/jwtSecret';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import prisma from '../../config/database';
@@ -35,8 +36,6 @@ export type SocialLoginResult = {
   login_type: 'social';
   email: string | null;
 };
-
-const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret_here';
 
 async function ensureReferCode(userId: bigint, _f_name: string | null): Promise<void> {
   await ensureUserReferralCode(userId);
@@ -88,7 +87,7 @@ function issueJwt(user: { id: bigint; email: string | null; phone: string | null
       phone: user.phone,
       role: 'customer',
     },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: '30d' }
   );
 }

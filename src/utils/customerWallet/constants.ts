@@ -14,6 +14,9 @@ export const NON_EXPIRING_CREDIT_SOURCES = new Set([
 ]);
 
 export const WALLET_TX_CREDIT_EXPIRED = 'credit_expired';
+export const WALLET_TX_ADMIN_CREDIT = 'add_fund_by_admin';
+export const WALLET_TX_PROMO_CREDIT = 'promotional_credit';
+export const WALLET_TX_ADMIN_DEBIT = 'debit_by_admin';
 
 export function legacyBackfillIdempotencyKey(userId: number): string {
   return `legacy_balance:user:${userId}`;

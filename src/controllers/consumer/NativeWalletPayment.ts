@@ -37,6 +37,7 @@ export const submitNativeWalletPayment = async (req: Request, res: Response): Pr
     walletType: wallet_type,
     walletToken: wallet_token,
     idempotencyKey,
+    purpose: 'order',
   });
 
   if (!result.ok && result.status === 'error') {

@@ -1,4 +1,5 @@
 //NPM Packages
+import { getJwtSecret } from '../../utils/config/jwtSecret';
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/database';
@@ -60,8 +61,6 @@ import { provisionAccountStorage } from '../../utils/accountStorage';
 import { normalizeStoredMedia } from '../../utils/mediaStorage';
 import { issueGuestJwt } from '../../utils/consumer/guestAuth';
 import { consumerIsPhoneVerifiedForApi } from '../../utils/consumer/profileHelpers';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret_here';
 
 async function verifyStoredPassword(plain: string, stored: string | null | undefined): Promise<boolean> {
   return verifyPassword(plain, stored);
@@ -274,7 +273,7 @@ async function issueConsumerLoginSession(
       phone: user.phone,
       role: 'customer',
     },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: '30d' }
   );
 

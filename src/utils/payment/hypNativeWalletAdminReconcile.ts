@@ -7,6 +7,12 @@ import {
 } from './hypNativeWalletAttempt';
 import { findPaymentRequestById, markPaymentRequestPaid } from './paymentRequestRepository';
 import { recordManualReviewException } from './hypCheckoutRecoveryEligibility';
+import {
+  runAtomicVerifiedWalletTopUp,
+  WALLET_TOP_UP_ATTRIBUTE,
+  WalletTopUpMismatchError,
+} from './hypWalletTopUpCommit';
+import { runWalletFailedPaymentHook } from './orderDigitalPaymentHooks';
 import { hyperPayLog } from './hyperPayLogger';
 
 export type NativeWalletAttemptListRow = {
@@ -46,12 +52,14 @@ export type AdminResolveNativeWalletInput =
       attemptId: bigint;
       resolution: 'no_charge';
       adminId: string;
+      isSuperAdmin: boolean;
       detail?: string;
     }
   | {
       attemptId: bigint;
       resolution: 'confirm_paid';
       adminId: string;
+      isSuperAdmin: boolean;
       hypTransactionId: string;
       detail?: string;
     };
@@ -94,6 +102,11 @@ export async function adminResolveNativeWalletAttempt(
     return { ok: false, httpStatus: 404, message: 'Payment not found' };
   }
 
+  const isTopUp = payment.attribute === WALLET_TOP_UP_ATTRIBUTE;
+  if (isTopUp && !input.isSuperAdmin) {
+    return { ok: false, httpStatus: 403, message: 'Super admin access required' };
+  }
+
   if (input.resolution === 'no_charge') {
     await finishNativeWalletAttempt({
       attemptId: row.id,
@@ -101,6 +114,7 @@ export async function adminResolveNativeWalletAttempt(
       lastError: input.detail ?? 'Admin: no gateway charge confirmed',
       clearChannel: true,
     });
+    if (isTopUp) await runWalletFailedPaymentHook(payment);
     hyperPayLog('admin_native_wallet_no_charge', {
       attempt_id: row.id.toString(),
       payment_id: payment.id,
@@ -114,7 +128,19 @@ export async function adminResolveNativeWalletAttempt(
     return { ok: false, httpStatus: 400, message: 'hyp_transaction_id required' };
   }
 
-  if (!payment.is_paid) {
+  if (isTopUp) {
+    try {
+      await runAtomicVerifiedWalletTopUp({
+        paymentRequestId: payment.id,
+        hypTransactionId: txn,
+        gatewaySign: null,
+        gatewayAmount: payment.payment_amount,
+      });
+    } catch (e) {
+      if (!(e instanceof WalletTopUpMismatchError)) throw e;
+      return { ok: false, httpStatus: 409, message: e.message };
+    }
+  } else if (!payment.is_paid) {
     await markPaymentRequestPaid({
       id: payment.id,
       payment_method: 'hypay',
@@ -124,7 +150,7 @@ export async function adminResolveNativeWalletAttempt(
   }
 
   const refreshed = (await findPaymentRequestById(payment.id))!;
-  let orderId = refreshed.attribute_id ?? row.result_order_id ?? null;
+  let orderId = isTopUp ? null : refreshed.attribute_id ?? row.result_order_id ?? null;
   if (refreshed.attribute === 'order') {
     const activated = await activateVerifiedPaidOrderPayment(refreshed);
     if (!activated) {

@@ -1,3 +1,4 @@
+import { getJwtSecret } from "../utils/config/jwtSecret";
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import prisma from "../config/database";
@@ -51,7 +52,7 @@ export const verifyConsumer = async (req: Request, res: Response, next: NextFunc
   try {
     const decoded: any = jwt.verify(
       token,
-      process.env.JWT_SECRET || "your_jwt_secret_here"
+      getJwtSecret()
     );
 
     if (decoded.role === "guest") {
@@ -145,7 +146,7 @@ export const optionalVerifyConsumer = async (
   try {
     const decoded: any = jwt.verify(
       token,
-      process.env.JWT_SECRET || "your_jwt_secret_here"
+      getJwtSecret()
     );
     if (decoded.role === "guest") {
       const guestId = toBigIntId(decoded.id ?? decoded._id);

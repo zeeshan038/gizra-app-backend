@@ -230,7 +230,7 @@ Object must include **`paymentData`** (Hyp format):
 }
 ```
 
-**409 — unresolved** (timeout, verification pending, or blocked retry)
+**409 — unresolved** (timeout, dropped connection, unclear gateway reply, verification pending, or blocked retry)
 
 ```json
 {

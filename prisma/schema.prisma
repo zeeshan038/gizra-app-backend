@@ -2525,6 +2525,19 @@ model promo_studio_campaigns {
   dish_image_source           String?                       @db.VarChar(32)
   banner_generation_model     String?                       @db.VarChar(64)
   banner_generated_at         DateTime?                     @db.Timestamptz(6)
+  supporting_text             String?                       @db.VarChar(60)
+  footer_text                 String?                       @db.VarChar(40)
+  /// en | he | ur
+  language                    String?                       @db.VarChar(5)
+  /// ai | upload. NULL = campaign created before product-based banners.
+  banner_source               String?                       @db.VarChar(16)
+  /// Text-free AI background, reused when only the text changes.
+  banner_background_image     String?                       @db.VarChar(191)
+  /// Vendor declaration that an uploaded banner advertises a discount.
+  banner_mentions_discount    Boolean                       @default(false)
+  /// Product discount at submission, set only when the banner advertises one.
+  claimed_discount_type       String?                       @db.VarChar(20)
+  claimed_discount_value      Decimal?                      @db.Decimal(24, 2)
   created_at                  DateTime                      @default(now()) @db.Timestamptz(6)
   updated_at                  DateTime                      @default(now()) @db.Timestamptz(6)
   deleted_at                  DateTime?                     @db.Timestamptz(6)
@@ -2789,4 +2802,50 @@ enum subscription_transactions_plan_type {
   first_purchased
   free_trial
   old_subscription
+}
+
+model wallet_gift_codes {
+  id                  BigInt    @id @default(autoincrement())
+  code                String    @unique @db.VarChar(32)
+  description         String?   @db.VarChar(255)
+  credit_amount       Decimal   @db.Decimal(24, 3)
+  /// Null: the credit never expires. Otherwise it expires this many days after redemption.
+  credit_valid_days   Int?
+  /// Null: the code can be redeemed until it is disabled or used up.
+  expires_at          DateTime? @db.Timestamptz(6)
+  usage_limit         Int
+  /// Null: any zone.
+  zone_id             Decimal?  @db.Decimal
+  /// True: only customers in wallet_gift_code_customers may redeem.
+  restricted          Boolean   @default(false)
+  status              Boolean   @default(true)
+  created_by_admin_id Decimal   @db.Decimal
+  created_at          DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime  @default(now()) @db.Timestamptz(6)
+
+  customers   wallet_gift_code_customers[]
+  redemptions wallet_gift_code_redemptions[]
+}
+
+model wallet_gift_code_customers {
+  gift_code_id BigInt
+  user_id      BigInt
+
+  gift_code wallet_gift_codes @relation(fields: [gift_code_id], references: [id], onDelete: Cascade)
+
+  @@id([gift_code_id, user_id])
+}
+
+model wallet_gift_code_redemptions {
+  id                    BigInt    @id @default(autoincrement())
+  gift_code_id          BigInt
+  user_id               BigInt
+  amount                Decimal   @db.Decimal(24, 3)
+  credit_expires_at     DateTime? @db.Timestamptz(6)
+  wallet_transaction_id BigInt    @unique(map: "wallet_gift_code_redemptions_tx_unique")
+  created_at            DateTime  @default(now()) @db.Timestamptz(6)
+
+  gift_code wallet_gift_codes @relation(fields: [gift_code_id], references: [id], onDelete: Restrict)
+
+  @@unique([gift_code_id, user_id], map: "wallet_gift_code_redemptions_once")
 }

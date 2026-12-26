@@ -1,4 +1,4 @@
-import { promo_studio_campaign_status } from '@prisma/client';
+import { Prisma, promo_studio_campaign_status } from '@prisma/client';
 import prisma from '../../../config/database';
 import { publicMediaUrl } from '../../mediaStorage';
 import { restaurantIdsInCustomerZones } from '../../consumer/restaurantZoneEligibility';
@@ -8,7 +8,14 @@ import {
 } from '../../consumer/restaurantDiscoverHelpers';
 import { getPromoStudioSettings } from '../settings';
 import { isPromoStudioCampaignLive } from '../campaignLifecycle';
-import { sponsoredLabelForHeadline } from '../banner/mediaAccess';
+import { resolveBannerLanguage, PromoBannerLanguage, sponsoredLabel } from '../bannerLanguage';
+import { loadCampaignProducts } from '../campaignService';
+import {
+  PromoProductDiscount,
+  campaignDiscountStatus,
+  currentProductDiscount,
+  isPromoProductAvailable,
+} from '../productDiscount';
 import { createCarouselSessionToken, shuffleArray } from './carouselSession';
 import { isRestaurantDeliverableToCustomer } from './deliveryEligibility';
 
@@ -21,6 +28,16 @@ export type ConsumerCarouselBanner = {
   sponsored_label: string;
   expires_at: string;
   is_pinned: boolean;
+  /** null for older campaigns without a product, or when that product is unavailable. */
+  product_id: number | null;
+  product_name: string | null;
+  supporting_text: string | null;
+  footer_text: string | null;
+  language: PromoBannerLanguage;
+  /** Live product discount, identical to the one checkout applies. */
+  discount: PromoProductDiscount | null;
+  /** True when the artwork itself already shows this discount; do not draw a second badge. */
+  discount_in_banner: boolean;
 };
 
 export type ConsumerCarouselResult = {
@@ -40,6 +57,13 @@ type CampaignRow = {
   is_pinned: boolean;
   status: string;
   approved_at: Date | null;
+  menu_food_id: bigint | null;
+  supporting_text: string | null;
+  footer_text: string | null;
+  language: string | null;
+  banner_source: string | null;
+  claimed_discount_type: string | null;
+  claimed_discount_value: Prisma.Decimal | null;
 };
 
 async function filterDeliverableRestaurantIds(params: {
@@ -107,6 +131,13 @@ export async function buildConsumerPromoStudioCarousel(params: {
       is_pinned: true,
       status: true,
       approved_at: true,
+      menu_food_id: true,
+      supporting_text: true,
+      footer_text: true,
+      language: true,
+      banner_source: true,
+      claimed_discount_type: true,
+      claimed_discount_value: true,
     },
   });
 
@@ -153,9 +184,20 @@ export async function buildConsumerPromoStudioCarousel(params: {
   }
 
   const restaurantById = new Map(restaurants.map((r) => [Number(r.id), r]));
-  const eligibleCampaigns = liveCampaigns.filter((c) =>
-    openRestaurantIds.has(Number(c.restaurant_id))
-  );
+  const products = await loadCampaignProducts(liveCampaigns);
+  const productFor = (c: CampaignRow) => {
+    const product = products.get(String(c.menu_food_id));
+    return isPromoProductAvailable(product, Number(c.restaurant_id)) ? product : null;
+  };
+  const discountFor = (c: CampaignRow) => {
+    const product = productFor(c);
+    return product ? currentProductDiscount(product) : null;
+  };
+  const eligibleCampaigns = liveCampaigns.filter((c) => {
+    if (!openRestaurantIds.has(Number(c.restaurant_id))) return false;
+    if (!c.banner_source) return true; // campaign predates product banners
+    return productFor(c) !== null && campaignDiscountStatus(c, discountFor(c)) !== 'stale';
+  });
 
   if (!eligibleCampaigns.length) {
     return { ...emptyCarousel(maxRotation), enabled: true };
@@ -175,15 +217,24 @@ export async function buildConsumerPromoStudioCarousel(params: {
   const banners: ConsumerCarouselBanner[] = rotated.map((c) => {
     const restaurant = restaurantById.get(Number(c.restaurant_id));
     const bannerPath = c.banner_image?.trim() ?? '';
+    const product = productFor(c);
+    const language = resolveBannerLanguage(c.language, c.headline);
     return {
       campaign_id: Number(c.id),
       restaurant_id: Number(c.restaurant_id),
       restaurant_name: restaurant?.name ?? '',
       banner_url: publicMediaUrl(bannerPath) ?? bannerPath ?? '',
       headline: c.headline,
-      sponsored_label: sponsoredLabelForHeadline(c.headline),
+      sponsored_label: sponsoredLabel(language),
       expires_at: c.expires_at!.toISOString(),
       is_pinned: Boolean(c.is_pinned),
+      product_id: product ? Number(product.id) : null,
+      product_name: product?.name ?? null,
+      supporting_text: c.supporting_text,
+      footer_text: c.footer_text,
+      language,
+      discount: discountFor(c),
+      discount_in_banner: c.claimed_discount_type != null,
     };
   });
 

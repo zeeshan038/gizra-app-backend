@@ -1,4 +1,9 @@
 //NPM Packages
+import {
+  lockOrderForStatusChange,
+  OrderStatusConflictError,
+  refundCanceledOrderToWallet,
+} from '../../utils/customerWallet/orderRefund';
 import { Request, Response } from 'express';
 
 //Prisma
@@ -729,6 +734,7 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
     }
 
     const updated = await prisma.$transaction(async (tx) => {
+      await lockOrderForStatusChange(tx, order, status);
       if (status === 'delivered') {
         const isCod = order.payment_method === 'cash_on_delivery';
         // Match PHP vendor deliver: COD → restaurant cash-in-hand; else admin/digital path.
@@ -746,6 +752,8 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
         where: { id: order.id },
         data: updateData,
       });
+
+      if (status === 'canceled') await refundCanceledOrderToWallet(tx, row);
 
       if (status === 'delivered') {
         const { creditWeeklyDeliveryIfEligible } = await import(
@@ -788,6 +796,9 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
       data: mapOrderSummary(updated, null),
     });
   } catch (e: any) {
+    if (e instanceof OrderStatusConflictError) {
+      return res.status(e.statusCode).json({ status: false, msg: e.message });
+    }
     if (e instanceof OrderSettlementError) {
       return res.status(400).json({ status: false, msg: e.message });
     }

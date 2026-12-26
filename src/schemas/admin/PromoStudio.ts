@@ -27,7 +27,8 @@ export const adminPromoStudioBonusBodySchema = Joi.object({
   restaurant_id: Joi.number().integer().positive().required(),
   amount: Joi.number().integer().min(1).max(100).required(),
   idempotency_key: Joi.string().trim().min(8).max(191).required(),
-  note: Joi.string().trim().max(500).allow('').optional(),
+  /** Reason for the grant, stored on the ledger row (column limit 255). */
+  note: Joi.string().trim().min(1).max(255).required(),
 });
 
 export const adminPromoStudioSettingsPatchSchema = Joi.object({

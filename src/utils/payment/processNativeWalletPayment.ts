@@ -21,10 +21,14 @@ import {
   validateSoftWalletFinancialResponse,
 } from './hyperPaySoftWalletVerification';
 import { isLinkedOrderAlreadyPaid } from './hypPaymentRetry';
+import { getNativeWalletHypMasof } from './hypNativeWalletConfig';
+import { recordWalletTopUpManualReview, WALLET_TOP_UP_ATTRIBUTE } from './hypWalletTopUpCommit';
+import { runWalletFailedPaymentHook } from './orderDigitalPaymentHooks';
 import { recordManualReviewException } from './hypCheckoutRecoveryEligibility';
 import {
   findPaymentRequestById,
   markPaymentRequestPaid,
+  updatePaymentRequestGatewaySign,
   type PaymentRequestRow,
 } from './paymentRequestRepository';
 
@@ -37,6 +41,8 @@ export type ProcessNativeWalletInput = {
   /** Raw JSON string from Google Pay / Apple Pay (Hyp WalletToken). */
   walletToken: string;
   idempotencyKey?: string | null;
+  /** What the calling endpoint pays for; a payment of the other kind is refused. */
+  purpose: 'order' | 'wallet_top_up';
 };
 
 export type ProcessNativeWalletResult =
@@ -73,6 +79,50 @@ function parseWalletToken(token: string, walletType: NativeWalletType): string {
     throw new Error('Apple Pay wallet_token must include paymentData (Hyp native format)');
   }
   return trimmed;
+}
+
+const TOP_UP_PENDING_MESSAGE =
+  'Payment is being verified. Do not pay again; poll GET /consumer/order/payment-status.';
+
+const isTopUp = (payment: PaymentRequestRow) => payment.attribute === WALLET_TOP_UP_ATTRIBUTE;
+
+/**
+ * HYP approved a top-up charge. Credits it, or leaves it `unresolved` with a stored event the
+ * reconciliation worker finishes from.
+ */
+async function completeTopUpAfterSoftSuccess(
+  payment: PaymentRequestRow,
+  hypParams: Record<string, unknown>
+): Promise<ProcessNativeWalletResult> {
+  const unresolved: ProcessNativeWalletResult = {
+    ok: false,
+    status: 'unresolved',
+    message: TOP_UP_PENDING_MESSAGE,
+    payment_request_id: payment.id,
+  };
+  try {
+    // A signed response must also pass VERIFY. If it does not yet, the worker verifies it again.
+    const trust = await resolveSoftWalletTrustLevel(hypParams).catch(() => 'verify_failed');
+    if (trust === 'verify_failed') {
+      await updatePaymentRequestGatewaySign(payment.id, String(hypParams.Sign));
+    }
+    const confirm = await confirmAndCompleteHyperPayPayment({
+      paymentRequestId: payment.id,
+      hypParams,
+      source: trust === 'verify_failed' ? 'notify' : 'native_wallet',
+      skipGatewayVerify: trust !== 'verify_failed',
+      expectedMasof: getNativeWalletHypMasof(),
+    });
+    if (confirm.ok && confirm.status === 'paid') {
+      return { ok: true, status: 'paid', order_id: null, payment_request_id: payment.id };
+    }
+  } catch (e) {
+    hyperPayLog('native_top_up_confirm_failed', {
+      payment_id: payment.id,
+      error: e instanceof Error ? e.message : String(e),
+    });
+  }
+  return unresolved;
 }
 
 async function completeOrderCheckoutAfterSoftSuccess(
@@ -215,6 +265,16 @@ export async function processNativeWalletPayment(
     return { ok: false, status: 'error', httpStatus: 400, message: msg };
   }
 
+  const requested = await findPaymentRequestById(paymentId);
+  if (requested && isTopUp(requested) !== (input.purpose === 'wallet_top_up')) {
+    return {
+      ok: false,
+      status: 'error',
+      httpStatus: 400,
+      message: 'This payment belongs to a different payment flow',
+    };
+  }
+
   // Another attempt may already have paid this order; never charge it twice.
   if (await isLinkedOrderAlreadyPaid(paymentId)) {
     const paid = await findPaymentRequestById(paymentId);
@@ -285,7 +345,8 @@ export async function processNativeWalletPayment(
     return { ok: false, status: 'error', httpStatus: 404, message: 'Payment not found' };
   }
 
-  if (payment.attribute_id) {
+  // A top-up's attribute_id is a wallet payment id, not an order id.
+  if (payment.attribute_id && !isTopUp(payment)) {
     const order = await prisma.orders.findUnique({
       where: { id: BigInt(payment.attribute_id) },
       select: { restaurant_id: true },
@@ -311,18 +372,21 @@ export async function processNativeWalletPayment(
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     hyperPayLog('native_wallet_soft_failed', { payment_id: payment.id, error: msg });
-    if (e instanceof HyperPaySoftWalletError && e.code === 'timeout') {
+    // Unless the request never reached HYP, the card may have been charged.
+    const neverCharged = e instanceof HyperPaySoftWalletError && e.neverSent;
+    if (!neverCharged) {
       await finishNativeWalletAttempt({
         attemptId,
         status: 'unresolved',
         lastError: msg,
         clearChannel: false,
       });
+      if (isTopUp(payment)) await recordWalletTopUpManualReview(payment, '', msg);
       return {
         ok: false,
         status: 'unresolved',
         message:
-          'Wallet payment timed out before a definitive response. Poll GET /consumer/order/payment-status; do not resubmit until resolved.',
+          'Wallet payment ended without a definitive response. Poll GET /consumer/order/payment-status; do not resubmit until resolved.',
         payment_request_id: payment.id,
       };
     }
@@ -338,7 +402,9 @@ export async function processNativeWalletPayment(
   const hypParams = softResponseToHypParams(soft);
   if (hypParams.Order == null) hypParams.Order = payment.id;
 
-  if (!isHyperPayFinancialSuccessCCode(hypParams.CCode)) {
+  // A reply without a status code is not a decline; validation below keeps it unresolved.
+  const hasStatus = (hypParams.CCode ?? hypParams.ccode) != null;
+  if (hasStatus && !isHyperPayFinancialSuccessCCode(hypParams.CCode)) {
     const errMsg = soft.errMsg ?? soft.ErrMsg ?? 'Wallet payment declined';
     await finishNativeWalletAttempt({
       attemptId,
@@ -347,6 +413,7 @@ export async function processNativeWalletPayment(
       hypTransactionId: hypParams.Id != null ? String(hypParams.Id) : null,
       clearChannel: true,
     });
+    if (isTopUp(payment)) await runWalletFailedPaymentHook(payment);
     return {
       ok: false,
       status: 'failed',
@@ -357,25 +424,37 @@ export async function processNativeWalletPayment(
 
   const validation = validateSoftWalletFinancialResponse(payment, hypParams);
   if (!validation.ok) {
-    const ambiguous = validation.disposition === 'unresolved';
-    if (ambiguous) {
+    // HYP reported success, so never offer the payment again on a mismatch.
+    if (isTopUp(payment)) {
+      await recordWalletTopUpManualReview(payment, String(hypParams.Id ?? ''), validation.message);
+    } else {
       await recordManualReviewException(payment, validation.message);
     }
     await finishNativeWalletAttempt({
       attemptId,
-      status: ambiguous ? 'unresolved' : 'failed',
+      status: 'unresolved',
       lastError: validation.message,
       hypTransactionId: hypParams.Id != null ? String(hypParams.Id) : null,
-      clearChannel: !ambiguous,
+      clearChannel: false,
     });
     return {
       ok: false,
-      status: ambiguous ? 'unresolved' : 'failed',
-      message: ambiguous
-        ? `${validation.message} Poll GET /consumer/order/payment-status.`
-        : validation.message,
+      status: 'unresolved',
+      message: `${validation.message} Poll GET /consumer/order/payment-status.`,
       payment_request_id: payment.id,
     };
+  }
+
+  if (isTopUp(payment)) {
+    const outcome = await completeTopUpAfterSoftSuccess(payment, hypParams);
+    await finishNativeWalletAttempt({
+      attemptId,
+      status: outcome.ok ? 'succeeded' : 'unresolved',
+      hypTransactionId: String(hypParams.Id),
+      lastError: outcome.ok ? null : 'Charged; waiting for verification or wallet credit',
+      clearChannel: outcome.ok,
+    });
+    return outcome;
   }
 
   const trust = await resolveSoftWalletTrustLevel(hypParams);

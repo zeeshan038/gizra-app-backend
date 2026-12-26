@@ -12,7 +12,8 @@ import { listCustomersAdmin } from '../../utils/admin/customers/listCustomersAdm
 import { listSubscribersAdmin } from '../../utils/admin/customers/listSubscribersAdmin';
 import { loyaltyReportAdmin } from '../../utils/admin/customers/loyaltyReportAdmin';
 import { walletReportAdmin } from '../../utils/admin/customers/walletReportAdmin';
-import { createWalletTransaction } from '../../utils/consumer/walletTransactions';
+import { creditWalletByAdmin } from '../../utils/customerWallet/adminCredit';
+import { CustomerWalletError } from '../../utils/customerWallet/errors';
 
 const WALLET_BONUS_TYPE = 'App\\Models\\WalletBonus';
 
@@ -161,27 +162,28 @@ export const adminAddWalletFund = async (req: Request, res: Response): Promise<a
   if (validated.error) {
     return res.status(400).json({ status: false, msg: validated.error.details[0]?.message });
   }
-  const { customer_id, amount, referance } = validated.value;
+  const { customer_id, amount, referance, idempotency_key } = validated.value;
   try {
-    const { ledgerIdempotencyKey } = await import('../../utils/customerWallet/constants');
-    const idemRef =
-      referance?.trim() ||
-      `admin_${customer_id}_${amount}_${new Date().toISOString().slice(0, 19)}`;
-    const row = await createWalletTransaction(prisma, {
-      userId: customer_id,
+    const result = await creditWalletByAdmin({
+      adminId: Number(req.user!.id),
+      customerId: customer_id,
       amount,
-      transactionType: 'add_fund_by_admin',
-      reference: referance ?? null,
-      idempotencyKey: ledgerIdempotencyKey('credit', 'add_fund_by_admin', idemRef),
-      skipStatusCheck: true,
+      reference: referance,
+      idempotencyKey: idempotency_key,
+      ip: req.ip,
     });
-    if (!row) {
-      return res.status(400).json({ status: false, msg: 'Failed to create transaction' });
-    }
-    return res.status(200).json({ status: true, data: { id: row.id.toString() } });
+    return res.status(200).json({
+      status: true,
+      data: {
+        id: result.id.toString(),
+        transaction_id: result.transactionId,
+        duplicate: result.duplicate,
+      },
+    });
   } catch (e) {
+    const conflict = e instanceof CustomerWalletError && e.code === 'idempotency_conflict';
     const msg = e instanceof Error ? e.message : 'Failed to add fund';
-    return res.status(400).json({ status: false, msg });
+    return res.status(conflict ? 409 : 400).json({ status: false, msg });
   }
 };
 

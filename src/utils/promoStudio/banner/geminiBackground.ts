@@ -2,8 +2,11 @@ import {
   isGeminiBillingOrQuotaError,
   listGeminiImageModelIds,
 } from '../../gemini/geminiModels';
+import fs from 'fs/promises';
+import path from 'path';
+import sharp from 'sharp';
 import { PromoStudioBannerError } from '../errors';
-import { PROMO_BANNER_GEMINI_FETCH_TIMEOUT_MS, PROMO_BANNER_HEIGHT, PROMO_BANNER_WIDTH } from './constants';
+import { PROMO_BANNER_GEMINI_FETCH_TIMEOUT_MS } from './constants';
 
 export type GeminiBannerBackgroundResult = {
   buffer: Buffer;
@@ -27,7 +30,10 @@ async function geminiGenerateWithParts(
         signal: controller.signal,
         body: JSON.stringify({
           contents: [{ parts }],
-          generationConfig: { responseModalities: ['IMAGE', 'TEXT'] },
+          generationConfig: {
+            responseModalities: ['IMAGE', 'TEXT'],
+            imageConfig: { aspectRatio: '16:9' },
+          },
         }),
       }
     );
@@ -63,39 +69,75 @@ async function geminiGenerateWithParts(
   }
 }
 
+type InlineImage = { buffer: Buffer; mimeType: string };
+
+const REFERENCE_DIR = path.join(__dirname, '..', '..', '..', '..', 'assets', 'promo-studio');
+const REFERENCE_FILES: Array<[string, string]> = [
+  ['banner-reference.jpg', 'image/jpeg'],
+  ['banner-reference.png', 'image/png'],
+  ['banner-reference.webp', 'image/webp'],
+];
+
+/** Optional house-style reference; generation works without it. */
+export async function loadBannerStyleReference(): Promise<InlineImage | null> {
+  for (const [name, mimeType] of REFERENCE_FILES) {
+    try {
+      return { buffer: await fs.readFile(path.join(REFERENCE_DIR, name)), mimeType };
+    } catch {
+      /* try the next extension */
+    }
+  }
+  return null;
+}
+
+/**
+ * The model only paints the backdrop. The real product photo and all text are composited by the
+ * server afterwards, so neither can be altered by the model.
+ */
 export async function generatePromoBannerBackground(params: {
-  dishImage: { buffer: Buffer; mimeType: string };
-  restaurantName: string;
-  logo?: { buffer: Buffer; mimeType: string } | null;
+  dishImage: InlineImage;
 }): Promise<GeminiBannerBackgroundResult> {
   const apiKey = process.env.GEMINI_API_KEY || '';
   if (!apiKey) {
     throw new PromoStudioBannerError('GENERATION_FAILED', 'Gemini API key is not configured');
   }
 
-  const prompt = `You are designing a professional food-delivery promotional banner background (${PROMO_BANNER_WIDTH}x${PROMO_BANNER_HEIGHT}, aspect ${PROMO_BANNER_WIDTH / PROMO_BANNER_HEIGHT}:1).
-Use the provided dish photo as the hero subject for "${params.restaurantName}".
-Create a polished, appetizing composition with subtle brand-friendly accents.
-CRITICAL: Do NOT render any text, letters, numbers, logos with readable text, watermarks, or UI labels — typography will be added separately.
-Output only the visual background suitable for a sponsored restaurant promo.`;
-
-  const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [
-    {
-      inlineData: {
-        mimeType: params.dishImage.mimeType,
-        data: params.dishImage.buffer.toString('base64'),
-      },
-    },
-  ];
-  if (params.logo?.buffer?.length) {
+  const reference = await loadBannerStyleReference();
+  const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
+  const addImage = (label: string, image: InlineImage) => {
+    parts.push({ text: label });
     parts.push({
-      inlineData: {
-        mimeType: params.logo.mimeType,
-        data: params.logo.buffer.toString('base64'),
-      },
+      inlineData: { mimeType: image.mimeType, data: image.buffer.toString('base64') },
     });
+  };
+  if (reference) {
+    addImage(
+      'STYLE REFERENCE. Follow its composition, lighting, depth and decorative style only. Do not copy its food, text, logos or people:',
+      reference
+    );
   }
-  parts.push({ text: prompt });
+  // Only colours are sent: given the real photo, the model tends to paint extra food around it.
+  const swatch = await sharp(params.dishImage.buffer)
+    .rotate()
+    .resize(8, 4, { fit: 'fill' })
+    .flatten({ background: '#ffffff' })
+    .resize(512, 256, { kernel: 'cubic' })
+    .jpeg()
+    .toBuffer();
+  addImage('COLOUR PALETTE. Use only to choose matching colours:', {
+    buffer: swatch,
+    mimeType: 'image/jpeg',
+  });
+  parts.push({
+    text: `Create the empty BACKDROP for a premium restaurant advertisement, wide 2:1 composition, photorealistic.
+- An upscale restaurant interior at golden hour: warm amber lamp light, soft glowing bokeh, deep brown and copper tones, gentle haze and shallow depth of field.
+- The lower third is an empty dark rustic wooden table running the full width, softly lit and seen slightly from above.
+- Warm, rich and inviting, never grey, cold or flat. Take accent colours from the supplied palette.
+- One continuous scene with even, calm lighting across the full width: no panels, split sections, borders or hard edges. A real product photo and text are blended in later.
+- Do NOT draw any food, dish, drink, ingredient, herb, plate, cutlery, packaging, person or hand.
+- Do NOT draw any text, letters, numbers, price tags, badges, logos, watermarks, frames or placeholders.
+Output one image only.`,
+  });
 
   const imageModels = await listGeminiImageModelIds(apiKey);
   let lastError = 'Gemini did not return an image';

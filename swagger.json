@@ -13151,7 +13151,13 @@
                   "data": {
                     "default_campaign_duration_days": "…",
                     "duration_options": "…",
-                    "credits_per_sponsored_campaign": "…"
+                    "credits_per_sponsored_campaign": "…",
+                    "banner_languages": "…",
+                    "text_limits": {
+                      "headline": "…",
+                      "supporting_text": "…",
+                      "footer_text": "…"
+                    }
                   }
                 },
                 "schema": {
@@ -13179,12 +13185,44 @@
                         "credits_per_sponsored_campaign": {
                           "type": "string",
                           "example": "…"
+                        },
+                        "banner_languages": {
+                          "type": "string",
+                          "example": "…"
+                        },
+                        "text_limits": {
+                          "type": "object",
+                          "properties": {
+                            "headline": {
+                              "type": "string",
+                              "example": "…"
+                            },
+                            "supporting_text": {
+                              "type": "string",
+                              "example": "…"
+                            },
+                            "footer_text": {
+                              "type": "string",
+                              "example": "…"
+                            }
+                          },
+                          "example": {
+                            "headline": "…",
+                            "supporting_text": "…",
+                            "footer_text": "…"
+                          }
                         }
                       },
                       "example": {
                         "default_campaign_duration_days": "…",
                         "duration_options": "…",
-                        "credits_per_sponsored_campaign": "…"
+                        "credits_per_sponsored_campaign": "…",
+                        "banner_languages": "…",
+                        "text_limits": {
+                          "headline": "…",
+                          "supporting_text": "…",
+                          "footer_text": "…"
+                        }
                       }
                     }
                   },
@@ -13194,7 +13232,13 @@
                     "data": {
                       "default_campaign_duration_days": "…",
                       "duration_options": "…",
-                      "credits_per_sponsored_campaign": "…"
+                      "credits_per_sponsored_campaign": "…",
+                      "banner_languages": "…",
+                      "text_limits": {
+                        "headline": "…",
+                        "supporting_text": "…",
+                        "footer_text": "…"
+                      }
                     }
                   }
                 }
@@ -13400,7 +13444,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Food items with image paths",
+            "description": "items[]: product_id (= food_id), name, image_full_url (nullable), price, discount",
             "content": {
               "application/json": {
                 "example": {
@@ -13512,7 +13556,7 @@
         "tags": [
           "Vendor Promo Studio"
         ],
-        "summary": "List menu dishes with photos for banner source selection",
+        "summary": "List active menu products for campaign selection",
         "security": [
           {
             "bearerAuth": []
@@ -13785,22 +13829,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PromoStudioDraftText"
+                  }
+                ],
                 "required": [
                   "headline"
-                ],
-                "properties": {
-                  "headline": {
-                    "type": "string",
-                    "maxLength": 35
-                  },
-                  "dish_image": {
-                    "type": "string"
-                  },
-                  "banner_image": {
-                    "type": "string"
-                  }
-                }
+                ]
               }
             }
           }
@@ -13938,27 +13974,20 @@
         ]
       },
       "patch": {
-        "description": "",
+        "description": "Text edits redraw an existing AI banner without another AI call. Empty string clears an optional field.",
         "parameters": [
           {
             "name": "campaignId",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "authorization",
-            "in": "header",
-            "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Updated campaign",
             "content": {
               "application/json": {
                 "example": {
@@ -14047,6 +14076,9 @@
               }
             }
           },
+          "409": {
+            "description": "Edited concurrently; retry"
+          },
           "500": {
             "description": "Internal Server Error - Something went wrong on the server",
             "content": {
@@ -14063,8 +14095,41 @@
           }
         },
         "tags": [
-          "Vendor Auth"
-        ]
+          "Vendor Promo Studio"
+        ],
+        "summary": "Edit draft text, language or duration",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PromoStudioDraftText"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "duration_days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 365
+                      },
+                      "banner_mentions_discount": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
       },
       "delete": {
         "description": "Draft: no credit change. Pending: release reserved credit. Active: no refund.",
@@ -14331,21 +14396,14 @@
     },
     "/vendor/promo-studio/campaigns/{campaignId}/dish-photo": {
       "post": {
-        "description": "",
+        "description": "food_id selects the product (mandatory before submit). dish_image replaces its photo and keeps the product. Changing either clears an existing AI banner.",
         "parameters": [
           {
             "name": "campaignId",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "authorization",
-            "in": "header",
-            "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         ],
@@ -14356,7 +14414,7 @@
               "application/json": {
                 "example": {
                   "status": true,
-                  "msg": "Dish photo selected",
+                  "msg": "Product selected",
                   "data": "…"
                 },
                 "schema": {
@@ -14368,7 +14426,7 @@
                     },
                     "msg": {
                       "type": "string",
-                      "example": "Dish photo selected"
+                      "example": "Product selected"
                     },
                     "data": {
                       "type": "string",
@@ -14377,7 +14435,7 @@
                   },
                   "example": {
                     "status": true,
-                    "msg": "Dish photo selected",
+                    "msg": "Product selected",
                     "data": "…"
                   }
                 }
@@ -14458,12 +14516,31 @@
         "tags": [
           "Vendor Promo Studio"
         ],
-        "summary": "Set draft campaign dish from menu food_id or secure upload",
+        "summary": "Select the promoted product and/or upload a custom product photo",
         "security": [
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "food_id": {
+                    "type": "integer"
+                  },
+                  "dish_image": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "JPEG/PNG/WebP, max 5 MB"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/vendor/promo-studio/campaigns/{campaignId}/banner/preview": {
@@ -14592,7 +14669,7 @@
         "tags": [
           "Vendor Promo Studio"
         ],
-        "summary": "Banner preview metadata (2:1, sponsored label, readiness)",
+        "summary": "Banner preview and submission readiness (can_submit, problems[])",
         "security": [
           {
             "bearerAuth": []
@@ -14602,7 +14679,7 @@
     },
     "/vendor/promo-studio/campaigns/{campaignId}/banner/generate": {
       "post": {
-        "description": "Uses Gemini image models for visual composition and deterministic SVG text overlay for Hebrew/RTL headline accuracy.",
+        "description": "Gemini creates only the backdrop. The real product photo and exact text (English, Hebrew, Urdu) are composited by the server.",
         "parameters": [
           {
             "name": "campaignId",
@@ -14874,9 +14951,156 @@
         ]
       }
     },
+    "/vendor/promo-studio/campaigns/{campaignId}/banner/upload": {
+      "post": {
+        "description": "Normalised to 1200x600 without cropping; a small Sponsored label is stamped in the top corner.",
+        "parameters": [
+          {
+            "name": "campaignId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated campaign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PromoStudioCampaign"
+                    }
+                  }
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Banner uploaded",
+                  "data": "…"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid image or campaign is not a draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Vendor Promo Studio"
+        ],
+        "summary": "Upload a finished banner (no AI, no product photo)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "banner_image"
+                ],
+                "properties": {
+                  "banner_image": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "JPEG/PNG/WebP, max 8 MB, min 800x400"
+                  },
+                  "mentions_discount": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "The artwork advertises a discount"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/vendor/promo-studio/campaigns/{campaignId}/submit": {
       "post": {
-        "description": "",
+        "description": "Requires an available product and a banner. Discount wording must match the live product discount. Validated before any credit is reserved.",
         "parameters": [
           {
             "name": "campaignId",
@@ -24906,7 +25130,7 @@
     },
     "/consumer/order/place": {
       "post": {
-        "description": "Place a marketplace order (Figma checkout / legacy PHP parity). Default: line items loaded from server `carts` for the authenticated user or guest (`guest_id`). Buy-now: set `is_buy_now` true and send `cart` or `items`. Delivery requires `distance` plus either `delivery_address_id` (from GET /consumer/addresses) or inline `address`, `latitude`, `longitude`. Totals (tax, delivery, platform fee, tips) are calculated server-side. Prefer **POST /consumer/order/quote** for checkout UI. Triggers vendor FCM for Web Panel & POS.\n\n**Wallet checkout:** `payment_method: \"wallet\"` (registered users only). Server debits **spendable** balance (non-expired buckets) in the same transaction as order create; `payment_status` is `paid`. **Full wallet only** — entire order total must be covered; partial wallet + card is not supported yet. Duplicate debits are prevented server-side per order id.",
+        "description": "Place a marketplace order (Figma checkout / legacy PHP parity). Default: line items loaded from server `carts` for the authenticated user or guest (`guest_id`). Buy-now: set `is_buy_now` true and send `cart` or `items`. Delivery requires `distance` plus either `delivery_address_id` (from GET /consumer/addresses) or inline `address`, `latitude`, `longitude`. Totals (tax, delivery, platform fee, tips) are calculated server-side. Prefer **POST /consumer/order/quote** for checkout UI. Triggers vendor FCM for Web Panel & POS.\n\n**Wallet checkout:** `payment_method: \"wallet\"` (registered users only; guests get **401** `Login required to pay with wallet`, on quote as well). Server debits **spendable** balance (non-expired buckets) in the same transaction as order create; `payment_status` is `paid`. **Full wallet only** — entire order total must be covered; split payment is not supported and `partial_payment: true` is rejected with **400**. Duplicate debits are prevented server-side per order id.",
         "responses": {
           "200": {
             "description": "Successful operation",
@@ -26441,7 +26665,7 @@
     },
     "/consumer/order/cancel": {
       "put": {
-        "description": "Cancel order while status is pending, failed, or already canceled. Sets canceled_by=customer and emits realtime order_status_changed. Legacy PHP: PUT customer/order/cancel.\n\n**Wallet refund:** If `wallet_add_refund` is enabled and order was paid, credits wallet (`order_refund`) **once per order** (idempotent). Restores promotional expiry/source from original wallet debit buckets when available.",
+        "description": "Cancel order while status is pending, failed, or already canceled. Sets canceled_by=customer and emits realtime order_status_changed. Legacy PHP: PUT customer/order/cancel.\n\n**Wallet refund:** If `wallet_add_refund` is enabled, the amount **paid from the wallet** is credited back (`order_refund`) **once per order**, in the same transaction as the cancellation. Card payments are not credited to the wallet. Promotional credit keeps its original expiry. The same refund runs for restaurant, driver, POS and admin cancellations. **409** if the order changed while the request was running.",
         "responses": {
           "200": {
             "description": "Order canceled (optional wallet refund message)",
@@ -30315,7 +30539,8 @@
                 "loyalty_point",
                 "add_fund",
                 "referrer",
-                "CashBack"
+                "CashBack",
+                "gift_code"
               ]
             },
             "description": "`order` → order_place, order_refund, partial_payment, credit_expired"
@@ -30441,7 +30666,7 @@
     },
     "/consumer/wallet/add-fund": {
       "post": {
-        "description": "Creates `wallet_payments` + `payment_requests` (attribute `wallet_payments`). On successful Hyp callback, server credits `add_fund` **idempotently** (one ledger row per wallet payment id). Requires `digital_payment` and `customer_wallet_status`.",
+        "description": "Creates `wallet_payments` + `payment_requests` (attribute `wallet_payments`). After the server verifies the HYP callback (amount, currency, reference, owner), it marks the payment paid and credits `add_fund` in one transaction, **once per top-up**. Interrupted confirmations are retried in the background. Requires `digital_payment`, `customer_wallet_status` and `add_fund_status`; a payment already started is still credited if these are turned off later.",
         "responses": {
           "200": {
             "description": "Open redirect_link",
@@ -30486,7 +30711,7 @@
             }
           },
           "403": {
-            "description": "Wallet or digital payment disabled",
+            "description": "Wallet, top-up or digital payment disabled, or invalid amount",
             "content": {
               "application/json": {
                 "schema": {
@@ -30503,6 +30728,18 @@
                     "value": {
                       "status": false,
                       "msg": "Customer wallet is disabled"
+                    }
+                  },
+                  "topUpOff": {
+                    "value": {
+                      "status": false,
+                      "msg": "Wallet top-up is disabled"
+                    }
+                  },
+                  "tooManyDecimals": {
+                    "value": {
+                      "status": false,
+                      "msg": "\"amount\" must have at most 2 decimal places"
                     }
                   }
                 }
@@ -30567,9 +30804,395 @@
         }
       }
     },
+    "/consumer/wallet/native-top-up": {
+      "post": {
+        "description": "Creates a pending top-up. Nothing is charged. Requires `HYP_NATIVE_WALLET_CHECKOUT=1` plus `digital_payment`, `wallet_status` and `add_fund_status`.",
+        "responses": {
+          "200": {
+            "description": "Show the Apple Pay / Google Pay sheet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerNativeTopUpResponse"
+                },
+                "example": {
+                  "status": true,
+                  "payment_request_id": 1,
+                  "amount": 0,
+                  "currency_code": "…",
+                  "native_wallet_config": "…"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid amount, or top-up disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Consumer Wallet"
+        ],
+        "summary": "Start an Apple Pay / Google Pay top-up",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumerNativeTopUpRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/consumer/wallet/native-top-up/pay": {
+      "post": {
+        "description": "Charges through HYP and, after checking amount, currency, reference and customer, credits the wallet **once** in one transaction. On **202** (`unresolved`) never charge again: poll `GET /consumer/order/payment-status`. On **402** the card was not charged; retry with a new token and a new `Idempotency-Key`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "One UUID per attempt; reuse it only to repeat the same attempt"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerNativeTopUpPayResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Wallet topped up",
+                  "payment_request_id": 1,
+                  "payment_status": "confirmed"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Outcome not known yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerNativeTopUpPayResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Token is not valid JSON, or this payment is not a top-up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Declined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerNativeTopUpPayResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid input, top-up disabled, or another customer's payment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Payment not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A charge is already running, or the token was used for another payment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Consumer Wallet"
+        ],
+        "summary": "Charge a top-up with an Apple Pay / Google Pay token",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumerNativeTopUpPayRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/consumer/wallet/gift-codes/redeem": {
+      "post": {
+        "description": "Credits the wallet once per customer (`transaction_type: gift_code`). If the response is lost, retry: **409** `already_redeemed` means the credit was added.",
+        "responses": {
+          "200": {
+            "description": "Credited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerGiftCodeRedeemResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Gift code redeemed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`code_expired`, `not_eligible` or `wallet_disabled`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerGiftCodeError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`invalid_code`: unknown or disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerGiftCodeError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`already_redeemed` or `usage_limit_reached`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerGiftCodeError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_attempts`: 10 invalid codes within 10 minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumerGiftCodeError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Consumer Wallet"
+        ],
+        "summary": "Redeem a gift code",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConsumerAuthorizationHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumerGiftCodeRedeemRequest"
+              }
+            }
+          }
+        }
+      }
+    },
     "/consumer/loyalty-point/transfer": {
       "post": {
-        "description": "Debits `loyalty_point`, credits wallet (`transaction_type: loyalty_point`). Idempotent per request key derived from points + optional reference. Credits non-expiring personal buckets.",
+        "description": "Deducts points and credits the wallet (`transaction_type: loyalty_point`) in one transaction. Send a unique `idempotency_key` (max 100 characters) per transfer so a retry is not converted twice; without it every request is a separate transfer. **203** insufficient points, **403** wallet disabled, **409** key reused with a different `point`.",
         "responses": {
           "200": {
             "description": "OK",
@@ -32152,7 +32775,19 @@
                             "headline": "שווארמה חמה",
                             "sponsored_label": "ממומן",
                             "expires_at": "2026-12-27T12:00:00.000Z",
-                            "is_pinned": true
+                            "is_pinned": true,
+                            "product_id": 315,
+                            "product_name": "Shawarma",
+                            "supporting_text": null,
+                            "footer_text": null,
+                            "language": "he",
+                            "discount": {
+                              "type": "percent",
+                              "value": 20,
+                              "original_price": 50,
+                              "discounted_price": 40
+                            },
+                            "discount_in_banner": false
                           }
                         ]
                       }
@@ -46996,7 +47631,7 @@
     },
     "/admin/customers/wallet/add-fund": {
       "post": {
-        "description": "Creates `add_fund_by_admin` ledger credit and a non-expiring personal credit bucket. Re-posting with the same `referance` returns the existing transaction (idempotent).",
+        "description": "Creates `add_fund_by_admin` ledger credit and a non-expiring personal credit bucket. Records the admin in `logs`. Retries return the original transaction with `duplicate: true`: matched per customer by `idempotency_key`, else by `referance`, else by the same amount without a reference within 60 seconds. **409** if a key or reference is reused with a different amount. Super admin only.",
         "parameters": [
           {
             "name": "authorization",
@@ -47017,7 +47652,9 @@
                 "example": {
                   "status": true,
                   "data": {
-                    "id": "1"
+                    "id": "1",
+                    "transaction_id": 1,
+                    "duplicate": "…"
                   }
                 }
               }
@@ -47048,7 +47685,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - You do not have permission to access this resource",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -47074,6 +47711,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict"
           },
           "500": {
             "description": "Internal Server Error - Something went wrong on the server",
@@ -47111,9 +47751,597 @@
         }
       }
     },
+    "/admin/customers/wallet/bulk-credit/preview": {
+      "post": {
+        "description": "Eligible (active) customers and total cost. Changes nothing. Super admin only.",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminWalletBulkPreviewResponse"
+                },
+                "example": {
+                  "status": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error or more than 20,000 recipients",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Super admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin Customer Wallet"
+        ],
+        "summary": "Preview a bulk wallet credit",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminWalletBulkPreviewRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/customers/wallet/bulk-credit": {
+      "post": {
+        "description": "Credits each previewed customer once per `idempotency_key`. The recipient list is fixed by the first request. Large grants run for up to about 20 seconds per request: repeat the same request until `completed` is true. Super admin only.",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminWalletBulkCreditResponse"
+                },
+                "example": {
+                  "status": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error or no eligible customers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Super admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Recipients or amount changed since the preview, or key used for a different grant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin Customer Wallet"
+        ],
+        "summary": "Grant a bulk wallet credit",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminWalletBulkCreditRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/customers/{id}/wallet": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Customer id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AdminCustomerWalletOverview"
+                    }
+                  }
+                },
+                "example": {
+                  "status": true,
+                  "data": {
+                    "id": "1",
+                    "transaction_id": 1,
+                    "balance_after": "…",
+                    "duplicate": "…"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - You do not have permission to access this resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin Customer Wallet"
+        ],
+        "summary": "Customer wallet balance and credit breakdown",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/admin/customers/{id}/wallet/credit": {
+      "post": {
+        "description": "Permanent credit is recorded as `add_fund_by_admin`, promotional credit as `promotional_credit`. Admin, reason, amount and expiry are saved in `logs`. Super admin only.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Customer id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCustomerWalletChangeResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error or expiry not in the future",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Super admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Key already used for a different change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin Customer Wallet"
+        ],
+        "summary": "Credit a customer wallet",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCustomerWalletCreditRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/customers/{id}/wallet/debit": {
+      "post": {
+        "description": "Recorded as `debit_by_admin`. Uses the earliest-expiring credit first and never goes below zero. Super admin only.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Customer id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCustomerWalletChangeResponse"
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error or `insufficient_balance`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Super admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Key already used for a different change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin Customer Wallet"
+        ],
+        "summary": "Debit a customer wallet",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCustomerWalletDebitRequest"
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/customers/wallet/report": {
       "get": {
-        "description": "Paginated `wallet_transactions` for customers (`delivery_man_id` null). Optional filters: date range, `transaction_type`, `customer_id`. Includes types such as `credit_expired` after Phase 2.",
+        "description": "Paginated `wallet_transactions` for customers (`delivery_man_id` null). Optional filters: date range, `transaction_type`, `customer_id`. `summary`: `total_credit` (includes `total_bonus`), `total_debit` (includes `total_expired`) and `balance`. Admin credits and debits include `created_by_admin_id`, `created_by_admin`, `reason` and `expires_at`.",
         "parameters": [
           {
             "name": "from",
@@ -47737,7 +48965,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - You do not have permission to access this resource",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -47881,7 +49109,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - You do not have permission to access this resource",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -48000,7 +49228,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - You do not have permission to access this resource",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -48045,6 +49273,700 @@
         "tags": [
           "Admin"
         ]
+      }
+    },
+    "/admin/customers/wallet/gift-codes": {
+      "get": {
+        "description": "Super admin only.",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "enabled",
+                "disabled"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 25,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "summary": {
+                          "type": "object",
+                          "description": "Over all matching codes",
+                          "properties": {
+                            "code_count": {
+                              "type": "integer"
+                            },
+                            "redemption_count": {
+                              "type": "integer"
+                            },
+                            "total_credited": {
+                              "type": "number"
+                            }
+                          }
+                        },
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminGiftCode"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limit": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Super admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin Customer Wallet"
+        ],
+        "summary": "List gift codes",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "description": "Only `status` can be changed later. Recorded in `logs`. Super admin only.",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Super admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Code already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin Customer Wallet"
+        ],
+        "summary": "Create a gift code",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminGiftCodeCreateRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/customers/wallet/gift-codes/{id}": {
+      "get": {
+        "description": "Super admin only.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AdminGiftCode"
+                    }
+                  }
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Super admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Gift code not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin Customer Wallet"
+        ],
+        "summary": "Gift code details",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/admin/customers/wallet/gift-codes/{id}/redemptions": {
+      "get": {
+        "description": "Super admin only.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 25,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminGiftCodeRedemption"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limit": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Super admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - The requested resource could not be found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Not Found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin Customer Wallet"
+        ],
+        "summary": "Gift code redemption history",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/admin/customers/wallet/gift-codes/{id}/status": {
+      "patch": {
+        "description": "Super admin only.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "status": true,
+                  "msg": "Operation successful"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid input or missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Bad Request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Unauthorized"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Super admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Gift code not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error - Something went wrong on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "status": false,
+                  "msg": "Internal Server Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Admin Customer Wallet"
+        ],
+        "summary": "Enable or disable a gift code",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/admin/campaigns/list": {
@@ -69644,6 +71566,9 @@
               }
             }
           },
+          "409": {
+            "description": "Product unavailable or its advertised discount changed; credit is not consumed"
+          },
           "500": {
             "description": "Internal Server Error - Something went wrong on the server",
             "content": {
@@ -70333,7 +72258,7 @@
     },
     "/admin/promo-studio/credits/bonus": {
       "post": {
-        "description": "",
+        "description": "Free credits: no VAT and no settlement deduction.",
         "parameters": [
           {
             "name": "authorization",
@@ -70379,7 +72304,7 @@
             }
           },
           "400": {
-            "description": "Bad Request",
+            "description": "Invalid input",
             "content": {
               "application/json": {
                 "schema": {
@@ -70421,7 +72346,7 @@
             }
           },
           "404": {
-            "description": "Not Found - The requested resource could not be found",
+            "description": "Restaurant not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -70433,6 +72358,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Idempotency key already used for a different grant"
           },
           "500": {
             "description": "Internal Server Error - Something went wrong on the server",
@@ -70457,7 +72385,45 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "restaurant_id",
+                  "amount",
+                  "idempotency_key",
+                  "note"
+                ],
+                "properties": {
+                  "restaurant_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "idempotency_key": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 191
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "Reason; also visible to the restaurant"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/admin/promo-studio/packages": {
@@ -75104,7 +77070,11 @@
             "minimum": 0
           },
           "partial_payment": {
-            "type": "boolean"
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "description": "Split payment is not supported; `true` is rejected"
           },
           "is_buy_now": {
             "type": "boolean",
@@ -88045,11 +90015,136 @@
           }
         }
       },
+      "PromoStudioProductDiscount": {
+        "type": "object",
+        "nullable": true,
+        "description": "Live menu product discount (same calculation as checkout). Null when there is none.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "percent",
+              "amount"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "example": 20
+          },
+          "original_price": {
+            "type": "number",
+            "example": 50
+          },
+          "discounted_price": {
+            "type": "number",
+            "example": 40
+          }
+        }
+      },
+      "PromoStudioBannerLanguage": {
+        "type": "string",
+        "enum": [
+          "en",
+          "he",
+          "ur"
+        ]
+      },
+      "PromoStudioDraftText": {
+        "type": "object",
+        "properties": {
+          "headline": {
+            "type": "string",
+            "maxLength": 35
+          },
+          "supporting_text": {
+            "type": "string",
+            "maxLength": 60,
+            "nullable": true
+          },
+          "footer_text": {
+            "type": "string",
+            "maxLength": 40,
+            "nullable": true
+          },
+          "language": {
+            "$ref": "#/components/schemas/PromoStudioBannerLanguage"
+          }
+        }
+      },
       "PromoStudioCampaign": {
         "type": "object",
         "properties": {
           "id": {
             "type": "integer"
+          },
+          "product_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Promoted menu product (stored as menu_food_id)"
+          },
+          "product": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string",
+                "nullable": true
+              },
+              "image_full_url": {
+                "type": "string",
+                "nullable": true
+              },
+              "price": {
+                "type": "number"
+              },
+              "is_available": {
+                "type": "boolean"
+              }
+            }
+          },
+          "discount": {
+            "$ref": "#/components/schemas/PromoStudioProductDiscount"
+          },
+          "discount_status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "valid",
+              "stale"
+            ],
+            "description": "stale: the banner advertises a discount that no longer matches the product, so customers do not see it"
+          },
+          "supporting_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "footer_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "he",
+              "ur"
+            ],
+            "nullable": true
+          },
+          "banner_source": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "upload"
+            ],
+            "nullable": true,
+            "description": "Null for campaigns created before product banners"
+          },
+          "banner_mentions_discount": {
+            "type": "boolean"
           },
           "restaurant_id": {
             "type": "integer"
@@ -88291,6 +90386,34 @@
           },
           "is_pinned": {
             "type": "boolean"
+          },
+          "product_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "description": "Open this product. Null: open the restaurant."
+          },
+          "product_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "supporting_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "footer_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "language": {
+            "$ref": "#/components/schemas/PromoStudioBannerLanguage"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/PromoStudioProductDiscount"
+          },
+          "discount_in_banner": {
+            "type": "boolean",
+            "description": "True: the artwork already shows the discount, do not draw a badge"
           }
         }
       },
@@ -88507,7 +90630,10 @@
               "loyalty_point",
               "referrer",
               "CashBack",
-              "credit_expired"
+              "credit_expired",
+              "promotional_credit",
+              "debit_by_admin",
+              "gift_code"
             ],
             "example": "order_place"
           },
@@ -88564,7 +90690,10 @@
         "properties": {
           "amount": {
             "type": "number",
-            "minimum": 0.001,
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "multipleOf": 0.01,
+            "description": "ILS, at most 2 decimal places",
             "example": 50
           },
           "payment_method": {
@@ -88598,7 +90727,7 @@
           },
           "redirect_link": {
             "type": "string",
-            "description": "Open in WebView; success hook credits wallet idempotently per wallet_payments row"
+            "description": "Open in WebView. The wallet is credited once, after the server verifies the payment with HYP"
           }
         }
       },
@@ -88655,6 +90784,197 @@
           }
         }
       },
+      "ConsumerNativeTopUpRequest": {
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "multipleOf": 0.01,
+            "description": "ILS, at most 2 decimal places",
+            "example": 50
+          }
+        }
+      },
+      "ConsumerNativeTopUpResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "payment_request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number",
+            "example": 50
+          },
+          "currency_code": {
+            "type": "string",
+            "example": "ILS"
+          },
+          "native_wallet_config": {
+            "type": "object",
+            "description": "Same object as order checkout",
+            "properties": {
+              "gateway": {
+                "type": "string",
+                "example": "hyp"
+              },
+              "gateway_merchant_id": {
+                "type": "string"
+              },
+              "google_merchant_id": {
+                "type": "string"
+              },
+              "google_pay_environment": {
+                "type": "string",
+                "enum": [
+                  "TEST",
+                  "PRODUCTION"
+                ]
+              },
+              "allowed_auth_methods": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "allowed_card_networks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ConsumerNativeTopUpPayRequest": {
+        "type": "object",
+        "required": [
+          "payment_request_id",
+          "wallet_type",
+          "wallet_token"
+        ],
+        "properties": {
+          "payment_request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "wallet_type": {
+            "type": "string",
+            "enum": [
+              "apple_pay",
+              "google_pay"
+            ]
+          },
+          "wallet_token": {
+            "type": "string",
+            "description": "Raw JSON string from the wallet SDK, unchanged. Apple Pay must include `paymentData`"
+          }
+        }
+      },
+      "ConsumerNativeTopUpPayResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "payment_request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payment_status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "unresolved",
+              "failed"
+            ]
+          }
+        }
+      },
+      "ConsumerGiftCodeRedeemRequest": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Not case-sensitive",
+            "example": "GIFT-7K2M9QXA"
+          }
+        }
+      },
+      "ConsumerGiftCodeRedeemResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string",
+            "example": "Gift code redeemed"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "number",
+                "example": 10
+              },
+              "credit_expires_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "wallet_balance": {
+                "type": "number",
+                "example": 35.5
+              },
+              "transaction_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        }
+      },
+      "ConsumerGiftCodeError": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": false
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "invalid_code",
+              "already_redeemed",
+              "usage_limit_reached",
+              "code_expired",
+              "not_eligible",
+              "too_many_attempts",
+              "wallet_disabled"
+            ]
+          },
+          "msg": {
+            "type": "string"
+          }
+        }
+      },
       "AdminCustomerWalletAddFundRequest": {
         "type": "object",
         "required": [
@@ -88668,13 +90988,20 @@
           },
           "amount": {
             "type": "number",
-            "exclusiveMinimum": 0,
+            "minimum": 0.01,
+            "maximum": 999999.99,
             "example": 25.5
+          },
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 191,
+            "description": "Unique value per credit; reuse it only to retry that credit. Recommended.",
+            "example": "6f1c2a7e-6c1b-4c55-9d0f-0b7d8e2f4a11"
           },
           "referance": {
             "type": "string",
             "maxLength": 191,
-            "description": "Optional note; also used for idempotency key when provided (API field name `referance` — legacy spelling)",
+            "description": "Optional note (legacy spelling). Without `idempotency_key`, the same reference credits each customer only once",
             "example": "goodwill-2026-12"
           }
         }
@@ -88693,8 +91020,567 @@
                 "type": "string",
                 "description": "wallet_transactions.id",
                 "example": "10042"
+              },
+              "transaction_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "duplicate": {
+                "type": "boolean",
+                "description": "True when this was a retry and nothing new was credited",
+                "example": false
               }
             }
+          }
+        }
+      },
+      "AdminCustomerWalletCreditRequest": {
+        "type": "object",
+        "required": [
+          "amount",
+          "reason",
+          "idempotency_key"
+        ],
+        "properties": {
+          "amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "description": "At most 2 decimals",
+            "example": 25.5
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Stored in the audit log; not shown to the customer",
+            "example": "Late delivery compensation"
+          },
+          "credit_type": {
+            "type": "string",
+            "enum": [
+              "permanent",
+              "promotional"
+            ],
+            "default": "permanent"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Future time; only allowed with `credit_type: promotional`. Omit for credit that never expires"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 191,
+            "description": "Unique per change; reuse it only to retry the same change",
+            "example": "6f1c2a7e-6c1b-4c55-9d0f-0b7d8e2f4a11"
+          }
+        }
+      },
+      "AdminCustomerWalletDebitRequest": {
+        "type": "object",
+        "required": [
+          "amount",
+          "reason",
+          "idempotency_key"
+        ],
+        "properties": {
+          "amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "description": "At most 2 decimals",
+            "example": 25.5
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Stored in the audit log; not shown to the customer",
+            "example": "Late delivery compensation"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 191,
+            "description": "Unique per change; reuse it only to retry the same change",
+            "example": "6f1c2a7e-6c1b-4c55-9d0f-0b7d8e2f4a11"
+          }
+        }
+      },
+      "AdminCustomerWalletChangeResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "transaction_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "balance_after": {
+                "type": "number"
+              },
+              "duplicate": {
+                "type": "boolean",
+                "description": "True when this was a retry and nothing changed"
+              }
+            }
+          }
+        }
+      },
+      "AdminWalletBulkPreviewRequest": {
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "properties": {
+          "customer_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "items": {
+              "type": "integer"
+            },
+            "description": "Send either `customer_ids` or `zone_id`"
+          },
+          "zone_id": {
+            "type": "integer",
+            "description": "Active customers whose current zone (`users.zone_id`) is this zone"
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "description": "At most 2 decimals",
+            "example": 25.5
+          }
+        }
+      },
+      "AdminWalletBulkPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "recipient_count": {
+                "type": "integer"
+              },
+              "excluded_count": {
+                "type": "integer",
+                "description": "Selected customers that are inactive or missing"
+              },
+              "amount_per_customer": {
+                "type": "number"
+              },
+              "total_amount": {
+                "type": "number"
+              },
+              "preview_token": {
+                "type": "string",
+                "description": "Send with the grant"
+              },
+              "customers": {
+                "type": "array",
+                "description": "First 50 recipients",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "phone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "wallet_balance": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminWalletBulkCreditRequest": {
+        "type": "object",
+        "required": [
+          "amount",
+          "reason",
+          "idempotency_key",
+          "preview_token"
+        ],
+        "properties": {
+          "customer_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "items": {
+              "type": "integer"
+            },
+            "description": "Send either `customer_ids` or `zone_id`"
+          },
+          "zone_id": {
+            "type": "integer",
+            "description": "Active customers whose current zone (`users.zone_id`) is this zone"
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "description": "At most 2 decimals",
+            "example": 25.5
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Stored in the audit log; not shown to the customer",
+            "example": "Late delivery compensation"
+          },
+          "credit_type": {
+            "type": "string",
+            "enum": [
+              "permanent",
+              "promotional"
+            ],
+            "default": "promotional"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Future time; only allowed with `credit_type: promotional`. Omit for credit that never expires"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 191,
+            "description": "Unique per change; reuse it only to retry the same change",
+            "example": "6f1c2a7e-6c1b-4c55-9d0f-0b7d8e2f4a11"
+          },
+          "preview_token": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        }
+      },
+      "AdminWalletBulkCreditResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "bulk_credit_id": {
+                "type": "string"
+              },
+              "recipient_count": {
+                "type": "integer"
+              },
+              "credited_count": {
+                "type": "integer",
+                "description": "Credited so far, over all requests with this key"
+              },
+              "credited_now": {
+                "type": "integer"
+              },
+              "skipped_count": {
+                "type": "integer",
+                "description": "Customers deleted since the grant started"
+              },
+              "failed_count": {
+                "type": "integer"
+              },
+              "remaining_count": {
+                "type": "integer"
+              },
+              "credited_amount": {
+                "type": "number"
+              },
+              "total_amount": {
+                "type": "number"
+              },
+              "completed": {
+                "type": "boolean",
+                "description": "When false, repeat the same request to continue"
+              }
+            }
+          }
+        }
+      },
+      "AdminCustomerWalletOverview": {
+        "type": "object",
+        "properties": {
+          "customer": {
+            "type": "object"
+          },
+          "wallet_balance": {
+            "type": "number"
+          },
+          "available_balance": {
+            "type": "number",
+            "description": "Spendable now"
+          },
+          "permanent_balance": {
+            "type": "number"
+          },
+          "expiring_balance": {
+            "type": "number"
+          },
+          "pending_expiry": {
+            "type": "number",
+            "description": "Expired, about to be removed by the expiry worker"
+          },
+          "next_expiry_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "by_source": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "credit_source": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "credits": {
+            "type": "array",
+            "description": "Credit lots with money left (max 200), earliest expiry first",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "credit_source": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "original_amount": {
+                  "type": "number"
+                },
+                "remaining_amount": {
+                  "type": "number"
+                },
+                "expires_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminGiftCodeCreateRequest": {
+        "type": "object",
+        "required": [
+          "code",
+          "credit_amount",
+          "usage_limit"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{6,32}$",
+            "description": "Stored upper-case",
+            "example": "GIFT-7K2M9QXA"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "credit_amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "example": 10
+          },
+          "credit_valid_days": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 3650,
+            "description": "Days until the credit expires after redemption. Omit for permanent credit"
+          },
+          "expires_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "Last moment the code can be redeemed. Omit for no expiry"
+          },
+          "usage_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Total redemptions; each customer can redeem once"
+          },
+          "zone_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Only customers whose current zone is this zone"
+          },
+          "customer_ids": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "integer"
+            },
+            "description": "Only these customers. Omit or empty for everyone"
+          }
+        }
+      },
+      "AdminGiftCode": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "credit_amount": {
+            "type": "number"
+          },
+          "credit_valid_days": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expires_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "usage_limit": {
+            "type": "integer"
+          },
+          "zone_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "zone_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "eligible_customer_count": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Null when open to everyone"
+          },
+          "status": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled",
+              "expired",
+              "used_up"
+            ]
+          },
+          "redemption_count": {
+            "type": "integer"
+          },
+          "total_credited": {
+            "type": "number"
+          },
+          "created_by_admin": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "eligible_customers": {
+            "type": "array",
+            "description": "Detail endpoint only",
+            "items": {
+              "type": "object",
+              "properties": {
+                "customer_id": {
+                  "type": "integer"
+                },
+                "customer": {
+                  "type": "string"
+                },
+                "phone": {
+                  "type": "string",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminGiftCodeRedemption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "customer_id": {
+            "type": "integer"
+          },
+          "customer": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "number"
+          },
+          "credit_expires_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "wallet_transaction_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }
@@ -89251,11 +92137,11 @@
     },
     {
       "name": "Consumer Wallet",
-      "description": "Customer **personal wallet** (`users.wallet_balance`) — balance, HyperPay top-up, transaction history, and **full wallet checkout** (`payment_method: wallet`).\n\n**Phase 2 (credit buckets):** Spendable balance is backed by `wallet_credit_buckets` on the server. **Expired promotional credits** are excluded from checkout and removed by a background job; debits appear as `transaction_type: credit_expired`. Refunds restore the **same expiry/source** as the original order payment when bucket data exists.\n\n**Auth:** Registered customer JWT on all routes below (guests cannot pay with wallet).\n\n**Config:** `GET /consumer/config` → `customer_wallet_status`, `add_fund_status`, `digital_payment`.\n\n**Not HyperPay native wallet:** Apple Pay / Google Pay via Hyp uses tag **Consumer Digital Payment (HyperPay)** — separate from stored balance.\n\nHandoff: `docs/FLUTTER_WALLET.md`."
+      "description": "Customer **personal wallet** (`users.wallet_balance`) — balance, HyperPay top-up, transaction history, and **full wallet checkout** (`payment_method: wallet`).\n\n**Phase 2 (credit buckets):** Spendable balance is backed by `wallet_credit_buckets` on the server. **Expired promotional credits** are excluded from checkout and removed by a background job; debits appear as `transaction_type: credit_expired`. Refunds restore the **same expiry/source** as the original order payment when bucket data exists.\n\n**Auth:** Registered customer JWT on all routes below (guests cannot pay with wallet).\n\n**Config:** `GET /consumer/config` → `customer_wallet_status`, `add_fund_status`, `digital_payment`.\n\n**Apple Pay / Google Pay:** top up with `/consumer/wallet/native-top-up` and `/native-top-up/pay`. Paying for an *order* with them uses tag **Consumer Digital Payment (HyperPay)**.\n\n**Gift codes:** `/consumer/wallet/gift-codes/redeem`.\n\nHandoff: `docs/FLUTTER_WALLET.md`."
     },
     {
       "name": "Admin Customer Wallet",
-      "description": "Super-admin customer **personal wallet** credits and reports. Ledger uses `wallet_transactions` + internal credit buckets (Phase 2). Credits are **idempotent** when the same admin `referance` is reused with `add-fund`."
+      "description": "Super-admin customer **personal wallet** credits and reports. Ledger uses `wallet_transactions` + internal credit buckets (Phase 2). Crediting or debiting wallets or changing top-up bonuses requires a super admin (`role_id` 1); other admins get **403**."
     }
   ]
 }

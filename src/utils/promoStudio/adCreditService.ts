@@ -315,6 +315,16 @@ export async function grantManualBonusCredits(params: {
 
     const priorTx = await findTransactionByIdempotency(tx, idempotencyKey);
     if (priorTx) {
+      if (
+        priorTx.kind !== 'manual_bonus' ||
+        Number(priorTx.restaurant_id) !== restaurantId ||
+        priorTx.amount !== amount
+      ) {
+        throw new PromoStudioCreditError(
+          'IDEMPOTENCY_CONFLICT',
+          'This request was already used for a different credit grant'
+        );
+      }
       const account = await tx.restaurant_ad_credit_accounts.findUnique({
         where: { id: priorTx.account_id },
       });

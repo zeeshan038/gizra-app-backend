@@ -21,6 +21,8 @@ import {
   isNotificationOutboxRecoveryAllowed,
   logNotificationOutboxRolloutCutoffMissingOnce,
 } from './notificationOutboxRollout';
+import { recordWalletTopUpManualReview, WALLET_TOP_UP_ATTRIBUTE } from './hypWalletTopUpCommit';
+import { reconcileWalletTopUps } from './walletTopUpReconciliation';
 import { finishNativeWalletAttempt } from './hypNativeWalletAttempt';
 import { activateVerifiedPaidOrderPayment } from './hypOrderPaymentActivation';
 
@@ -316,7 +318,7 @@ async function raiseDispatchAlerts(): Promise<void> {
   void POS_ACK_ALERT_AFTER_MS;
 }
 
-async function reconcileUnresolvedNativeWalletAttempts(limit = 25): Promise<void> {
+export async function reconcileUnresolvedNativeWalletAttempts(limit = 25): Promise<void> {
   const rows = await prisma.$queryRaw<
     Array<{
       attempt_id: bigint;
@@ -336,8 +338,9 @@ async function reconcileUnresolvedNativeWalletAttempts(limit = 25): Promise<void
     try {
       const payment = await findPaymentRequestById(row.payment_request_id);
       if (!payment) continue;
+      const isTopUp = payment.attribute === WALLET_TOP_UP_ATTRIBUTE;
       if (payment.is_paid) {
-        const orderId = payment.attribute_id ?? null;
+        const orderId = isTopUp ? null : payment.attribute_id ?? null;
         await finishNativeWalletAttempt({
           attemptId: row.attempt_id,
           status: 'succeeded',
@@ -349,6 +352,14 @@ async function reconcileUnresolvedNativeWalletAttempts(limit = 25): Promise<void
           await activateVerifiedPaidOrderPayment(payment);
         }
         hyperPayLog('reconcile_native_wallet_paid', { payment_id: payment.id });
+        continue;
+      }
+      if (isTopUp) {
+        await recordWalletTopUpManualReview(
+          payment,
+          '',
+          'Unresolved Apple Pay / Google Pay charge; check it with HYP'
+        );
         continue;
       }
       await recordManualReviewException(
@@ -382,6 +393,7 @@ export async function tickPaymentReconciliation(): Promise<void> {
   await runReconciliationTask('recoverStuckPendingPaymentOrders', () =>
     recoverStuckPendingPaymentOrders()
   );
+  await runReconciliationTask('reconcileWalletTopUps', () => reconcileWalletTopUps());
   await runReconciliationTask('recoverPaidOrdersMissingOutbox', () =>
     recoverPaidOrdersMissingOutbox()
   );

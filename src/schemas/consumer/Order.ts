@@ -86,7 +86,9 @@ export const placeOrderSchema = Joi.object({
   unavailable_item_note: Joi.string().optional().allow(''),
   cutlery: Joi.boolean().optional(),
   extra_packaging_amount: Joi.number().min(0).optional(),
-  partial_payment: Joi.boolean().optional(),
+  partial_payment: Joi.boolean().valid(false).optional().messages({
+    'any.only': 'Partial wallet payment is not supported. Pay the full amount with one method.',
+  }),
   is_buy_now: Joi.boolean().default(false),
   cart_id: Joi.number().optional(),
   cart: Joi.array().items(placeOrderItemSchema).optional(),

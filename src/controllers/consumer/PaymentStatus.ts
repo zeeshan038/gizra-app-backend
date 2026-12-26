@@ -57,6 +57,15 @@ export async function getCheckoutPaymentStatus(req: Request, res: Response): Pro
     if (nativeUnresolved) lifecycle = 'unresolved';
   }
 
+  if (!payment.is_paid && payment.attribute === 'wallet_payments') {
+    const [attempt] = await prisma.$queryRaw<Array<{ attempt_status: string }>>`
+      SELECT attempt_status FROM hyp_native_wallet_attempts
+      WHERE payment_request_id = ${paymentRequestId} ORDER BY id DESC LIMIT 1
+    `;
+    if (attempt?.attempt_status === 'in_progress') lifecycle = 'unresolved';
+    if (attempt?.attempt_status === 'failed' && lifecycle === 'awaiting_payment') lifecycle = 'failed';
+  }
+
   let orderId: string | null = null;
   let orderStatus: string | null = null;
   let orderPaymentStatus: string | null = null;
@@ -83,6 +92,8 @@ export async function getCheckoutPaymentStatus(req: Request, res: Response): Pro
     }
   } else if (payment.is_paid && payment.attribute === 'order_checkout') {
     lifecycle = 'paid_processing';
+  } else if (payment.is_paid && payment.attribute === 'wallet_payments') {
+    lifecycle = 'confirmed';
   }
 
   const outbox = await prisma.$queryRaw<
@@ -101,13 +112,17 @@ export async function getCheckoutPaymentStatus(req: Request, res: Response): Pro
 
   const message =
     lifecycle === 'confirmed'
-      ? 'Payment confirmed and order is active.'
+      ? payment.attribute === 'wallet_payments'
+        ? 'Wallet top-up confirmed.'
+        : 'Payment confirmed and order is active.'
       : lifecycle === 'paid_processing'
         ? 'Payment verified. Order activation or restaurant dispatch in progress.'
         : lifecycle === 'unresolved'
           ? 'Payment status is being verified with the gateway.'
           : lifecycle === 'failed'
-            ? 'Payment or order could not be completed.'
+            ? payment.attribute === 'wallet_payments'
+              ? 'Payment was declined. You were not charged.'
+              : 'Payment or order could not be completed.'
             : 'Awaiting payment confirmation.';
 
   return res.status(200).json({

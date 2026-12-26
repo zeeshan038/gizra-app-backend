@@ -333,7 +333,7 @@ export async function buildAppConfiguration(locale?: string): Promise<Record<str
     home_delivery: bool(s(settings, 'home_delivery')),
     active_payment_method_list: [],
     add_fund_status: num(s(settings, 'add_fund_status')),
-    partial_payment_status: num(s(settings, 'partial_payment_status')),
+    partial_payment_status: 0, // Split payments are not supported, whatever the stored setting says.
     partial_payment_method: s(settings, 'partial_payment_method'),
     additional_charge_status: num(s(settings, 'additional_charge_status')),
     additional_charge_name: s(settings, 'additional_charge_name') || 'Service Charge',

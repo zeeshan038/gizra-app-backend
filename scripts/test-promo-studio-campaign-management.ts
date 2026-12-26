@@ -73,9 +73,13 @@ async function createFixtureRestaurant() {
 }
 
 async function seedImages(restaurantId: number, campaignId: number) {
+  const product = await prisma.food.create({
+    data: { name: TAG, price: 10, restaurant_id: restaurantId, status: true },
+  });
   await prisma.promo_studio_campaigns.update({
     where: { id: BigInt(campaignId) },
     data: {
+      menu_food_id: product.id,
       dish_image: `promo-studio/restaurants/${restaurantId}/campaigns/${campaignId}/dish/test.jpg`,
       banner_image: `promo-studio/restaurants/${restaurantId}/campaigns/${campaignId}/banners/test.jpg`,
     },
@@ -83,6 +87,7 @@ async function seedImages(restaurantId: number, campaignId: number) {
 }
 
 async function cleanupRestaurant(restaurantId: number) {
+  await prisma.food.deleteMany({ where: { restaurant_id: restaurantId } });
   await prisma.promo_studio_campaigns.deleteMany({ where: { restaurant_id: BigInt(restaurantId) } });
   const restaurant = await prisma.restaurants.findUnique({
     where: { id: BigInt(restaurantId) },

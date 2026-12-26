@@ -33,9 +33,12 @@ import {
   resolveConsumerOrderUser,
 } from '../../utils/consumer/orderListHelpers';
 import { customerTrackingCopy } from '../../utils/consumer/customerOrderTracking';
-import { getBusinessSettingFlag } from '../../utils/consumer/businessSettings';
-import { ledgerIdempotencyKey } from '../../utils/customerWallet/constants';
-import { createWalletTransaction } from '../../utils/consumer/walletTransactions';
+import {
+  lockOrderForStatusChange,
+  OrderStatusConflictError,
+  refundCanceledOrderToWallet,
+} from '../../utils/customerWallet/orderRefund';
+import { ORDER_SETTLEMENT_TX_OPTIONS } from '../../utils/order/createOrderTransaction';
 import { emitOrderStatusRealtime } from '../../sockets/orderRealtime';
 import { notifyPosOfOrderChange } from '../../utils/pos/webhook/publisher';
 import { executePlaceOrder, placeOrderErrorToJsonBody, PlaceOrderError } from './placeOrderLogic';
@@ -796,59 +799,44 @@ export const cancelOrder = async (req: Request, res: Response): Promise<any> => 
     }
 
     const now = new Date();
-    const updated = await prisma.$transaction(async (tx) => {
-      const row = await tx.orders.update({
-        where: { id: order.id },
-        data: {
-          order_status: 'canceled',
-          canceled: now,
-          cancellation_reason: reason,
-          canceled_by: 'customer',
-          updated_at: now,
-        },
-      });
-      const { restoreFoodSellCountForOrder } = await import(
-        '../../utils/consumer/foodStock'
-      );
-      await restoreFoodSellCountForOrder(Number(order.id), tx);
-      return row;
-    });
+    const alreadyCanceled = order.order_status === 'canceled';
+    const { updated, refund } = await prisma.$transaction(async (tx) => {
+      await lockOrderForStatusChange(tx, order, 'canceled');
+      // A repeated cancel only settles a refund that is still owed.
+      let row = order;
+      if (!alreadyCanceled) {
+        row = await tx.orders.update({
+          where: { id: order.id },
+          data: {
+            order_status: 'canceled',
+            canceled: now,
+            cancellation_reason: reason,
+            canceled_by: 'customer',
+            updated_at: now,
+          },
+        });
+        const { restoreFoodSellCountForOrder } = await import(
+          '../../utils/consumer/foodStock'
+        );
+        await restoreFoodSellCountForOrder(Number(order.id), tx);
+      }
+      return { updated: row, refund: await refundCanceledOrderToWallet(tx, row) };
+    }, ORDER_SETTLEMENT_TX_OPTIONS);
 
-    emitOrderStatusRealtime(updated);
-    void notifyPosOfOrderChange(updated, order.order_status);
-    const { triggerOrderCancellationWhatsappSafe } = await import(
-      '../../utils/whatsapp/cancelledOrderWhatsapp'
-    );
-    triggerOrderCancellationWhatsappSafe(updated);
+    if (!alreadyCanceled) {
+      emitOrderStatusRealtime(updated);
+      void notifyPosOfOrderChange(updated, order.order_status);
+      const { triggerOrderCancellationWhatsappSafe } = await import(
+        '../../utils/whatsapp/cancelledOrderWhatsapp'
+      );
+      triggerOrderCancellationWhatsappSafe(updated);
+    }
 
     let msg = 'Order canceled successfully';
-    if (!identity.isGuest && order.payment_status === 'paid') {
-      const paidRows = await prisma.order_payments.findMany({
-        where: { order_id: Number(order.id), payment_status: 'paid' },
-      });
-      const refundAmount =
-        paidRows.reduce((sum, row) => sum + Number(row.amount), 0) || Number(order.order_amount);
-      const walletOn = await getBusinessSettingFlag('wallet_status');
-      const refundToWallet = await getBusinessSettingFlag('wallet_add_refund');
-      if (walletOn && refundToWallet && refundAmount > 0) {
-        await prisma.$transaction(async (tx) => {
-          await createWalletTransaction(tx, {
-            userId: identity.userId,
-            amount: refundAmount,
-            transactionType: 'order_refund',
-            reference: Number(order.id),
-            idempotencyKey: ledgerIdempotencyKey(
-              'credit',
-              'order_refund',
-              String(order.id)
-            ),
-            skipStatusCheck: true,
-          });
-        });
-        msg = 'Order canceled successfully and refunded to wallet';
-      } else if (refundAmount > 0) {
-        msg = 'Order canceled successfully and for refund amount contact admin';
-      }
+    if (refund.settled) {
+      msg = 'Order canceled successfully and refunded to wallet';
+    } else if (!identity.isGuest && order.payment_status === 'paid') {
+      msg = 'Order canceled successfully and for refund amount contact admin';
     }
 
     return res.status(200).json({
@@ -857,6 +845,9 @@ export const cancelOrder = async (req: Request, res: Response): Promise<any> => 
       message: msg,
     });
   } catch (e: unknown) {
+    if (e instanceof OrderStatusConflictError) {
+      return res.status(e.statusCode).json({ status: false, msg: e.message });
+    }
     const msg = e instanceof Error ? e.message : 'Request failed';
     return res.status(500).json({ status: false, msg });
   }

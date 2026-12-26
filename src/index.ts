@@ -1,5 +1,6 @@
 import './loadEnv';
 import { swaggerUiCustomerOptions } from './utils/swaggerUiCustomerOptions';
+import { assertJwtSecretConfigured } from './utils/config/jwtSecret';
 import http from 'http';
 import express, { NextFunction, Request, Response } from 'express';
 import { initSocketServer } from './sockets';
@@ -153,6 +154,8 @@ app.use(
   ...swaggerUi.serveFiles(undefined, swaggerExplorerOpts),
   swaggerUi.setup(null, { ...swaggerExplorerOpts, explorer: true, customSiteTitle: 'Gizra API' })
 );
+
+assertJwtSecretConfigured();
 
 const port = process.env.PORT || 3000;
 

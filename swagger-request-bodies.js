@@ -125,7 +125,7 @@ function registerRequestBodySchemas(schemas) {
       dm_tips: { type: 'number', minimum: 0 },
       cutlery: { type: 'boolean' },
       extra_packaging_amount: { type: 'number', minimum: 0 },
-      partial_payment: { type: 'boolean' },
+      partial_payment: { type: 'boolean', enum: [false], description: 'Split payment is not supported; `true` is rejected' },
       is_buy_now: { type: 'boolean', default: false },
       cart_id: { type: 'number' },
       cart: {

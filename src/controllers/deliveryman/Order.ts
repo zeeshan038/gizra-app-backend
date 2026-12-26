@@ -1,3 +1,8 @@
+import {
+  lockOrderForStatusChange,
+  OrderStatusConflictError,
+  refundCanceledOrderToWallet,
+} from '../../utils/customerWallet/orderRefund';
 import { Request, Response } from 'express';
 import prisma from '../../config/database';
 import { dmMyOrdersQuerySchema, dmUpdateOrderStatusSchema } from '../../schemas/deliveryman/Order';
@@ -362,6 +367,7 @@ export const acceptOrder = async (req: Request, res: Response): Promise<any> => 
     }
 
     const updatedOrder = await prisma.$transaction(async (tx) => {
+      await lockOrderForStatusChange(tx, order, nextStatus);
       await assertCourierNotWeeklyTargetLocked(deliveryManId, tx);
 
       const inFlight = await tx.orders.count({
@@ -405,6 +411,9 @@ export const acceptOrder = async (req: Request, res: Response): Promise<any> => 
       data: { id: updatedOrder.id.toString(), order_status: updatedOrder.order_status },
     });
   } catch (e: unknown) {
+    if (e instanceof OrderStatusConflictError) {
+      return res.status(e.statusCode).json({ status: false, msg: e.message });
+    }
     if (e instanceof Error && e.message === 'DM_MAX_CONCURRENT_ORDERS') {
       const maxOrders = await getDmMaximumConcurrentOrders();
       return res.status(405).json({
@@ -544,6 +553,7 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
     }
 
     const updatedOrder = await prisma.$transaction(async (tx) => {
+      await lockOrderForStatusChange(tx, order, status);
       if (status === 'delivered') {
         const settled = await createOrderTransactionIfNeeded(tx, BigInt(order_id as string));
         if (!settled) {
@@ -555,6 +565,8 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
         where: { id: BigInt(order_id as string) },
         data: updateData,
       });
+
+      if (status === 'canceled') await refundCanceledOrderToWallet(tx, updated);
 
       if (status === 'delivered') {
         const { creditWeeklyDeliveryIfEligible } = await import(
@@ -608,6 +620,9 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
       },
     });
   } catch (e: unknown) {
+    if (e instanceof OrderStatusConflictError) {
+      return res.status(e.statusCode).json({ status: false, msg: e.message });
+    }
     if (e instanceof OrderSettlementError) {
       return res.status(406).json({
         status: false,

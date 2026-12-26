@@ -1,5 +1,13 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
+import { ADMIN_CREDIT_LOG_MODEL } from '../../customerWallet/adminCredit';
+import {
+  WALLET_TX_ADMIN_CREDIT,
+  WALLET_TX_ADMIN_DEBIT,
+  WALLET_TX_CREDIT_EXPIRED,
+  WALLET_TX_PROMO_CREDIT,
+} from '../../customerWallet/constants';
+import { fromMilli, toMilli } from '../../customerWallet/money';
 import { formatWalletTransaction } from '../../consumer/walletTransactions';
 
 function dateRange(from?: string, to?: string) {
@@ -44,6 +52,63 @@ async function attachUsers(rows: { user_id: unknown }[]) {
   return map;
 }
 
+const ADMIN_TX_TYPES = new Set<string | null>([
+  WALLET_TX_ADMIN_CREDIT,
+  WALLET_TX_PROMO_CREDIT,
+  WALLET_TX_ADMIN_DEBIT,
+]);
+
+function parseState(raw: string | null): { reason?: string; expires_at?: string } {
+  try {
+    return JSON.parse(raw ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Who made each manual credit or debit, and why (recorded in `logs`). */
+async function attachAudit(rows: { id: bigint; transaction_type: string | null }[]) {
+  const ids = rows.filter((r) => ADMIN_TX_TYPES.has(r.transaction_type)).map((r) => Number(r.id));
+  if (!ids.length) return new Map();
+  const logs = await prisma.logs.findMany({
+    where: {
+      model: ADMIN_CREDIT_LOG_MODEL,
+      action_type: { in: ['wallet_credit', 'wallet_debit'] },
+      model_id: { in: ids },
+    },
+    select: { model_id: true, logable_id: true, after_state: true },
+  });
+  const admins = await prisma.admins.findMany({
+    where: { id: { in: [...new Set(logs.map((l) => BigInt(Number(l.logable_id))))] } },
+    select: { id: true, f_name: true, l_name: true },
+  });
+  const names = new Map(
+    admins.map((a) => [Number(a.id), [a.f_name, a.l_name].filter(Boolean).join(' ') || null])
+  );
+  return new Map(
+    logs.map((l) => {
+      const state = parseState(l.after_state);
+      const adminId = Number(l.logable_id);
+      return [
+        Number(l.model_id),
+        {
+          created_by_admin_id: adminId,
+          created_by_admin: names.get(adminId) ?? null,
+          reason: state.reason ?? null,
+          expires_at: state.expires_at ?? null,
+        },
+      ];
+    })
+  );
+}
+
+const NO_AUDIT = {
+  created_by_admin_id: null,
+  created_by_admin: null,
+  reason: null,
+  expires_at: null,
+};
+
 export async function walletReportAdmin(query: {
   from?: string;
   to?: string;
@@ -56,10 +121,14 @@ export async function walletReportAdmin(query: {
   const page = query.page ?? 1;
   const limit = query.limit ?? 25;
 
-  const [agg, total, rows] = await Promise.all([
+  const [agg, expired, total, rows] = await Promise.all([
     prisma.wallet_transactions.aggregate({
       where,
-      _sum: { credit: true, debit: true },
+      _sum: { credit: true, debit: true, admin_bonus: true },
+    }),
+    prisma.wallet_transactions.aggregate({
+      where: { AND: [where, { transaction_type: WALLET_TX_CREDIT_EXPIRED }] },
+      _sum: { debit: true },
     }),
     prisma.wallet_transactions.count({ where }),
     prisma.wallet_transactions.findMany({
@@ -70,23 +139,30 @@ export async function walletReportAdmin(query: {
     }),
   ]);
 
-  const userMap = await attachUsers(rows);
+  const [userMap, auditMap] = await Promise.all([attachUsers(rows), attachAudit(rows)]);
   const data = rows.map((r) => {
     const uid = r.user_id != null ? Number(r.user_id) : null;
     return {
       ...formatWalletTransaction(r),
       customer: uid ? userMap.get(uid) ?? null : null,
+      ...(auditMap.get(Number(r.id)) ?? NO_AUDIT),
     };
   });
 
-  const totalCredit = Number(agg._sum.credit ?? 0);
-  const totalDebit = Number(agg._sum.debit ?? 0);
+  // Bonuses are stored beside `credit` but add to the balance. Milli-units avoid float drift.
+  const bonus = toMilli(agg._sum.admin_bonus ?? 0);
+  const totalCredit = toMilli(agg._sum.credit ?? 0) + bonus;
+  const totalDebit = toMilli(agg._sum.debit ?? 0);
 
   return {
     summary: {
-      total_credit: totalCredit,
-      total_debit: totalDebit,
-      balance: totalCredit - totalDebit,
+      /** Includes `total_bonus`. */
+      total_credit: fromMilli(totalCredit),
+      total_bonus: fromMilli(bonus),
+      /** Includes `total_expired`. */
+      total_debit: fromMilli(totalDebit),
+      total_expired: fromMilli(toMilli(expired._sum.debit ?? 0)),
+      balance: fromMilli(totalCredit - totalDebit),
     },
     data,
     total,

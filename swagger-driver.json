@@ -309,7 +309,11 @@
             "minimum": 0
           },
           "partial_payment": {
-            "type": "boolean"
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "description": "Split payment is not supported; `true` is rejected"
           },
           "is_buy_now": {
             "type": "boolean",
@@ -13250,11 +13254,136 @@
           }
         }
       },
+      "PromoStudioProductDiscount": {
+        "type": "object",
+        "nullable": true,
+        "description": "Live menu product discount (same calculation as checkout). Null when there is none.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "percent",
+              "amount"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "example": 20
+          },
+          "original_price": {
+            "type": "number",
+            "example": 50
+          },
+          "discounted_price": {
+            "type": "number",
+            "example": 40
+          }
+        }
+      },
+      "PromoStudioBannerLanguage": {
+        "type": "string",
+        "enum": [
+          "en",
+          "he",
+          "ur"
+        ]
+      },
+      "PromoStudioDraftText": {
+        "type": "object",
+        "properties": {
+          "headline": {
+            "type": "string",
+            "maxLength": 35
+          },
+          "supporting_text": {
+            "type": "string",
+            "maxLength": 60,
+            "nullable": true
+          },
+          "footer_text": {
+            "type": "string",
+            "maxLength": 40,
+            "nullable": true
+          },
+          "language": {
+            "$ref": "#/components/schemas/PromoStudioBannerLanguage"
+          }
+        }
+      },
       "PromoStudioCampaign": {
         "type": "object",
         "properties": {
           "id": {
             "type": "integer"
+          },
+          "product_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Promoted menu product (stored as menu_food_id)"
+          },
+          "product": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string",
+                "nullable": true
+              },
+              "image_full_url": {
+                "type": "string",
+                "nullable": true
+              },
+              "price": {
+                "type": "number"
+              },
+              "is_available": {
+                "type": "boolean"
+              }
+            }
+          },
+          "discount": {
+            "$ref": "#/components/schemas/PromoStudioProductDiscount"
+          },
+          "discount_status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "valid",
+              "stale"
+            ],
+            "description": "stale: the banner advertises a discount that no longer matches the product, so customers do not see it"
+          },
+          "supporting_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "footer_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "he",
+              "ur"
+            ],
+            "nullable": true
+          },
+          "banner_source": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "upload"
+            ],
+            "nullable": true,
+            "description": "Null for campaigns created before product banners"
+          },
+          "banner_mentions_discount": {
+            "type": "boolean"
           },
           "restaurant_id": {
             "type": "integer"
@@ -13496,6 +13625,34 @@
           },
           "is_pinned": {
             "type": "boolean"
+          },
+          "product_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "description": "Open this product. Null: open the restaurant."
+          },
+          "product_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "supporting_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "footer_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "language": {
+            "$ref": "#/components/schemas/PromoStudioBannerLanguage"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/PromoStudioProductDiscount"
+          },
+          "discount_in_banner": {
+            "type": "boolean",
+            "description": "True: the artwork already shows the discount, do not draw a badge"
           }
         }
       },
@@ -13712,7 +13869,10 @@
               "loyalty_point",
               "referrer",
               "CashBack",
-              "credit_expired"
+              "credit_expired",
+              "promotional_credit",
+              "debit_by_admin",
+              "gift_code"
             ],
             "example": "order_place"
           },
@@ -13769,7 +13929,10 @@
         "properties": {
           "amount": {
             "type": "number",
-            "minimum": 0.001,
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "multipleOf": 0.01,
+            "description": "ILS, at most 2 decimal places",
             "example": 50
           },
           "payment_method": {
@@ -13803,7 +13966,7 @@
           },
           "redirect_link": {
             "type": "string",
-            "description": "Open in WebView; success hook credits wallet idempotently per wallet_payments row"
+            "description": "Open in WebView. The wallet is credited once, after the server verifies the payment with HYP"
           }
         }
       },
@@ -13860,6 +14023,197 @@
           }
         }
       },
+      "ConsumerNativeTopUpRequest": {
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "multipleOf": 0.01,
+            "description": "ILS, at most 2 decimal places",
+            "example": 50
+          }
+        }
+      },
+      "ConsumerNativeTopUpResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "payment_request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number",
+            "example": 50
+          },
+          "currency_code": {
+            "type": "string",
+            "example": "ILS"
+          },
+          "native_wallet_config": {
+            "type": "object",
+            "description": "Same object as order checkout",
+            "properties": {
+              "gateway": {
+                "type": "string",
+                "example": "hyp"
+              },
+              "gateway_merchant_id": {
+                "type": "string"
+              },
+              "google_merchant_id": {
+                "type": "string"
+              },
+              "google_pay_environment": {
+                "type": "string",
+                "enum": [
+                  "TEST",
+                  "PRODUCTION"
+                ]
+              },
+              "allowed_auth_methods": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "allowed_card_networks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ConsumerNativeTopUpPayRequest": {
+        "type": "object",
+        "required": [
+          "payment_request_id",
+          "wallet_type",
+          "wallet_token"
+        ],
+        "properties": {
+          "payment_request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "wallet_type": {
+            "type": "string",
+            "enum": [
+              "apple_pay",
+              "google_pay"
+            ]
+          },
+          "wallet_token": {
+            "type": "string",
+            "description": "Raw JSON string from the wallet SDK, unchanged. Apple Pay must include `paymentData`"
+          }
+        }
+      },
+      "ConsumerNativeTopUpPayResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "payment_request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payment_status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "unresolved",
+              "failed"
+            ]
+          }
+        }
+      },
+      "ConsumerGiftCodeRedeemRequest": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Not case-sensitive",
+            "example": "GIFT-7K2M9QXA"
+          }
+        }
+      },
+      "ConsumerGiftCodeRedeemResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "msg": {
+            "type": "string",
+            "example": "Gift code redeemed"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "number",
+                "example": 10
+              },
+              "credit_expires_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "wallet_balance": {
+                "type": "number",
+                "example": 35.5
+              },
+              "transaction_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        }
+      },
+      "ConsumerGiftCodeError": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean",
+            "example": false
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "invalid_code",
+              "already_redeemed",
+              "usage_limit_reached",
+              "code_expired",
+              "not_eligible",
+              "too_many_attempts",
+              "wallet_disabled"
+            ]
+          },
+          "msg": {
+            "type": "string"
+          }
+        }
+      },
       "AdminCustomerWalletAddFundRequest": {
         "type": "object",
         "required": [
@@ -13873,13 +14227,20 @@
           },
           "amount": {
             "type": "number",
-            "exclusiveMinimum": 0,
+            "minimum": 0.01,
+            "maximum": 999999.99,
             "example": 25.5
+          },
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 191,
+            "description": "Unique value per credit; reuse it only to retry that credit. Recommended.",
+            "example": "6f1c2a7e-6c1b-4c55-9d0f-0b7d8e2f4a11"
           },
           "referance": {
             "type": "string",
             "maxLength": 191,
-            "description": "Optional note; also used for idempotency key when provided (API field name `referance` — legacy spelling)",
+            "description": "Optional note (legacy spelling). Without `idempotency_key`, the same reference credits each customer only once",
             "example": "goodwill-2026-12"
           }
         }
@@ -13898,8 +14259,567 @@
                 "type": "string",
                 "description": "wallet_transactions.id",
                 "example": "10042"
+              },
+              "transaction_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "duplicate": {
+                "type": "boolean",
+                "description": "True when this was a retry and nothing new was credited",
+                "example": false
               }
             }
+          }
+        }
+      },
+      "AdminCustomerWalletCreditRequest": {
+        "type": "object",
+        "required": [
+          "amount",
+          "reason",
+          "idempotency_key"
+        ],
+        "properties": {
+          "amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "description": "At most 2 decimals",
+            "example": 25.5
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Stored in the audit log; not shown to the customer",
+            "example": "Late delivery compensation"
+          },
+          "credit_type": {
+            "type": "string",
+            "enum": [
+              "permanent",
+              "promotional"
+            ],
+            "default": "permanent"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Future time; only allowed with `credit_type: promotional`. Omit for credit that never expires"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 191,
+            "description": "Unique per change; reuse it only to retry the same change",
+            "example": "6f1c2a7e-6c1b-4c55-9d0f-0b7d8e2f4a11"
+          }
+        }
+      },
+      "AdminCustomerWalletDebitRequest": {
+        "type": "object",
+        "required": [
+          "amount",
+          "reason",
+          "idempotency_key"
+        ],
+        "properties": {
+          "amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "description": "At most 2 decimals",
+            "example": 25.5
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Stored in the audit log; not shown to the customer",
+            "example": "Late delivery compensation"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 191,
+            "description": "Unique per change; reuse it only to retry the same change",
+            "example": "6f1c2a7e-6c1b-4c55-9d0f-0b7d8e2f4a11"
+          }
+        }
+      },
+      "AdminCustomerWalletChangeResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "transaction_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "balance_after": {
+                "type": "number"
+              },
+              "duplicate": {
+                "type": "boolean",
+                "description": "True when this was a retry and nothing changed"
+              }
+            }
+          }
+        }
+      },
+      "AdminWalletBulkPreviewRequest": {
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "properties": {
+          "customer_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "items": {
+              "type": "integer"
+            },
+            "description": "Send either `customer_ids` or `zone_id`"
+          },
+          "zone_id": {
+            "type": "integer",
+            "description": "Active customers whose current zone (`users.zone_id`) is this zone"
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "description": "At most 2 decimals",
+            "example": 25.5
+          }
+        }
+      },
+      "AdminWalletBulkPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "recipient_count": {
+                "type": "integer"
+              },
+              "excluded_count": {
+                "type": "integer",
+                "description": "Selected customers that are inactive or missing"
+              },
+              "amount_per_customer": {
+                "type": "number"
+              },
+              "total_amount": {
+                "type": "number"
+              },
+              "preview_token": {
+                "type": "string",
+                "description": "Send with the grant"
+              },
+              "customers": {
+                "type": "array",
+                "description": "First 50 recipients",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "phone": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "wallet_balance": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminWalletBulkCreditRequest": {
+        "type": "object",
+        "required": [
+          "amount",
+          "reason",
+          "idempotency_key",
+          "preview_token"
+        ],
+        "properties": {
+          "customer_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "items": {
+              "type": "integer"
+            },
+            "description": "Send either `customer_ids` or `zone_id`"
+          },
+          "zone_id": {
+            "type": "integer",
+            "description": "Active customers whose current zone (`users.zone_id`) is this zone"
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "description": "At most 2 decimals",
+            "example": 25.5
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Stored in the audit log; not shown to the customer",
+            "example": "Late delivery compensation"
+          },
+          "credit_type": {
+            "type": "string",
+            "enum": [
+              "permanent",
+              "promotional"
+            ],
+            "default": "promotional"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Future time; only allowed with `credit_type: promotional`. Omit for credit that never expires"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 191,
+            "description": "Unique per change; reuse it only to retry the same change",
+            "example": "6f1c2a7e-6c1b-4c55-9d0f-0b7d8e2f4a11"
+          },
+          "preview_token": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        }
+      },
+      "AdminWalletBulkCreditResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "bulk_credit_id": {
+                "type": "string"
+              },
+              "recipient_count": {
+                "type": "integer"
+              },
+              "credited_count": {
+                "type": "integer",
+                "description": "Credited so far, over all requests with this key"
+              },
+              "credited_now": {
+                "type": "integer"
+              },
+              "skipped_count": {
+                "type": "integer",
+                "description": "Customers deleted since the grant started"
+              },
+              "failed_count": {
+                "type": "integer"
+              },
+              "remaining_count": {
+                "type": "integer"
+              },
+              "credited_amount": {
+                "type": "number"
+              },
+              "total_amount": {
+                "type": "number"
+              },
+              "completed": {
+                "type": "boolean",
+                "description": "When false, repeat the same request to continue"
+              }
+            }
+          }
+        }
+      },
+      "AdminCustomerWalletOverview": {
+        "type": "object",
+        "properties": {
+          "customer": {
+            "type": "object"
+          },
+          "wallet_balance": {
+            "type": "number"
+          },
+          "available_balance": {
+            "type": "number",
+            "description": "Spendable now"
+          },
+          "permanent_balance": {
+            "type": "number"
+          },
+          "expiring_balance": {
+            "type": "number"
+          },
+          "pending_expiry": {
+            "type": "number",
+            "description": "Expired, about to be removed by the expiry worker"
+          },
+          "next_expiry_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "by_source": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "credit_source": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "credits": {
+            "type": "array",
+            "description": "Credit lots with money left (max 200), earliest expiry first",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "credit_source": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "original_amount": {
+                  "type": "number"
+                },
+                "remaining_amount": {
+                  "type": "number"
+                },
+                "expires_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminGiftCodeCreateRequest": {
+        "type": "object",
+        "required": [
+          "code",
+          "credit_amount",
+          "usage_limit"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{6,32}$",
+            "description": "Stored upper-case",
+            "example": "GIFT-7K2M9QXA"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "credit_amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 999999.99,
+            "example": 10
+          },
+          "credit_valid_days": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 3650,
+            "description": "Days until the credit expires after redemption. Omit for permanent credit"
+          },
+          "expires_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "Last moment the code can be redeemed. Omit for no expiry"
+          },
+          "usage_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Total redemptions; each customer can redeem once"
+          },
+          "zone_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Only customers whose current zone is this zone"
+          },
+          "customer_ids": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "integer"
+            },
+            "description": "Only these customers. Omit or empty for everyone"
+          }
+        }
+      },
+      "AdminGiftCode": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "credit_amount": {
+            "type": "number"
+          },
+          "credit_valid_days": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expires_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "usage_limit": {
+            "type": "integer"
+          },
+          "zone_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "zone_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "eligible_customer_count": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Null when open to everyone"
+          },
+          "status": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled",
+              "expired",
+              "used_up"
+            ]
+          },
+          "redemption_count": {
+            "type": "integer"
+          },
+          "total_credited": {
+            "type": "number"
+          },
+          "created_by_admin": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "eligible_customers": {
+            "type": "array",
+            "description": "Detail endpoint only",
+            "items": {
+              "type": "object",
+              "properties": {
+                "customer_id": {
+                  "type": "integer"
+                },
+                "customer": {
+                  "type": "string"
+                },
+                "phone": {
+                  "type": "string",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "AdminGiftCodeRedemption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "customer_id": {
+            "type": "integer"
+          },
+          "customer": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "number"
+          },
+          "credit_expires_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "wallet_transaction_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

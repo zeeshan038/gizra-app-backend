@@ -5,11 +5,9 @@ import {
   loyaltyTransferSchema,
   loyaltyTransactionsQuerySchema,
 } from '../../schemas/consumer/Wallet';
-import {
-  createLoyaltyPointTransaction,
-  createWalletTransaction,
-  formatLoyaltyTransaction,
-} from '../../utils/consumer/walletTransactions';
+import { formatLoyaltyTransaction } from '../../utils/consumer/walletTransactions';
+import { CustomerWalletError } from '../../utils/customerWallet/errors';
+import { transferLoyaltyPointsToWallet } from '../../utils/customerWallet/loyaltyTransfer';
 import { paginationSkip } from '../../utils/consumer/orderListHelpers';
 import {
   getBusinessSettingFlag,
@@ -31,37 +29,22 @@ export const transferLoyaltyPoints = async (req: Request, res: Response): Promis
   }
 
   const userId = Number(req.user?.id);
-  const { point, reference } = validated.value as { point: number; reference?: string };
-  const minPoints = await getBusinessSettingNumber('loyalty_point_minimum_point', 0);
+  const { point, reference, idempotency_key } = validated.value as {
+    point: number;
+    reference?: string;
+    idempotency_key?: string;
+  };
+  if (!(await getBusinessSettingFlag('wallet_status'))) {
+    return sendApiError(res, 403, 'Customer wallet is disabled');
+  }
 
   try {
-    const user = await prisma.users.findUnique({
-      where: { id: BigInt(userId) },
-      select: { loyalty_point: true },
-    });
-    const current = Number(user?.loyalty_point ?? 0);
-    if (current <= 0 || current < minPoints || point > current) {
-      return res.status(203).json({
-        status: false,
-        msg: 'Insufficient point',
-        errors: [{ code: 'point', message: 'Insufficient point' }],
-      });
-    }
-
-    await prisma.$transaction(async (tx) => {
-      const walletTx = await createWalletTransaction(tx, {
-        userId,
-        amount: point,
-        transactionType: 'loyalty_point',
-        reference: reference ?? null,
-        idempotencyKey: `credit:loyalty_point:${userId}:${point}:${reference ?? 'transfer'}`,
-      });
-      await createLoyaltyPointTransaction(tx, {
-        userId,
-        amount: point,
-        transactionType: 'point_to_wallet',
-        reference: walletTx?.transaction_id ?? null,
-      });
+    await transferLoyaltyPointsToWallet({
+      userId,
+      point,
+      minimumPoints: await getBusinessSettingNumber('loyalty_point_minimum_point', 0),
+      reference,
+      idempotencyKey: idempotency_key,
     });
 
     return res.status(200).json({
@@ -70,6 +53,17 @@ export const transferLoyaltyPoints = async (req: Request, res: Response): Promis
       message: 'Point to wallet transfer successfully',
     });
   } catch (e: unknown) {
+    if (e instanceof CustomerWalletError) {
+      if (e.code === 'disabled') return sendApiError(res, 403, e.message);
+      if (e.code === 'idempotency_conflict') return sendApiError(res, 409, e.message);
+      if (e.code === 'insufficient_points') {
+        return res.status(203).json({
+          status: false,
+          msg: e.message,
+          errors: [{ code: 'point', message: e.message }],
+        });
+      }
+    }
     return res.status(203).json({
       status: false,
       msg: errorMessageFromUnknown(e, 'Failed to transfer'),

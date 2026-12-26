@@ -1,3 +1,4 @@
+import { OrderStatusConflictError } from '../../utils/customerWallet/orderRefund';
 import { Request, Response } from 'express';
 import prisma from '../../config/database';
 import {
@@ -173,6 +174,9 @@ export const assignAdminOrderDeliveryManHandler = async (
     }
     return res.status(200).json({ status: true, msg: 'Delivery man assigned successfully' });
   } catch (e: any) {
+    if (e instanceof OrderStatusConflictError) {
+      return res.status(e.statusCode).json({ status: false, msg: e.message });
+    }
     return res.status(500).json({ status: false, msg: e.message });
   }
 };
@@ -216,6 +220,9 @@ export const updateAdminOrderStatusHandler = async (
       },
     });
   } catch (e: any) {
+    if (e instanceof OrderStatusConflictError) {
+      return res.status(e.statusCode).json({ status: false, msg: e.message });
+    }
     return res.status(500).json({ status: false, msg: e.message });
   }
 };

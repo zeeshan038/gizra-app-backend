@@ -31,10 +31,19 @@ import {
 import { PromoStudioCampaignError, PromoStudioCreditError } from './errors';
 import { getPromoStudioSettings, PromoStudioSettings } from './settings';
 import { campaignNotDeletedWhere } from './campaignLifecycle';
+import {
+  PROMO_PRODUCT_SELECT,
+  PromoProductRow,
+  campaignDiscountStatus,
+  currentProductDiscount,
+  isPromoProductAvailable,
+  serializePromoProduct,
+  validateCampaignProduct,
+} from './productDiscount';
 
 type Tx = Prisma.TransactionClient;
 
-async function advisoryLockCampaign(tx: Tx, campaignId: number): Promise<void> {
+export async function advisoryLockCampaign(tx: Tx, campaignId: number): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`promo_studio:campaign:${campaignId}`}))`;
 }
 
@@ -68,6 +77,12 @@ function serializeCampaign(row: promo_studio_campaigns) {
     impressions_count: Number(row.impressions_count),
     clicks_count: Number(row.clicks_count),
     menu_food_id: row.menu_food_id != null ? Number(row.menu_food_id) : null,
+    product_id: row.menu_food_id != null ? Number(row.menu_food_id) : null,
+    supporting_text: row.supporting_text,
+    footer_text: row.footer_text,
+    language: row.language,
+    banner_source: row.banner_source,
+    banner_mentions_discount: row.banner_mentions_discount,
     dish_image_source: row.dish_image_source,
     banner_generation_model: row.banner_generation_model,
     banner_generated_at: row.banner_generated_at,
@@ -78,16 +93,56 @@ function serializeCampaign(row: promo_studio_campaigns) {
   };
 }
 
-export async function getOwnedDraftCampaign(restaurantId: number, campaignId: number) {
-  const row = await loadOwnedCampaign(restaurantId, campaignId);
+export async function loadCampaignProducts(
+  rows: Array<Pick<promo_studio_campaigns, 'menu_food_id'>>,
+  db: Tx = prisma as unknown as Tx
+): Promise<Map<string, PromoProductRow>> {
+  const ids = [...new Set(rows.flatMap((r) => (r.menu_food_id != null ? [r.menu_food_id] : [])))];
+  if (!ids.length) return new Map();
+  const products = await db.food.findMany({
+    where: { id: { in: ids } },
+    select: PROMO_PRODUCT_SELECT,
+  });
+  return new Map(products.map((p) => [p.id.toString(), p]));
+}
+
+/** Campaign plus its live product, current discount and whether an advertised discount still holds. */
+export async function describeCampaigns(rows: promo_studio_campaigns[]) {
+  const products = await loadCampaignProducts(rows);
+  return rows.map((row) => {
+    const product = products.get(String(row.menu_food_id)) ?? null;
+    const discount = product ? currentProductDiscount(product) : null;
+    return {
+      ...serializeCampaign(row),
+      product: product ? serializePromoProduct(product, Number(row.restaurant_id)) : null,
+      discount,
+      discount_status: campaignDiscountStatus(row, discount),
+    };
+  });
+}
+
+export async function describeCampaign(row: promo_studio_campaigns) {
+  return (await describeCampaigns([row]))[0];
+}
+
+export async function getOwnedDraftCampaign(
+  restaurantId: number,
+  campaignId: number,
+  db: Tx = prisma as unknown as Tx
+) {
+  const row = await loadOwnedCampaign(restaurantId, campaignId, db);
   if (row.status !== 'draft') {
     throw new PromoStudioCampaignError('INVALID_STATUS', 'Only draft campaigns can be modified');
   }
   return row;
 }
 
-async function loadOwnedCampaign(restaurantId: number, campaignId: number) {
-  const row = await prisma.promo_studio_campaigns.findFirst({
+async function loadOwnedCampaign(
+  restaurantId: number,
+  campaignId: number,
+  db: Tx = prisma as unknown as Tx
+) {
+  const row = await db.promo_studio_campaigns.findFirst({
     where: {
       id: BigInt(campaignId),
       restaurant_id: BigInt(restaurantId),
@@ -114,9 +169,21 @@ async function countLiveActiveCampaigns(tx: Tx, excludeId?: number): Promise<num
   return rows.length;
 }
 
+export type DraftTextPatch = {
+  headline?: string;
+  supporting_text?: string | null;
+  footer_text?: string | null;
+  language?: string;
+  duration_days?: number;
+  banner_mentions_discount?: boolean;
+};
+
 export async function createVendorDraftCampaign(params: {
   restaurantId: number;
   headline: string;
+  supporting_text?: string | null;
+  footer_text?: string | null;
+  language?: string | null;
   dish_image?: string | null;
   banner_image?: string | null;
 }) {
@@ -132,6 +199,9 @@ export async function createVendorDraftCampaign(params: {
       data: {
         restaurant_id: BigInt(params.restaurantId),
         headline: params.headline.trim(),
+        supporting_text: params.supporting_text?.trim() || null,
+        footer_text: params.footer_text?.trim() || null,
+        language: params.language ?? null,
         dish_image: params.dish_image
           ? normalizeStoredMedia(params.dish_image, '', 191)
           : null,
@@ -158,53 +228,6 @@ export async function createVendorDraftCampaign(params: {
   return serializeCampaign(row);
 }
 
-export async function updateVendorDraftCampaign(params: {
-  restaurantId: number;
-  campaignId: number;
-  headline?: string;
-  duration_days?: number;
-  dish_image?: string | null;
-  banner_image?: string | null;
-}) {
-  const existing = await loadOwnedCampaign(params.restaurantId, params.campaignId);
-  if (existing.status !== 'draft') {
-    throw new PromoStudioCampaignError('INVALID_STATUS', 'Only draft campaigns can be edited');
-  }
-  if (params.headline != null && params.headline.length > 35) {
-    throw new PromoStudioCampaignError('INVALID_INPUT', 'Headline max 35 characters');
-  }
-  if (params.duration_days != null) {
-    const d = Math.floor(params.duration_days);
-    if (!Number.isFinite(d) || d < 1 || d > 365) {
-      throw new PromoStudioCampaignError('INVALID_INPUT', 'duration_days must be 1–365');
-    }
-  }
-
-  const row = await prisma.promo_studio_campaigns.update({
-    where: { id: existing.id },
-    data: {
-      ...(params.headline != null ? { headline: params.headline.trim() } : {}),
-      ...(params.duration_days != null ? { duration_days: Math.floor(params.duration_days) } : {}),
-      ...(params.dish_image !== undefined
-        ? {
-            dish_image: params.dish_image
-              ? normalizeStoredMedia(params.dish_image, '', 191)
-              : null,
-          }
-        : {}),
-      ...(params.banner_image !== undefined
-        ? {
-            banner_image: params.banner_image
-              ? normalizeStoredMedia(params.banner_image, '', 191)
-              : null,
-          }
-        : {}),
-      updated_at: new Date(),
-    },
-  });
-  return serializeCampaign(row);
-}
-
 export async function listVendorCampaigns(restaurantId: number, page = 1, limit = 20) {
   const skip = (Math.max(page, 1) - 1) * limit;
   const where = { restaurant_id: BigInt(restaurantId), ...campaignNotDeletedWhere };
@@ -221,13 +244,13 @@ export async function listVendorCampaigns(restaurantId: number, page = 1, limit 
     total,
     page,
     limit,
-    campaigns: rows.map(serializeCampaign),
+    campaigns: await describeCampaigns(rows),
   };
 }
 
 export async function getVendorCampaign(restaurantId: number, campaignId: number) {
   const row = await loadOwnedCampaign(restaurantId, campaignId);
-  return serializeCampaign(row);
+  return describeCampaign(row);
 }
 
 export async function submitVendorCampaign(params: {
@@ -267,9 +290,17 @@ export async function submitVendorCampaign(params: {
     if (!campaign.headline?.trim()) {
       throw new PromoStudioCampaignError('INVALID_INPUT', 'Headline is required');
     }
-    if (!campaign.dish_image?.trim() || !campaign.banner_image?.trim()) {
-      throw new PromoStudioCampaignError('INVALID_INPUT', 'Dish and banner images are required');
+    if (!campaign.banner_image?.trim()) {
+      throw new PromoStudioCampaignError('INVALID_INPUT', 'A banner image is required');
     }
+    if (campaign.banner_source !== 'upload' && !campaign.dish_image?.trim()) {
+      throw new PromoStudioCampaignError('INVALID_INPUT', 'A product photo is required');
+    }
+    const products = await loadCampaignProducts([campaign], tx);
+    const claimSnapshot = validateCampaignProduct(
+      campaign,
+      products.get(String(campaign.menu_food_id)) ?? null
+    );
 
     assertCampaignTransition('draft', 'pending');
     const now = new Date();
@@ -297,6 +328,8 @@ export async function submitVendorCampaign(params: {
       where: { id: campaign.id },
       data: {
         status: 'pending',
+        banner_source: campaign.banner_source ?? 'ai',
+        ...claimSnapshot,
         duration_days: campaign.duration_days ?? settings.defaultCampaignDurationDays,
         submitted_at: now,
         credit_reservation_id: BigInt(reserve.reservationId),
@@ -403,15 +436,16 @@ export async function listAdminCampaigns(query: {
       })
     : [];
   const nameById = new Map(restaurants.map((r) => [Number(r.id), r.name]));
+  const campaigns = await describeCampaigns(rows);
 
   return {
     total,
     page,
     limit,
     summary,
-    campaigns: rows.map((r) => ({
-      ...serializeCampaign(r),
-      restaurant_name: nameById.get(Number(r.restaurant_id)) ?? null,
+    campaigns: campaigns.map((c) => ({
+      ...c,
+      restaurant_name: nameById.get(c.restaurant_id) ?? null,
     })),
   };
 }
@@ -434,6 +468,22 @@ export async function approveAdminCampaign(params: {
     }
     if (campaign.status !== 'pending') {
       throw new PromoStudioCampaignError('INVALID_STATUS', 'Only pending campaigns can be approved');
+    }
+
+    // Checked before the credit is consumed: such a banner would never be shown to customers.
+    // Campaigns submitted before product banners existed (no banner_source) are not affected.
+    if (campaign.banner_source) {
+      const product =
+        (await loadCampaignProducts([campaign], tx)).get(String(campaign.menu_food_id)) ?? null;
+      if (!isPromoProductAvailable(product, Number(campaign.restaurant_id))) {
+        throw new PromoStudioCampaignError('CONFLICT', 'The promoted product is no longer available');
+      }
+      if (campaignDiscountStatus(campaign, currentProductDiscount(product)) === 'stale') {
+        throw new PromoStudioCampaignError(
+          'CONFLICT',
+          'The product discount changed after submission, so the banner is no longer accurate'
+        );
+      }
     }
 
     const activeCount = await countLiveActiveCampaigns(tx, params.campaignId);
@@ -634,7 +684,13 @@ export async function grantAdminPromoBonusCredits(params: {
     });
   } catch (e) {
     if (e instanceof PromoStudioCreditError) {
-      throw new PromoStudioCampaignError('INVALID_INPUT', e.message);
+      const code =
+        e.code === 'RESTAURANT_NOT_FOUND'
+          ? 'NOT_FOUND'
+          : e.code === 'IDEMPOTENCY_CONFLICT'
+            ? 'CONFLICT'
+            : 'INVALID_INPUT';
+      throw new PromoStudioCampaignError(code, e.message);
     }
     throw e;
   }

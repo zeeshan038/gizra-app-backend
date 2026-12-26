@@ -5,6 +5,7 @@ import {
   creditReferrerOnFirstDeliveredOrder,
   incrementCustomerOrderCountOnDeliver,
 } from '../../consumer/referralHelpers';
+import { lockOrderForStatusChange, refundCanceledOrderToWallet } from '../../customerWallet/orderRefund';
 import { notPosWhere } from '../../vendor/order/query';
 import { syncDmCurrentOrdersCount } from '../../deliveryman/orderHelpers';
 
@@ -46,6 +47,7 @@ export async function updateAdminOrderStatus(
   const prevDmId = order.delivery_man_id != null ? Number(order.delivery_man_id) : null;
 
   const updatedOrder = await prisma.$transaction(async (tx) => {
+    await lockOrderForStatusChange(tx, order, status);
     if (status === 'delivered') {
       await createOrderTransactionIfNeeded(tx, BigInt(orderId));
       await tx.restaurants.update({
@@ -61,6 +63,8 @@ export async function updateAdminOrderStatus(
       where: { id: BigInt(orderId) },
       data: updateData,
     });
+
+    if (status === 'canceled') await refundCanceledOrderToWallet(tx, updated);
 
     if (status === 'delivered') {
       const { creditWeeklyDeliveryIfEligible } = await import(

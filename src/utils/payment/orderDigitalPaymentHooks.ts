@@ -1,8 +1,8 @@
 import type { PaymentRequestRow } from './paymentRequestRepository';
-import { createWalletTransaction } from '../consumer/walletTransactions';
 import prisma from '../../config/database';
 import { activateVerifiedPaidOrderPayment } from './hypOrderPaymentActivation';
 import { hyperPayLog } from './hyperPayLogger';
+import { recoverPaidWalletTopUp } from './hypWalletTopUpCommit';
 import { recordManualReviewException } from './hypCheckoutRecoveryEligibility';
 
 /** PHP `order_place($data)` after successful digital payment. */
@@ -59,38 +59,16 @@ export async function runOrderFailedPaymentHook(payment: PaymentRequestRow): Pro
   `;
 }
 
-/** PHP `wallet_success` after HyperPay add-fund. */
+/** PHP `wallet_success` — only for a payment already verified and recorded as paid. */
 export async function runWalletSuccessPaymentHook(payment: PaymentRequestRow): Promise<void> {
-  if (payment.attribute !== 'wallet_payments' || !payment.attribute_id) return;
-  const walletPaymentId = BigInt(payment.attribute_id);
-  const row = await prisma.wallet_payments.findUnique({ where: { id: walletPaymentId } });
-  if (!row || row.payment_status === 'paid') return;
-
-  await prisma.wallet_payments.update({
-    where: { id: walletPaymentId },
-    data: {
-      payment_status: 'paid',
-      transaction_ref: payment.transaction_id,
-      updated_at: new Date(),
-    },
-  });
-
-  await createWalletTransaction(prisma, {
-    userId: Number(row.user_id),
-    amount: Number(row.amount),
-    transactionType: 'add_fund',
-    reference: payment.payment_method,
-    walletPaymentId: Number(row.id),
-  });
+  await recoverPaidWalletTopUp(payment.id);
 }
 
 export async function runWalletFailedPaymentHook(payment: PaymentRequestRow): Promise<void> {
   if (payment.attribute !== 'wallet_payments' || !payment.attribute_id) return;
-  const walletPaymentId = BigInt(payment.attribute_id);
-  const row = await prisma.wallet_payments.findUnique({ where: { id: walletPaymentId } });
-  if (!row || row.payment_status === 'paid') return;
-  await prisma.wallet_payments.update({
-    where: { id: walletPaymentId },
+  // Conditional update: a late decline must not overwrite a credited top-up.
+  await prisma.wallet_payments.updateMany({
+    where: { id: BigInt(payment.attribute_id), payment_status: { not: 'paid' } },
     data: { payment_status: 'failed', updated_at: new Date() },
   });
 }
