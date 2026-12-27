@@ -20,7 +20,9 @@ export const consumerRegisterSchema = Joi.object({
     'any.required': 'Password is required',
     'string.min': 'Password must be at least 8 characters long',
   }),
-  ref_code: Joi.string().optional().allow('')
+  ref_code: Joi.string().optional().allow(''),
+  /** WhatsApp marketing checkbox — must be unticked by default in the app. */
+  whatsapp_marketing_opt_in: Joi.boolean().optional(),
 });
 
 //Consumer Login Schema

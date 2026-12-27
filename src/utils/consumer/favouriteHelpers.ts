@@ -5,6 +5,8 @@ import {
   publicRestaurantMediaUrl,
 } from '../mediaStorage';
 import { variationsForMobileClient } from './variationsForMobileClient';
+import { productDiscountFields, type CampaignDiscount } from '../pricing/promoDiscount';
+import { resolveCatalogPricing } from './catalogVariationPricing';
 
 function parseZoneIdsFromRaw(raw: unknown): number[] | null {
   if (raw == null || raw === '') return null;
@@ -128,13 +130,16 @@ export function formatFavouriteFood(
     rating_count?: bigint | number;
   },
   restaurant?: RestaurantSnippet | null,
-  wishlistId?: bigint
+  wishlistId?: bigint,
+  campaignDiscounts: CampaignDiscount[] = []
 ) {
   let variations: unknown[] = [];
   let add_ons: unknown[] = [];
   try {
     if (f.variations) {
-      variations = variationsForMobileClient(Number(f.price), JSON.parse(f.variations));
+      const raw = JSON.parse(f.variations);
+      const priced = resolveCatalogPricing(Number(f.price), Array.isArray(raw) ? raw : []);
+      variations = variationsForMobileClient(priced.basePrice, priced.variations);
     }
   } catch {
     /* ignore */
@@ -146,8 +151,9 @@ export function formatFavouriteFood(
   }
 
   const basePrice = Number(f.price);
-  const discount = Number(f.discount) || 0;
-  const discountType = f.discount_type ?? 'percent';
+  const fields = productDiscountFields(f, basePrice, campaignDiscounts);
+  const discount = fields.discount || 0;
+  const discountType = fields.discount_type;
   const price = discountedPrice(basePrice, discount, discountType);
 
   const foodMedia = consumerFoodMediaFields(f.image);
@@ -165,6 +171,7 @@ export function formatFavouriteFood(
     restaurant_address: restaurant?.address ?? null,
     price: basePrice,
     price_after_discount: price,
+    ...fields,
     discount,
     discount_type: discountType,
     avg_rating: f.avg_rating ?? 0,

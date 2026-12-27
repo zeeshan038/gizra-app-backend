@@ -43,11 +43,9 @@ function optionPrice(option: { optionPrice?: number; price?: number } | undefine
   return 0;
 }
 
-/** Resolve variation group key from a cart / place-order line (name or type). */
-function variationGroupKey(selected: Record<string, unknown>): string | null {
-  const key = selected.name ?? selected.type;
-  if (key == null || String(key).trim() === '') return null;
-  return String(key).trim();
+/** Variation group key of a cart / place-order line (name or type); '' for an unnamed group. */
+function variationGroupKey(selected: Record<string, unknown>): string {
+  return String(selected.name ?? selected.type ?? '').trim();
 }
 
 /** Collect chosen option labels for one variation group. */
@@ -109,13 +107,15 @@ function findVariationDef(
 ) {
   const cleanKey = groupKey.trim().toLowerCase();
   const genericType = cleanKey === 'single' || cleanKey === 'multi';
-  return defs.find((d) => {
+  const found = defs.find((d) => {
     const name = d.name ? String(d.name).trim().toLowerCase() : '';
     if (name === cleanKey) return true;
     if (genericType) return false;
     const type = d.type ? String(d.type).trim().toLowerCase() : '';
     return type === cleanKey && type !== 'single' && type !== 'multi';
   });
+  // An unnamed catalog group arrives without a name, so only its type identifies it.
+  return found ?? (genericType ? defs.find((d) => !d.name && d.type === cleanKey) : undefined);
 }
 
 /** Sum optionPrice for all selected variations on a food item. */
@@ -133,7 +133,6 @@ export function computeVariationExtra(
     if (!selected || typeof selected !== 'object') continue;
     const s = selected as Record<string, unknown>;
     const groupKey = variationGroupKey(s);
-    if (!groupKey) continue;
 
     const groupId = groupKey.trim().toLowerCase();
     if (chargedGroups.has(groupId)) continue;
@@ -157,4 +156,26 @@ export function computeVariationExtra(
   }
 
   return extra;
+}
+
+/** Selected labels that do not exist in the catalog and therefore add nothing to the price. */
+export function unmatchedVariationLabels(
+  productVariationsJson: string | null | undefined,
+  selectedVariations: unknown[] | null | undefined
+): string[] {
+  const defs = parseProductVariations(productVariationsJson);
+  const unmatched: string[] = [];
+  for (const selected of selectedVariations ?? []) {
+    if (!selected || typeof selected !== 'object') continue;
+    const key = variationGroupKey(selected as Record<string, unknown>);
+    const known = new Set(
+      (findVariationDef(defs, key)?.values ?? []).flatMap((v) =>
+        [v.label, v.name].map((text) => String(text ?? '').trim().toLowerCase())
+      )
+    );
+    for (const label of selectedVariationLabels(selected)) {
+      if (!known.has(label.toLowerCase())) unmatched.push(`${key || '(unnamed)'}: ${label}`);
+    }
+  }
+  return unmatched;
 }

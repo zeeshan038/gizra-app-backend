@@ -2,12 +2,78 @@ import prisma from '../../config/database';
 import {
   abandonedCartMinutes,
   abandonedCartPollMs,
+  abandonedCartRetrySkippedHours,
   isAbandonedCartEnabled,
+  isWhatsappCartRecoveryEnabled,
 } from './config';
 import { deliverWhatsappCartRecovery } from './whatsappRecovery';
+import { isWhatsappCartTwilioEnabled } from '../whatsapp/config';
+import { isPhoneOtpVerified, isValidCustomerPhone } from '../consumer/whatsappConsent';
 
 let workerTimer: NodeJS.Timeout | null = null;
 let ticking = false;
+
+/** Skip reasons the customer can fix themselves. */
+const RETRYABLE_SKIP_REASONS = [
+  'marketing_opt_out',
+  'missing_customer_phone',
+  'invalid_phone',
+  'phone_not_verified',
+];
+
+/**
+ * Re-try recently skipped carts once the customer has opted in and has a usable phone.
+ * At most one reminder per customer, and only for their newest, still non-empty cart.
+ */
+export async function retryNowEligibleCarts(): Promise<void> {
+  if (!isWhatsappCartTwilioEnabled() && !isWhatsappCartRecoveryEnabled()) return;
+  const hours = abandonedCartRetrySkippedHours();
+  if (!hours) return;
+  const since = new Date(Date.now() - hours * 3600_000);
+
+  const skipped = await prisma.abandoned_cart_sessions.findMany({
+    where: {
+      status: 'abandoned',
+      whatsapp_status: 'skipped',
+      whatsapp_last_error: { in: RETRYABLE_SKIP_REASONS },
+      abandoned_at: { gte: since },
+    },
+    orderBy: { id: 'desc' },
+    take: 500,
+  });
+  if (!skipped.length) return;
+
+  const users = await prisma.users.findMany({
+    where: {
+      id: { in: skipped.map((s) => BigInt(Number(s.user_id))) },
+      whatsapp_marketing_opt_in: true,
+    },
+    select: { id: true, phone: true, phone_verified_number: true },
+  });
+  const eligible = new Set(
+    users.filter((u) => isValidCustomerPhone(u.phone) && isPhoneOtpVerified(u)).map((u) => Number(u.id))
+  );
+
+  for (const row of skipped) {
+    const userId = Number(row.user_id);
+    if (!eligible.delete(userId)) continue;
+
+    const newer = await prisma.abandoned_cart_sessions.findFirst({
+      where: { user_id: row.user_id, id: { gt: row.id } },
+      select: { id: true },
+    });
+    if (newer) continue;
+    const reminded = await prisma.abandoned_cart_sessions.findFirst({
+      where: { user_id: row.user_id, whatsapp_sent_at: { gte: since } },
+      select: { id: true },
+    });
+    if (reminded) continue;
+    const itemsLeft = await prisma.carts.count({ where: { user_id: userId, is_guest: false } });
+    if (!itemsLeft) continue;
+
+    await deliverWhatsappCartRecovery(row.id);
+  }
+}
 
 export async function processAbandonedCarts(limit = 50): Promise<number> {
   if (!isAbandonedCartEnabled()) return 0;
@@ -54,6 +120,8 @@ export async function processAbandonedCarts(limit = 50): Promise<number> {
   for (const row of retry) {
     await deliverWhatsappCartRecovery(row.id);
   }
+
+  await retryNowEligibleCarts();
 
   return processed;
 }

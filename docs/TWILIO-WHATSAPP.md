@@ -36,6 +36,7 @@ WHATSAPP_COUPON_ENABLED=1
 
 - Profile includes `whatsapp_marketing_opt_in`
 - `PUT /api/consumer/update-profile` with `whatsapp_marketing_opt_in: true|false`
+- App prompts and signup/checkout checkbox: [FLUTTER-WHATSAPP-OPT-IN.md](./FLUTTER-WHATSAPP-OPT-IN.md)
 - Inbound WhatsApp `STOP` / `הסרה` opts out; `START` / `הצטרף` opts in
 - Marketing / abandoned cart / coupon **require** opt-in; OTP + order statuses do **not**
 

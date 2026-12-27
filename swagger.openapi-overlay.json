@@ -16141,6 +16141,10 @@
           "password"
         ],
         "properties": {
+          "whatsapp_marketing_opt_in": {
+            "type": "boolean",
+            "description": "WhatsApp marketing checkbox. Must be unticked by default. Send true only if the customer ticked it."
+          },
           "f_name": {
             "type": "string",
             "example": "Test"
@@ -16660,6 +16664,15 @@
       "ConsumerUpdateProfileBody": {
         "type": "object",
         "properties": {
+          "whatsapp_marketing_opt_in": {
+            "type": "boolean",
+            "description": "WhatsApp marketing consent. Send only when the customer actually answers."
+          },
+          "whatsapp_opt_in_source": {
+            "type": "string",
+            "enum": ["signup", "checkout", "profile", "prompt"],
+            "description": "Screen where the customer answered. Send together with whatsapp_marketing_opt_in."
+          },
           "name": {
             "type": "string",
             "description": "Full name; split into f_name / l_name"

@@ -1,3 +1,4 @@
+import { loadCampaignDiscounts } from '../../utils/pricing/promoDiscount';
 import { Request, Response } from 'express';
 import prisma from '../../config/database';
 import {
@@ -67,6 +68,7 @@ export const listFavourites = async (req: Request, res: Response): Promise<any> 
       orderBy: { id: 'desc' },
     });
 
+    const campaignDiscounts = loadFoods ? await loadCampaignDiscounts() : [];
     const foods: ReturnType<typeof formatFavouriteFood>[] = [];
     const restaurants: ReturnType<typeof formatFavouriteRestaurant>[] = [];
 
@@ -88,7 +90,7 @@ export const listFavourites = async (req: Request, res: Response): Promise<any> 
           },
         });
         if (rest) {
-          foods.push(formatFavouriteFood(food, rest, row.id));
+          foods.push(formatFavouriteFood(food, rest, row.id, campaignDiscounts));
         }
       } else if (loadRestaurants && row.restaurant_id != null) {
         const restaurant = await prisma.restaurants.findFirst({

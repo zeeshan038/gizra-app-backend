@@ -10,12 +10,15 @@ import {
   getBusinessSettingFlag,
   getBusinessSettingNumber,
 } from '../consumer/businessSettings';
+import { getCampaignDiscountRollout } from '../pricing/promoDiscount';
 
 export type PromoStudioSettings = {
   enabled: boolean;
   defaultFreeCredits: number;
   defaultCampaignDurationDays: number;
   maxActiveBanners: number;
+  campaignDiscountsEnabled: boolean;
+  campaignDiscountRestaurantIds: number[];
 };
 
 export type PromoStudioPackageSettings = {
@@ -28,6 +31,8 @@ const DEFAULTS: PromoStudioSettings = {
   defaultFreeCredits: 2,
   defaultCampaignDurationDays: 7,
   maxActiveBanners: 3,
+  campaignDiscountsEnabled: false,
+  campaignDiscountRestaurantIds: [],
 };
 
 const PACKAGE_DEFAULTS: PromoStudioPackageSettings = {
@@ -53,7 +58,10 @@ export async function getPromoStudioSettings(): Promise<PromoStudioSettings> {
       ),
     ]);
 
+  const rollout = await getCampaignDiscountRollout();
   return {
+    campaignDiscountsEnabled: rollout.enabled,
+    campaignDiscountRestaurantIds: rollout.restaurantIds,
     enabled,
     defaultFreeCredits: clampPositiveInt(defaultFreeCredits, DEFAULTS.defaultFreeCredits),
     defaultCampaignDurationDays: clampPositiveInt(

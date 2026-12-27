@@ -6,18 +6,23 @@ import {
   type FoodAddonExpanded,
 } from '../vendor/catalog/foodAddonHelpers';
 import {
-  inferListPriceFromRawVariations,
   loadLegacyVariationsForFoodRows,
   resolveRawVariations,
 } from './legacyFoodVariations';
 import { variationsForMobileClient } from './variationsForMobileClient';
+import {
+  loadCampaignDiscounts,
+  productDiscountFields,
+  type CampaignDiscount,
+} from '../pricing/promoDiscount';
+import { resolveCatalogPricing } from './catalogVariationPricing';
 import {
   getDefaultRestaurantTimeZone,
 } from './restaurantAvailability';
 import { resolveFoodSellingTime } from './foodSellingTime';
 import { resolveFoodStockSnapshot } from './foodStock';
 import { parseFoodAttributes } from '../vendor/catalog/foodAttributes';
-import { comboDefinitionForClient } from './comboDefinition';
+import { comboDefinitionForClient, parseComboDefinition } from './comboDefinition';
 import { DEFAULT_MENU_CATEGORY_ORDER } from '../vendor/catalog/menuSortOrder';
 
 type FoodRow = {
@@ -46,6 +51,7 @@ type FoodRow = {
 };
 
 export type FormatRestaurantMenuFoodExtras = {
+  campaignDiscounts?: CampaignDiscount[];
   restaurant_name?: string | null;
   /** When set with timeZone, selling-time fields are included in the payload. */
   sellingAt?: Date;
@@ -235,11 +241,12 @@ export function formatRestaurantMenuFood(
     typeof f.variations === 'string' ? f.variations : null,
     legacyVariations
   );
-  let basePrice = Number(f.price);
-  if (basePrice <= 0 && raw.length) {
-    basePrice = inferListPriceFromRawVariations(0, raw);
-  }
-  const parsedVariations = raw.length ? variationsForMobileClient(basePrice, raw) : [];
+  const { basePrice, variations: pricedVariations } = resolveCatalogPricing(
+    Number(f.price),
+    raw,
+    parseComboDefinition((f as FoodRow).combo_definition ?? null) != null
+  );
+  const parsedVariations = raw.length ? variationsForMobileClient(basePrice, pricedVariations) : [];
 
   const parsedAddOns = addonLookup
     ? expandAddOnsFromStored(f.add_ons, addonLookup)
@@ -279,8 +286,7 @@ export function formatRestaurantMenuFood(
     restaurant_id: f.restaurant_id != null ? String(f.restaurant_id) : null,
     restaurant_name: extras?.restaurant_name ?? null,
     price: basePrice,
-    discount: Number(f.discount),
-    discount_type: f.discount_type ?? 'percent',
+    ...productDiscountFields(f, basePrice, extras?.campaignDiscounts),
     avg_rating: f.avg_rating ?? 0,
     rating_count: f.rating_count != null ? Number(f.rating_count) : 0,
     veg: f.veg,
@@ -315,6 +321,7 @@ export async function formatRestaurantMenuFoodsBatch(
   const timeZone = await getDefaultRestaurantTimeZone();
   const sellingAt = new Date();
   const withSelling: FormatRestaurantMenuFoodExtras = {
+    campaignDiscounts: await loadCampaignDiscounts(foods.map((f) => f.restaurant_id)),
     ...extras,
     timeZone,
     sellingAt,
@@ -334,7 +341,12 @@ export async function formatRestaurantMenuFoodWithSellingTime(
   const timeZone = await getDefaultRestaurantTimeZone();
   return formatRestaurantMenuFood(
     f,
-    { ...extras, timeZone, sellingAt: new Date() },
+    {
+      campaignDiscounts: await loadCampaignDiscounts([f.restaurant_id]),
+      ...extras,
+      timeZone,
+      sellingAt: new Date(),
+    },
     addonLookup,
     legacyVariations
   );

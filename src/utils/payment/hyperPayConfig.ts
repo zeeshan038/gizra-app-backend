@@ -5,6 +5,9 @@ export const HYP_CHECKOUT_COIN = '1'; // ILS, set by the backend when signing ev
 /** Currency for `HYP_CHECKOUT_COIN`. */
 export const HYP_CHECKOUT_CURRENCY = 'ILS';
 
+/** Hyp `UserId` is the cardholder's Israeli ID, not our customer id. Hyp documents this value for "unknown". */
+export const HYP_UNKNOWN_ISRAELI_ID = '000000000';
+
 export function getHyperPayConfig() {
   const baseUrl = (process.env.HYP_BASE_URL ?? 'https://pay.hyp.co.il/p/').replace(/\/?$/, '/');
   const masof = process.env.HYP_MASOF ?? '';

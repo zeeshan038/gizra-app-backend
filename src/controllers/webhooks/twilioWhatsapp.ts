@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { applyTwilioStatusCallback } from '../../utils/whatsapp/messages';
 import { setWhatsappMarketingOptIn } from '../../utils/whatsapp/consent';
+import { parseInboundConsentKeyword } from '../../utils/whatsapp/inboundKeywords';
 import { normalizePhoneE164 } from '../../utils/whatsapp/phone';
 import {
   twilioSignatureRequired,
@@ -74,28 +75,16 @@ export const twilioWhatsappInboundWebhook = async (
 
   const params = formParams(req);
   const from = normalizePhoneE164(params.From || '');
-  const body = (params.Body || '').trim();
-  const normalized = body.toLowerCase();
-
-  const isStop =
-    normalized === 'stop' ||
-    normalized === 'unsubscribe' ||
-    body === 'הסרה' ||
-    normalized.includes('הסרה');
-  const isStart =
-    normalized === 'start' ||
-    normalized === 'subscribe' ||
-    body === 'הצטרף' ||
-    normalized === 'yes';
+  const keyword = parseInboundConsentKeyword(params.Body);
 
   try {
-    if (from && isStop) {
+    if (from && keyword === 'stop') {
       await setWhatsappMarketingOptIn({
         phone: from,
         optIn: false,
         source: 'whatsapp_stop',
       });
-    } else if (from && isStart) {
+    } else if (from && keyword === 'start') {
       await setWhatsappMarketingOptIn({
         phone: from,
         optIn: true,

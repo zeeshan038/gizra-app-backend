@@ -8,7 +8,11 @@ export function normalizePhoneE164(raw: string | null | undefined): string | nul
     // Israel local → +972
     p = `+972${p.slice(1)}`;
   }
+  // Israeli mobile saved without its leading 0 (e.g. 541234567)
+  if (/^5\d{8}$/.test(p)) p = `+972${p}`;
   if (!p.startsWith('+')) p = `+${p}`;
+  // +972 054… → +972 54…
+  if (p.startsWith('+9720')) p = `+972${p.slice(5)}`;
   const digits = p.replace(/[^\d+]/g, '');
   if (digits.length < 10) return null;
   return digits;

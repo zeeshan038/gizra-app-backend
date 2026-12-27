@@ -17,6 +17,10 @@ import {
   verifyPasswordOtp,
 } from '../../controllers/consumer/Password';
 import {
+  sendProfilePhoneOtp,
+  verifyProfilePhoneOtp,
+} from '../../controllers/consumer/PhoneVerification';
+import {
   getProfile,
   getSuggestedFoods,
   removeAccount,
@@ -61,6 +65,8 @@ router.get('/whoami', ...requireCustomer, getProfile);
 router.get('/info', ...requireCustomer, getProfile);
 router.get('/profile', ...requireCustomer, getProfile);
 router.put('/update-profile', ...requireCustomer, updateProfile);
+router.post('/phone/send-otp', ...requireCustomer, sendProfilePhoneOtp);
+router.post('/phone/verify-otp', ...requireCustomer, verifyProfilePhoneOtp);
 router.delete('/delete-account', ...requireCustomer, removeAccount);
 router.get('/notifications', ...requireCustomer, getNotifications);
 router.put('/notifications/toggle', ...requireCustomer, toggleConsumerPushNotification);

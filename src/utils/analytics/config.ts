@@ -27,6 +27,11 @@ export function abandonedCartPollMs(): number {
   return envInt('ABANDONED_CART_POLL_MS', 60_000);
 }
 
+/** How long a skipped cart stays eligible once the customer qualifies. Off (0) unless set for rollout. */
+export function abandonedCartRetrySkippedHours(): number {
+  return envInt('ABANDONED_CART_RETRY_SKIPPED_HOURS', 0);
+}
+
 /** WhatsApp bot webhook — off until client provides URL + enables flag. */
 export function isWhatsappCartRecoveryEnabled(): boolean {
   return (

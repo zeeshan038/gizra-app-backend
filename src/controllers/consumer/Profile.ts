@@ -1,3 +1,7 @@
+import {
+  loadCampaignDiscounts,
+  productDiscountFields,
+} from '../../utils/pricing/promoDiscount';
 import { Request, Response } from 'express';
 import prisma from '../../config/database';
 import {
@@ -14,6 +18,12 @@ import {
   parseInterestCategoryIds,
   persistUserZoneId,
 } from '../../utils/consumer/profileHelpers';
+import {
+  buildContactPrompts,
+  buildWhatsappConsentUpdate,
+  isValidCustomerPhone,
+  WhatsappOptInSource,
+} from '../../utils/consumer/whatsappConsent';
 import { fitDbString, normalizeStoredMedia } from '../../utils/mediaStorage';
 
 function requireUserId(req: Request, res: Response): number | null {
@@ -59,6 +69,7 @@ export const getProfile = async (req: Request, res: Response): Promise<any> => {
       msg: 'Success',
       data: {
         ...formatProfileUser(user),
+        contact_prompts: buildContactPrompts(user),
         isCompleted: Boolean(user.phone?.trim()),
         userinfo: formatUserinfo(userinfo),
         order_count: orderCount,
@@ -104,6 +115,7 @@ export const updateProfile = async (req: Request, res: Response): Promise<any> =
     current_language_key?: string;
     zone_id?: number;
     whatsapp_marketing_opt_in?: boolean;
+    whatsapp_opt_in_source?: WhatsappOptInSource;
   };
 
   const data: Record<string, unknown> = { updated_at: new Date() };
@@ -131,16 +143,30 @@ export const updateProfile = async (req: Request, res: Response): Promise<any> =
   if (body.zone_id !== undefined) {
     data.zone_id = body.zone_id;
   }
-  if (body.whatsapp_marketing_opt_in !== undefined) {
-    data.whatsapp_marketing_opt_in = Boolean(body.whatsapp_marketing_opt_in);
-    data.whatsapp_marketing_opt_in_at = new Date();
-    data.whatsapp_marketing_opt_in_source = 'app_profile';
-  }
 
   try {
     const user = await prisma.users.findUnique({ where: { id: BigInt(userId) } });
     if (!user) {
       return res.status(404).json({ status: false, msg: 'User not found' });
+    }
+
+    if (body.whatsapp_marketing_opt_in !== undefined) {
+      Object.assign(
+        data,
+        buildWhatsappConsentUpdate(
+          user,
+          body.whatsapp_marketing_opt_in,
+          body.whatsapp_opt_in_source
+        ) ?? {}
+      );
+    }
+
+    if (body.phone && body.phone !== user.phone && !isValidCustomerPhone(body.phone)) {
+      return res.status(400).json({
+        status: false,
+        code: 'invalid_phone',
+        msg: 'Please enter a valid mobile phone number.',
+      });
     }
 
     if (body.email && body.email !== user.email) {
@@ -171,10 +197,10 @@ export const updateProfile = async (req: Request, res: Response): Promise<any> =
     if (body.email && body.email !== user.email) {
       data.is_email_verified = false;
     }
-    if (body.phone !== undefined) {
-      const newPhone = body.phone?.trim() || null;
-      // MVP without OTP: saving a phone marks it verified (legacy PHP reset-on-change not used here).
-      data.is_phone_verified = Boolean(newPhone);
+    // A new number is unverified until the customer completes the phone OTP
+    if (body.phone !== undefined && (body.phone || null) !== user.phone) {
+      data.is_phone_verified = false;
+      data.phone_verified_number = null;
     }
 
     const updated = await prisma.users.update({
@@ -200,7 +226,10 @@ export const updateProfile = async (req: Request, res: Response): Promise<any> =
     return res.status(200).json({
       status: true,
       msg: 'Profile successfully updated',
-      data: formatProfileUser(updated),
+      data: {
+        ...formatProfileUser(updated),
+        contact_prompts: buildContactPrompts(updated),
+      },
     });
   } catch (e: any) {
     return res.status(500).json({ status: false, msg: e.message });
@@ -399,17 +428,19 @@ export const getSuggestedFoods = async (req: Request, res: Response): Promise<an
         image: true,
         price: true,
         discount: true,
+        discount_type: true,
         veg: true,
         restaurant_id: true,
       },
     });
+    const campaignDiscounts = await loadCampaignDiscounts(foods.map((f) => f.restaurant_id));
 
     const data = foods.map((f) => ({
       id: f.id.toString(),
       name: f.name,
       image: f.image,
       price: Number(f.price),
-      discount: Number(f.discount),
+      ...productDiscountFields(f, Number(f.price), campaignDiscounts),
       veg: f.veg,
       restaurant_id: f.restaurant_id?.toString() ?? null,
     }));

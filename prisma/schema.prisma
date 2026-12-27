@@ -1041,6 +1041,9 @@ model order_details {
   updated_at         DateTime? @db.Timestamptz(6)
   item_campaign_id   Decimal?  @db.Decimal
   total_add_on_price Decimal   @default(0.00) @db.Decimal(24, 2)
+  /// product | campaign: where `discount_on_food` came from.
+  discount_source    String?   @db.VarChar(20)
+  promo_campaign_id  BigInt?
 }
 
 model order_payments {
@@ -1758,6 +1761,8 @@ model users {
   email                String?   @db.VarChar(100)
   image                String?   @db.VarChar(100)
   is_phone_verified    Boolean   @default(false)
+  /// E.164 number the customer proved by OTP. Verified only while it equals `phone`.
+  phone_verified_number String?  @db.VarChar(64)
   email_verified_at    DateTime? @db.Timestamptz(6)
   password             String?   @db.VarChar(100)
   remember_token       String?   @db.VarChar(100)
@@ -2538,6 +2543,11 @@ model promo_studio_campaigns {
   /// Product discount at submission, set only when the banner advertises one.
   claimed_discount_type       String?                       @db.VarChar(20)
   claimed_discount_value      Decimal?                      @db.Decimal(24, 2)
+  /// percent | amount. NULL = the campaign changes no prices.
+  promo_discount_type         String?                       @db.VarChar(10)
+  promo_discount_value        Decimal?                      @db.Decimal(10, 2)
+  /// product | restaurant (percent only)
+  promo_scope                 String?                       @db.VarChar(12)
   created_at                  DateTime                      @default(now()) @db.Timestamptz(6)
   updated_at                  DateTime                      @default(now()) @db.Timestamptz(6)
   deleted_at                  DateTime?                     @db.Timestamptz(6)

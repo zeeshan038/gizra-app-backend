@@ -7,6 +7,7 @@ import {
   whatsappCartRecoveryWebhookSecret,
   whatsappCartRecoveryWebhookUrl,
 } from './config';
+import { isPhoneOtpVerified } from '../consumer/whatsappConsent';
 
 export type WhatsappCartRecoveryPayload = {
   event: 'abandoned_cart';
@@ -93,7 +94,18 @@ export async function deliverWhatsappCartRecovery(
       return await sendAbandonedCartWhatsappTwilio(sessionId);
     }
   } catch (e) {
+    // Do not fall through to the webhook path; the retry loop picks this cart up again
     console.error('[analytics] Twilio abandoned cart send error', e);
+    await prisma.abandoned_cart_sessions.update({
+      where: { id: sessionId },
+      data: {
+        whatsapp_status: 'failed',
+        whatsapp_attempts: Number(session.whatsapp_attempts) + 1,
+        whatsapp_last_error: 'twilio_send_failed',
+        updated_at: new Date(),
+      },
+    });
+    return 'failed';
   }
 
   if (!isWhatsappCartRecoveryEnabled()) {
@@ -125,7 +137,14 @@ export async function deliverWhatsappCartRecovery(
     return 'skipped';
   }
 
-  if (!session.customer_phone?.trim()) {
+  // The webhook bot sends the WhatsApp message, so the same consent rule applies here
+  const user = await prisma.users.findUnique({
+    where: { id: BigInt(Number(session.user_id)) },
+    select: { phone: true, phone_verified_number: true, whatsapp_marketing_opt_in: true },
+  });
+  const phone = user?.phone?.trim();
+
+  if (!phone) {
     await prisma.abandoned_cart_sessions.update({
       where: { id: sessionId },
       data: {
@@ -137,7 +156,31 @@ export async function deliverWhatsappCartRecovery(
     return 'skipped';
   }
 
-  const payload = buildWhatsappCartRecoveryPayload(session);
+  if (!user?.whatsapp_marketing_opt_in) {
+    await prisma.abandoned_cart_sessions.update({
+      where: { id: sessionId },
+      data: {
+        whatsapp_status: 'skipped',
+        whatsapp_last_error: 'marketing_opt_out',
+        updated_at: new Date(),
+      },
+    });
+    return 'skipped';
+  }
+
+  if (!isPhoneOtpVerified(user)) {
+    await prisma.abandoned_cart_sessions.update({
+      where: { id: sessionId },
+      data: {
+        whatsapp_status: 'skipped',
+        whatsapp_last_error: 'phone_not_verified',
+        updated_at: new Date(),
+      },
+    });
+    return 'skipped';
+  }
+
+  const payload = buildWhatsappCartRecoveryPayload({ ...session, customer_phone: phone });
   const rawBody = JSON.stringify(payload);
   const secret = whatsappCartRecoveryWebhookSecret();
   const headers: Record<string, string> = {

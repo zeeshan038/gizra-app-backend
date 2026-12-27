@@ -61,6 +61,7 @@ import { provisionAccountStorage } from '../../utils/accountStorage';
 import { normalizeStoredMedia } from '../../utils/mediaStorage';
 import { issueGuestJwt } from '../../utils/consumer/guestAuth';
 import { consumerIsPhoneVerifiedForApi } from '../../utils/consumer/profileHelpers';
+import { buildWhatsappConsentUpdate } from '../../utils/consumer/whatsappConsent';
 
 async function verifyStoredPassword(plain: string, stored: string | null | undefined): Promise<boolean> {
   return verifyPassword(plain, stored);
@@ -126,6 +127,16 @@ export const register = async (req: Request, res: Response): Promise<any> => {
 
         const hashedPassword = await bcrypt.hash(payload.password, 10);
 
+        const whatsappConsent = buildWhatsappConsentUpdate(
+            {
+                whatsapp_marketing_opt_in: false,
+                whatsapp_marketing_opt_in_at: null,
+                whatsapp_marketing_opt_in_source: null,
+            },
+            result.value.whatsapp_marketing_opt_in === true,
+            'signup'
+        );
+
         let newUser = await prisma.users.create({
             data: {
                 f_name: payload.f_name,
@@ -135,6 +146,7 @@ export const register = async (req: Request, res: Response): Promise<any> => {
                 password: hashedPassword,
                 status: true,
                 ref_by: refBy != null ? refBy : undefined,
+                ...(whatsappConsent ?? {}),
             }
         });
 

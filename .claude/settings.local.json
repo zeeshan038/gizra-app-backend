@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node *)",
+      "Bash(PGCONNECT_TIMEOUT=5 psql postgresql://postgres:mysecretpassword@127.0.0.1:5434/gizra_db -c ' *)",
+      "Bash(curl -s \"http://localhost:3000/api/consumer/restaurants/6/foods?limit=3\")",
+      "Bash(python3 -c ' *)",
+      "Bash(BASE_URL=http://localhost:3000 node *)"
+    ]
+  }
+}

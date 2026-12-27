@@ -22,7 +22,16 @@ import {
   assertPaidCheckoutPayment,
   CheckoutPaymentError,
   findPaidUnusedCheckoutPayment,
+  getStoredCheckoutPayload,
 } from '../../utils/payment/checkoutPayment';
+import { findPaymentRequestById } from '../../utils/payment/paymentRequestRepository';
+import {
+  CHECKOUT_PRICING_SNAPSHOT_VERSION,
+  readCheckoutPricingSnapshot,
+  snapshotLineToOrderDetail,
+  type CheckoutPricingSnapshot,
+  type CheckoutSnapshotLine,
+} from '../../utils/payment/checkoutPricingSnapshot';
 import {
   computeAvailabilityForRestaurant,
   getDefaultRestaurantTimeZone,
@@ -46,7 +55,19 @@ import {
   incrementFoodSellCountsForOrder,
   resolveFoodStockSnapshot,
 } from '../../utils/consumer/foodStock';
-import { loadLegacyVariationsForFoodRows } from '../../utils/consumer/legacyFoodVariations';
+import {
+  loadLegacyVariationsByFoodIds,
+  parseStoredVariationsJson,
+  resolveRawVariations,
+} from '../../utils/consumer/legacyFoodVariations';
+import {
+  effectiveDiscount,
+  loadCampaignDiscounts,
+  productDiscountAmount,
+} from '../../utils/pricing/promoDiscount';
+export { productDiscountAmount };
+import { legacyPaidCheckoutUnitPrice } from '../../utils/consumer/legacyPaidCheckoutPricing';
+import { unmatchedVariationLabels } from '../../utils/consumer/variationPricing';
 import {
   DELIVERY_DISTANCE_TIME_RESTRICTED_CODE,
   evaluateDeliveryDistanceTimeRestriction,
@@ -60,8 +81,6 @@ import { getZoneDeliveryDistanceConfig } from '../../utils/delivery/zoneDelivery
 import { isDeliveryDistanceUnavailableError } from '../../utils/delivery/deliveryDistanceError';
 import { parseRestaurantCoordinates } from '../../utils/consumer/restaurantDiscoverHelpers';
 import {
-  clampResolvedUnitToClientLine,
-  coerceCartLinePriceToUnit,
   mergeCartLineVariations,
   resolveCheckoutServerUnitBase,
 } from '../../utils/consumer/checkoutFoodUnitPrice';
@@ -72,10 +91,6 @@ import {
   parseComboSelections,
   validateComboSelections,
 } from '../../utils/consumer/comboDefinition';
-import {
-  applyBundledAddonLinePriceRule,
-  resolveCartLineUnitFoodPrice,
-} from '../../utils/consumer/orderLinePricing';
 import {
   enrichVariationSelectionsForKitchen,
   formatKitchenModifierName,
@@ -137,8 +152,9 @@ async function calculateAddonPrice(
   const details: unknown[] = [];
   for (let i = 0; i < addOnIds.length; i++) {
     const addon = addons.find((a) => Number(a.id) === addOnIds[i]);
-    const qty = addOnQtys[i] ?? 1;
-    if (!addon) continue;
+    // The app sends quantities; a negative or fractional one must never lower the price.
+    const qty = Math.floor(Number(addOnQtys[i] ?? 1));
+    if (!addon || !(qty > 0)) continue;
     const line = Number(addon.price) * qty;
     total += line;
     const placement = placements[i];
@@ -238,18 +254,6 @@ function buildPlaceOrderPricing(params: {
     dm_tips: params.dmTips,
     order_amount: params.orderAmount,
   };
-}
-
-export function productDiscountAmount(
-  food: { discount: unknown; discount_type: string },
-  unitPrice: number
-): number {
-  const discount = Number(food.discount) || 0;
-  if (discount <= 0) return 0;
-  if (food.discount_type === 'percent') {
-    return roundMoney((unitPrice * discount) / 100);
-  }
-  return roundMoney(Math.min(discount, unitPrice));
 }
 
 function orderLevelTax(
@@ -784,6 +788,436 @@ export function placeOrderErrorToJsonBody(e: PlaceOrderError): Record<string, un
   return body;
 }
 
+/** Prices the cart from the database. The app's prices, tax and totals are never used. */
+async function calculateCheckoutPricing(params: {
+  payload: PlaceOrderInput;
+  userId: number;
+  isGuest: boolean;
+  restaurant: NonNullable<Awaited<ReturnType<typeof prisma.restaurants.findUnique>>>;
+  sellingTz: string;
+  dryRun: boolean;
+  /** Card payment started before pricing snapshots existed; see legacyPaidCheckoutPricing.ts. */
+  legacyPaidCheckout: boolean;
+}): Promise<CheckoutPricingSnapshot & { max_cod_order_amount: number }> {
+  const { payload, userId, isGuest, restaurant, sellingTz, dryRun, legacyPaidCheckout } = params;
+
+  const cartLines = await resolveCartLines({
+    userId,
+    isGuest,
+    isBuyNow: payload.is_buy_now ?? false,
+    cartId: payload.cart_id,
+    inlineCart: payload.cart,
+    inlineItems: payload.items,
+    preferInlineLines: dryRun && Boolean(payload.cart?.length || payload.items?.length),
+  });
+
+  let productPrice = 0;
+  let totalAddonPrice = 0;
+  let restaurantDiscountAmount = 0;
+  const lines: CheckoutSnapshotLine[] = [];
+  const taxIncluded = await isTaxIncluded();
+  const taxPercent = Number(restaurant.tax) || 0;
+
+  const cartFoodIds = [...new Set(cartLines.map((line) => Number(line.item_id)))];
+  const foodRows = cartFoodIds.length
+    ? await prisma.food.findMany({
+        where: { id: { in: cartFoodIds.map((id) => BigInt(id)) }, status: true },
+      })
+    : [];
+  const foodById = new Map(foodRows.map((row) => [Number(row.id), row]));
+  // Older products keep their variations in separate tables instead of `food.variations`.
+  const legacyVariationsByFoodId = legacyPaidCheckout
+    ? new Map<number, unknown[]>()
+    : await loadLegacyVariationsByFoodIds(
+        foodRows
+          .filter((row) => !parseStoredVariationsJson(row.variations).length)
+          .map((row) => Number(row.id))
+      );
+  const orderAt = payload.schedule_at ? new Date(payload.schedule_at) : new Date();
+  // As of now, also for scheduled orders. A payment started before snapshots had no campaigns.
+  const campaignDiscounts = legacyPaidCheckout
+    ? []
+    : await loadCampaignDiscounts([payload.restaurant_id]);
+
+  const qtyNeededByFood = new Map<number, number>();
+  for (const line of cartLines) {
+    const foodId = Number(line.item_id);
+    if (!Number.isFinite(foodId) || foodId <= 0) continue;
+    qtyNeededByFood.set(foodId, (qtyNeededByFood.get(foodId) ?? 0) + line.quantity);
+  }
+  for (const [foodId, qtyNeeded] of qtyNeededByFood) {
+    const food = foodById.get(foodId);
+    if (!food) continue;
+    const stock = resolveFoodStockSnapshot(food);
+    if (stock.stock_type === 'limited' && qtyNeeded > (stock.current_stock ?? 0)) {
+      throw new PlaceOrderError(
+        foodStockErrorMessage(food, qtyNeeded, stock.current_stock ?? 0),
+        406,
+        'food_stock'
+      );
+    }
+  }
+
+  for (const line of cartLines) {
+    const food = foodById.get(Number(line.item_id));
+    if (!food) {
+      throw new PlaceOrderError('Product unavailable', 404, 'food');
+    }
+    const sellingSnap = resolveFoodSellingTime(
+      food.available_time_starts,
+      food.available_time_ends,
+      orderAt,
+      sellingTz
+    );
+    if (!sellingSnap.is_available_now) {
+      throw new PlaceOrderError(
+        foodSellingTimeErrorMessage(sellingSnap),
+        406,
+        'food_selling_time'
+      );
+    }
+    if (Number(food.restaurant_id) !== payload.restaurant_id) {
+      throw new PlaceOrderError('Order food from a single restaurant', 406, 'restaurant');
+    }
+    if (
+      food.maximum_cart_quantity &&
+      line.quantity > Number(food.maximum_cart_quantity)
+    ) {
+      throw new PlaceOrderError('Maximum cart quantity exceeded', 406, 'quantity');
+    }
+
+    const comboDef = parseComboDefinition(
+      (food as { combo_definition?: string | null }).combo_definition ?? null
+    );
+    if (comboDef) {
+      const comboCheck = validateComboSelections({
+        definition: comboDef,
+        selections: line.combo_selections,
+        productVariationsJson: food.variations,
+      });
+      if (!comboCheck.ok) {
+        throw new PlaceOrderError(comboCheck.msg, 400, comboCheck.code);
+      }
+      line.combo_selections = comboCheck.selections;
+    }
+
+    const selectedVariations = mergeCartLineVariations(line);
+    const addonData = await calculateAddonPrice(
+      line.add_on_ids ?? [],
+      line.add_on_qtys ?? [],
+      line.add_on_placements
+    );
+    const comboSlots = parseComboSelections(line.combo_selections);
+    const variationForStorage = enrichVariationSelectionsForKitchen(
+      comboSlots.length
+        ? flattenComboSelectionsForKitchen(comboSlots, comboDef)
+        : mergeCartLineVariations(line) ?? []
+    );
+    const addonPerUnit = addonData.total_add_on_price;
+    const legacyVariations = legacyVariationsByFoodId.get(Number(food.id));
+    // Catalog price only; `line.price` from the app is never used for new checkouts.
+    const unitBase = legacyPaidCheckout
+      ? legacyPaidCheckoutUnitPrice({
+          catalogBasePrice: Number(food.price),
+          productVariationsJson: food.variations,
+          selectedVariations: selectedVariations ?? [],
+          comboSelections: line.combo_selections,
+          linePrice: line.price,
+          quantity: line.quantity,
+          addonPerUnit,
+          hasAddonIds: (line.add_on_ids?.length ?? 0) > 0,
+        })
+      : resolveCheckoutServerUnitBase({
+          catalogBasePrice: Number(food.price),
+          productVariationsJson: food.variations,
+          legacyVariations,
+          selectedVariations,
+          comboSelections: line.combo_selections,
+        });
+    if (!comboDef) {
+      const unmatched = unmatchedVariationLabels(
+        JSON.stringify(resolveRawVariations(food.variations, legacyVariations)),
+        selectedVariations
+      );
+      if (unmatched.length) {
+        console.warn('[order-pricing] variation not in catalog, charged without it', {
+          food_id: Number(food.id),
+          unmatched,
+        });
+      }
+    }
+    // The larger of the product and campaign discount; never both.
+    const discount = effectiveDiscount(food, unitBase, campaignDiscounts);
+    const discountOnFood = discount.amount;
+    const lineTax = lineTaxAmount({
+      unitFood: unitBase,
+      discountOnFood,
+      addonPerUnit: addonData.total_add_on_price,
+      taxPercent,
+      taxIncluded,
+    });
+
+    productPrice += unitBase * line.quantity;
+    totalAddonPrice += addonData.total_add_on_price * line.quantity;
+    restaurantDiscountAmount += discountOnFood * line.quantity;
+
+    lines.push({
+      food_id: line.item_id,
+      price: roundMoney(unitBase),
+      quantity: line.quantity,
+      variation: JSON.stringify(variationForStorage),
+      add_ons: JSON.stringify(addonData.addons),
+      discount_on_food: discountOnFood,
+      discount_type: 'discount_on_product',
+      discount_source: discount.source,
+      promo_campaign_id: discount.campaignId,
+      tax_amount: lineTax,
+      total_add_on_price: addonData.total_add_on_price,
+      food_details: JSON.stringify({
+        id: Number(food.id),
+        name: food.name,
+        price: Number(food.price),
+        /** Food + variations per unit at checkout (vendor/POS reads this; not live menu). */
+        unit_food_price: roundMoney(unitBase),
+        image: food.image,
+        restaurant_id: Number(food.restaurant_id),
+      }),
+    });
+  }
+
+  const calculatedSubtotal =
+    productPrice + totalAddonPrice - restaurantDiscountAmount;
+  const subtotalBeforeCoupon = calculatedSubtotal;
+
+  const baseForMinOrder = productPrice + totalAddonPrice;
+  if (Number(restaurant.minimum_order) > baseForMinOrder) {
+    throw new PlaceOrderError(
+      `Minimum order amount is ${Number(restaurant.minimum_order)}`,
+      406,
+      'order_amount'
+    );
+  }
+
+  const couponResult = await getCouponDiscount({
+    couponCode: payload.coupon_code,
+    userId,
+    restaurantId: payload.restaurant_id,
+    orderSubtotal: subtotalBeforeCoupon,
+  });
+  if (couponResult.error) {
+    throw new PlaceOrderError(couponResult.error, 403, 'coupon');
+  }
+
+  let refBonusAmount = 0;
+  if (!isGuest) {
+    const referralDiscount = await getCustomerFirstOrderReferralDiscount({
+      userId,
+      orderSubtotal: roundMoney(subtotalBeforeCoupon - couponResult.discount),
+    });
+    if (referralDiscount.is_valid) {
+      refBonusAmount = referralDiscount.calculated_amount;
+    }
+  }
+
+  const totalPrice = roundMoney(
+    Math.max(0, subtotalBeforeCoupon - couponResult.discount - refBonusAmount)
+  );
+  const { taxableBase, taxResult } = computeOrderTax({
+    itemsPrice: productPrice,
+    addonCost: totalAddonPrice,
+    restaurantDiscount: restaurantDiscountAmount,
+    couponDiscount: couponResult.discount,
+    refBonusAmount,
+    taxPercent,
+    taxIncluded,
+  });
+  if (legacyPaidCheckout) {
+    const quotedTax = clientQuotedTax(payload);
+    if (
+      quotedTax != null &&
+      Math.abs(quotedTax - taxResult.total_tax_amount) <= PRICE_TOLERANCE
+    ) {
+      taxResult.total_tax_amount = quotedTax;
+      taxResult.tax_to_add = taxIncluded ? 0 : quotedTax;
+    }
+  }
+
+  let distanceKmForOrder = payload.order_type === 'delivery' ? Number(payload.distance) || 0 : 0;
+
+  if (payload.order_type === 'delivery') {
+    const dest = await resolveDeliveryDestinationLatLng({
+      userId,
+      deliveryAddressId: payload.delivery_address_id,
+      latitude: payload.latitude,
+      longitude: payload.longitude,
+    });
+    const origin = parseRestaurantCoordinates(restaurant.latitude, restaurant.longitude);
+    if (!origin) {
+      throw new PlaceOrderError('Restaurant location is not configured', 403, 'restaurant');
+    }
+    try {
+      const distanceConfig = await getZoneDeliveryDistanceConfig(
+        restaurant.zone_id != null ? Number(restaurant.zone_id) : null
+      );
+      const resolved = await resolveDeliveryDistanceKm({
+        originLat: origin.latitude,
+        originLng: origin.longitude,
+        destinationLat: dest.lat,
+        destinationLng: dest.lng,
+        distanceConfig,
+      });
+      distanceKmForOrder = resolved.distance_km;
+    } catch (err) {
+      if (isDeliveryDistanceUnavailableError(err)) {
+        throw new PlaceOrderError(err.message, err.statusCode, err.code, {
+          retryable: true,
+        });
+      }
+      throw err;
+    }
+
+    const timeRestrict = await evaluateDeliveryDistanceTimeRestriction({
+      orderType: payload.order_type,
+      restaurantId: payload.restaurant_id,
+      restaurantLat: restaurant.latitude,
+      restaurantLng: restaurant.longitude,
+      destinationLat: dest.lat,
+      destinationLng: dest.lng,
+      restaurantZoneId: restaurant.zone_id != null ? Number(restaurant.zone_id) : null,
+      evaluationTime: orderAt,
+      precomputedDistanceKm: distanceKmForOrder,
+    });
+    if (timeRestrict.blocked) {
+      throw new PlaceOrderError(timeRestrict.message, 403, DELIVERY_DISTANCE_TIME_RESTRICTED_CODE, {
+        description: timeRestrict.description,
+        max_distance_km: timeRestrict.max_distance_km,
+        restriction_end_time: timeRestrict.restriction_end_time,
+        timezone: timeRestrict.timezone,
+      });
+    }
+  }
+
+  let deliveryFee = await calculateDeliveryFee({
+    orderType: payload.order_type,
+    distance: distanceKmForOrder,
+    restaurant,
+    latitude: payload.latitude != null ? String(payload.latitude) : undefined,
+    longitude: payload.longitude != null ? String(payload.longitude) : undefined,
+  });
+
+  if (deliveryFee.error) {
+    throw new PlaceOrderError(deliveryFee.error, 403, 'coordinates');
+  }
+
+  // Server-authoritative delivery pricing: always apply free-delivery rules.
+  // Client delivery_fee / delivery_charge are advisory only (tolerance match for float noise).
+  // Manual dispatch fees are set via vendor/admin request-driver body, not this path.
+  const freeDelivery = await applyFreeDeliveryRules({
+    productSubtotal: productPrice + totalAddonPrice,
+    couponDiscount: couponResult.discount + refBonusAmount,
+    restaurantDiscount: restaurantDiscountAmount,
+    distance: distanceKmForOrder,
+    restaurant,
+  });
+  if (freeDelivery.delivery_charge >= 0) {
+    deliveryFee = {
+      ...deliveryFee,
+      delivery_charge: freeDelivery.delivery_charge,
+    };
+  }
+
+  const quotedDeliveryFee = clientQuotedDeliveryFee(payload);
+  if (
+    !dryRun &&
+    payload.order_type === 'delivery' &&
+    quotedDeliveryFee != null &&
+    Math.abs(quotedDeliveryFee - deliveryFee.delivery_charge) > PRICE_TOLERANCE
+  ) {
+    console.warn(
+      '[place-order] ignoring client delivery_fee mismatch',
+      `client=${quotedDeliveryFee}`,
+      `server=${deliveryFee.delivery_charge}`
+    );
+  }
+
+  const additionalCharge = await resolveAdditionalCharge();
+
+  let extraPackaging = 0;
+  if (payload.extra_packaging_amount && payload.extra_packaging_amount > 0) {
+    const config = await prisma.restaurant_configs.findFirst({
+      where: { restaurant_id: Number(restaurant.id) },
+    });
+    if (config?.is_extra_packaging_active) {
+      extraPackaging =
+        Number(config.extra_packaging_amount) ||
+        (legacyPaidCheckout ? payload.extra_packaging_amount : 0);
+    }
+  }
+
+  const dmTips = await resolveDmTips(payload.dm_tips);
+
+  let orderAmount = computeGrandOrderTotal({
+    subtotal: totalPrice,
+    taxAddedToTotal: taxResult.tax_to_add,
+    deliveryCharge: deliveryFee.delivery_charge,
+    additionalCharge,
+    extraPackaging,
+    dmTips,
+  });
+
+  const quotedGrandTotal = clientQuotedGrandTotal(payload);
+  if (!dryRun && quotedGrandTotal != null) {
+    const difference = Math.abs(quotedGrandTotal - orderAmount);
+    if (legacyPaidCheckout) {
+      if (difference <= PRICE_TOLERANCE) orderAmount = quotedGrandTotal;
+    } else if (difference > PRICE_TOLERANCE) {
+      console.warn('[order-pricing] app total differs from server total, server total used', {
+        restaurant_id: payload.restaurant_id,
+        app: quotedGrandTotal,
+        server: orderAmount,
+      });
+    }
+  }
+
+  const pricing = buildPlaceOrderPricing({
+    itemsPrice: roundMoney(productPrice),
+    addonCost: roundMoney(totalAddonPrice),
+    totalPrice,
+    taxableBase,
+    restaurantDiscountAmount: roundMoney(restaurantDiscountAmount),
+    couponDiscountAmount: roundMoney(couponResult.discount),
+    refBonusAmount: roundMoney(refBonusAmount),
+    taxResult,
+    taxPercent,
+    taxIncluded,
+    deliveryCharge: deliveryFee.delivery_charge,
+    additionalCharge,
+    extraPackaging,
+    dmTips,
+    orderAmount,
+  });
+
+  return {
+    version: CHECKOUT_PRICING_SNAPSHOT_VERSION,
+    created_at: new Date().toISOString(),
+    restaurant_id: payload.restaurant_id,
+    lines,
+    cart_ids: cartLines.flatMap((line) => (line.cart_id ? [line.cart_id.toString()] : [])),
+    pricing,
+    coupon: couponResult.coupon
+      ? {
+          title: couponResult.coupon.title,
+          code: payload.coupon_code ?? null,
+          created_by: couponResult.coupon.created_by,
+        }
+      : null,
+    original_delivery_charge: deliveryFee.original_delivery_charge,
+    free_delivery_by: freeDelivery.free_delivery_by,
+    distance_km: distanceKmForOrder,
+    max_cod_order_amount: deliveryFee.max_cod_order_amount,
+  };
+}
+
 export async function executePlaceOrder(params: {
   payload: PlaceOrderInput;
   userId: number;
@@ -798,8 +1232,8 @@ export async function executePlaceOrder(params: {
   /** Skip cart clear / payment attach; return `postCommitCart` for caller after commit. */
   deferPostCommitSideEffects?: boolean;
 }) {
+  let { payload } = params;
   const {
-    payload,
     userId,
     isGuest,
     user,
@@ -826,6 +1260,9 @@ export async function executePlaceOrder(params: {
       throw new PlaceOrderError('Login required for prepaid checkout', 401, 'payment_request_id');
     }
   }
+
+  let paidSnapshot: CheckoutPricingSnapshot | null = null;
+  let legacyPaidCheckout = false;
 
   if (!dryRun && payload.payment_request_id && !isGuest) {
     const { resolvePlacePaymentContext, loadOrderForIdempotentPlace } = await import(
@@ -885,6 +1322,31 @@ export async function executePlaceOrder(params: {
       }
     } else if (ctx.mode === 'invalid') {
       throw new PlaceOrderError(ctx.message, 403, 'payment_request_id');
+    } else {
+      try {
+        paidSnapshot = readCheckoutPricingSnapshot(ctx.payment);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'Invalid payment';
+        throw new PlaceOrderError(msg, 403, 'payment_request_id');
+      }
+      legacyPaidCheckout = !paidSnapshot;
+      const paidPayload = paidSnapshot ? getStoredCheckoutPayload(ctx.payment) : null;
+      if (paidSnapshot && !paidPayload) {
+        throw new PlaceOrderError('Paid checkout details are missing', 403, 'payment_request_id');
+      }
+      if (paidPayload) {
+        // The order is what was paid for; only free-text preferences may still change.
+        payload = {
+          ...paidPayload,
+          payment_method: 'digital_payment',
+          payment_request_id: payload.payment_request_id,
+          order_note: payload.order_note ?? paidPayload.order_note,
+          delivery_instruction: payload.delivery_instruction ?? paidPayload.delivery_instruction,
+          unavailable_item_note:
+            payload.unavailable_item_note ?? paidPayload.unavailable_item_note,
+          cutlery: payload.cutlery ?? paidPayload.cutlery,
+        };
+      }
     }
   }
 
@@ -1027,233 +1489,20 @@ export async function executePlaceOrder(params: {
     }
   }
 
-  const cartLines = await resolveCartLines({
-    userId,
-    isGuest,
-    isBuyNow: payload.is_buy_now ?? false,
-    cartId: payload.cart_id,
-    inlineCart: payload.cart,
-    inlineItems: payload.items,
-    preferInlineLines: dryRun && Boolean(payload.cart?.length || payload.items?.length),
-  });
-
-  let productPrice = 0;
-  let totalAddonPrice = 0;
-  let restaurantDiscountAmount = 0;
-  const orderDetailsRows: Prisma.order_detailsCreateManyInput[] = [];
-  const taxIncluded = await isTaxIncluded();
-  const taxPercent = Number(restaurant.tax) || 0;
-
-  const cartFoodIds = [...new Set(cartLines.map((line) => Number(line.item_id)))];
-  const foodRows = cartFoodIds.length
-    ? await prisma.food.findMany({
-        where: { id: { in: cartFoodIds.map((id) => BigInt(id)) }, status: true },
-      })
-    : [];
-  const foodById = new Map(foodRows.map((row) => [Number(row.id), row]));
-  const legacyVariationsByFoodId = await loadLegacyVariationsForFoodRows(foodRows);
-  const orderAt = payload.schedule_at ? new Date(payload.schedule_at) : new Date();
-
-  const qtyNeededByFood = new Map<number, number>();
-  for (const line of cartLines) {
-    const foodId = Number(line.item_id);
-    if (!Number.isFinite(foodId) || foodId <= 0) continue;
-    qtyNeededByFood.set(foodId, (qtyNeededByFood.get(foodId) ?? 0) + line.quantity);
-  }
-  for (const [foodId, qtyNeeded] of qtyNeededByFood) {
-    const food = foodById.get(foodId);
-    if (!food) continue;
-    const stock = resolveFoodStockSnapshot(food);
-    if (stock.stock_type === 'limited' && qtyNeeded > (stock.current_stock ?? 0)) {
-      throw new PlaceOrderError(
-        foodStockErrorMessage(food, qtyNeeded, stock.current_stock ?? 0),
-        406,
-        'food_stock'
-      );
-    }
-  }
-
-  for (const line of cartLines) {
-    const food = foodById.get(Number(line.item_id));
-    if (!food) {
-      throw new PlaceOrderError('Product unavailable', 404, 'food');
-    }
-    const sellingSnap = resolveFoodSellingTime(
-      food.available_time_starts,
-      food.available_time_ends,
-      orderAt,
-      sellingTz
-    );
-    if (!sellingSnap.is_available_now) {
-      throw new PlaceOrderError(
-        foodSellingTimeErrorMessage(sellingSnap),
-        406,
-        'food_selling_time'
-      );
-    }
-    if (Number(food.restaurant_id) !== payload.restaurant_id) {
-      throw new PlaceOrderError('Order food from a single restaurant', 406, 'restaurant');
-    }
-    if (
-      food.maximum_cart_quantity &&
-      line.quantity > Number(food.maximum_cart_quantity)
-    ) {
-      throw new PlaceOrderError('Maximum cart quantity exceeded', 406, 'quantity');
-    }
-
-    const comboDef = parseComboDefinition(
-      (food as { combo_definition?: string | null }).combo_definition ?? null
-    );
-    if (comboDef) {
-      const comboCheck = validateComboSelections({
-        definition: comboDef,
-        selections: line.combo_selections,
-        productVariationsJson: food.variations,
-      });
-      if (!comboCheck.ok) {
-        throw new PlaceOrderError(comboCheck.msg, 400, comboCheck.code);
-      }
-      line.combo_selections = comboCheck.selections;
-    }
-
-    const selectedVariations = mergeCartLineVariations(line);
-    const serverUnitBase = resolveCheckoutServerUnitBase({
-      catalogBasePrice: Number(food.price),
-      productVariationsJson: food.variations,
-      legacyVariations: legacyVariationsByFoodId.get(Number(food.id)),
-      selectedVariations,
-      comboSelections: line.combo_selections,
-    });
-    const addonData = await calculateAddonPrice(
-      line.add_on_ids ?? [],
-      line.add_on_qtys ?? [],
-      line.add_on_placements
-    );
-    const comboSlots = parseComboSelections(line.combo_selections);
-    const variationForStorage = enrichVariationSelectionsForKitchen(
-      comboSlots.length
-        ? flattenComboSelectionsForKitchen(comboSlots, comboDef)
-        : mergeCartLineVariations(line) ?? []
-    );
-    const addonPerUnit = addonData.total_add_on_price;
-    const clientLineUnit = coerceCartLinePriceToUnit({
-      linePrice: line.price,
-      quantity: line.quantity,
-      serverUnitBase,
-    });
-    let unitBase = resolveCartLineUnitFoodPrice({
-      linePrice: clientLineUnit ?? line.price,
-      serverUnitBase,
-      addonPerUnit,
-      catalogFoodPrice: Number(food.price),
-    });
-    unitBase = applyBundledAddonLinePriceRule({
-      unitFood: unitBase,
-      linePrice: clientLineUnit ?? line.price,
-      addonPerUnit,
-      hasAddonIds: (line.add_on_ids?.length ?? 0) > 0,
-      catalogFoodPrice: Number(food.price),
-    });
-    unitBase = clampResolvedUnitToClientLine({
-      unitFood: unitBase,
-      clientLineUnit: clientLineUnit ?? line.price,
-      addonPerUnit,
-    });
-    const discountOnFood = productDiscountAmount(food, unitBase);
-    const lineTax = lineTaxAmount({
-      unitFood: unitBase,
-      discountOnFood,
-      addonPerUnit: addonData.total_add_on_price,
-      taxPercent,
-      taxIncluded,
-    });
-
-    productPrice += unitBase * line.quantity;
-    totalAddonPrice += addonData.total_add_on_price * line.quantity;
-    restaurantDiscountAmount += discountOnFood * line.quantity;
-
-    orderDetailsRows.push({
-      food_id: line.item_id,
-      price: roundMoney(unitBase),
-      quantity: BigInt(line.quantity),
-      variation: JSON.stringify(variationForStorage),
-      add_ons: JSON.stringify(addonData.addons),
-      discount_on_food: discountOnFood,
-      discount_type: 'discount_on_product',
-      tax_amount: lineTax,
-      total_add_on_price: addonData.total_add_on_price,
-      food_details: JSON.stringify({
-        id: Number(food.id),
-        name: food.name,
-        price: Number(food.price),
-        /** Food + variations per unit at checkout (vendor/POS reads this; not live menu). */
-        unit_food_price: roundMoney(unitBase),
-        image: food.image,
-        restaurant_id: Number(food.restaurant_id),
-      }),
-      created_at: new Date(),
-      updated_at: new Date(),
-    });
-  }
-
-  const calculatedSubtotal =
-    productPrice + totalAddonPrice - restaurantDiscountAmount;
-  const subtotalBeforeCoupon = calculatedSubtotal;
-
-  const baseForMinOrder = productPrice + totalAddonPrice;
-  if (Number(restaurant.minimum_order) > baseForMinOrder) {
-    throw new PlaceOrderError(
-      `Minimum order amount is ${Number(restaurant.minimum_order)}`,
-      406,
-      'order_amount'
-    );
-  }
-
-  const couponResult = await getCouponDiscount({
-    couponCode: payload.coupon_code,
-    userId,
-    restaurantId: payload.restaurant_id,
-    orderSubtotal: subtotalBeforeCoupon,
-  });
-  if (couponResult.error) {
-    throw new PlaceOrderError(couponResult.error, 403, 'coupon');
-  }
-
-  let refBonusAmount = 0;
-  if (!isGuest) {
-    const referralDiscount = await getCustomerFirstOrderReferralDiscount({
+  // Only a new checkout carries a COD limit; it does not apply to a paid snapshot.
+  const priced: CheckoutPricingSnapshot & { max_cod_order_amount?: number } =
+    paidSnapshot ??
+    (await calculateCheckoutPricing({
+      payload,
       userId,
-      orderSubtotal: roundMoney(subtotalBeforeCoupon - couponResult.discount),
-    });
-    if (referralDiscount.is_valid) {
-      refBonusAmount = referralDiscount.calculated_amount;
-    }
-  }
-
-  const totalPrice = roundMoney(
-    Math.max(0, subtotalBeforeCoupon - couponResult.discount - refBonusAmount)
-  );
-  const { taxableBase, taxResult: computedTax } = computeOrderTax({
-    itemsPrice: productPrice,
-    addonCost: totalAddonPrice,
-    restaurantDiscount: restaurantDiscountAmount,
-    couponDiscount: couponResult.discount,
-    refBonusAmount,
-    taxPercent,
-    taxIncluded,
-  });
-  let taxResult = computedTax;
-
-  if (!dryRun) {
-    const quotedTax = clientQuotedTax(payload);
-    if (
-      quotedTax != null &&
-      Math.abs(quotedTax - taxResult.total_tax_amount) <= PRICE_TOLERANCE
-    ) {
-      taxResult.total_tax_amount = quotedTax;
-      taxResult.tax_to_add = taxIncluded ? 0 : quotedTax;
-    }
-  }
+      isGuest,
+      restaurant,
+      sellingTz,
+      dryRun,
+      legacyPaidCheckout,
+    }));
+  const { pricing } = priced;
+  const orderAmount = pricing.order_amount;
 
   const createdAtForOrder = new Date();
   const scheduleAt = payload.schedule_at ? new Date(payload.schedule_at) : createdAtForOrder;
@@ -1265,139 +1514,6 @@ export async function executePlaceOrder(params: {
       created_at: createdAtForOrder,
     });
 
-  let distanceKmForOrder = payload.order_type === 'delivery' ? Number(payload.distance) || 0 : 0;
-
-  if (payload.order_type === 'delivery') {
-    const dest = await resolveDeliveryDestinationLatLng({
-      userId,
-      deliveryAddressId: payload.delivery_address_id,
-      latitude: payload.latitude,
-      longitude: payload.longitude,
-    });
-    const origin = parseRestaurantCoordinates(restaurant.latitude, restaurant.longitude);
-    if (!origin) {
-      throw new PlaceOrderError('Restaurant location is not configured', 403, 'restaurant');
-    }
-    try {
-      const distanceConfig = await getZoneDeliveryDistanceConfig(
-        restaurant.zone_id != null ? Number(restaurant.zone_id) : null
-      );
-      const resolved = await resolveDeliveryDistanceKm({
-        originLat: origin.latitude,
-        originLng: origin.longitude,
-        destinationLat: dest.lat,
-        destinationLng: dest.lng,
-        distanceConfig,
-      });
-      distanceKmForOrder = resolved.distance_km;
-    } catch (err) {
-      if (isDeliveryDistanceUnavailableError(err)) {
-        throw new PlaceOrderError(err.message, err.statusCode, err.code, {
-          retryable: true,
-        });
-      }
-      throw err;
-    }
-
-    const timeRestrict = await evaluateDeliveryDistanceTimeRestriction({
-      orderType: payload.order_type,
-      restaurantId: payload.restaurant_id,
-      restaurantLat: restaurant.latitude,
-      restaurantLng: restaurant.longitude,
-      destinationLat: dest.lat,
-      destinationLng: dest.lng,
-      restaurantZoneId: restaurant.zone_id != null ? Number(restaurant.zone_id) : null,
-      evaluationTime: scheduleAt,
-      precomputedDistanceKm: distanceKmForOrder,
-    });
-    if (timeRestrict.blocked) {
-      throw new PlaceOrderError(timeRestrict.message, 403, DELIVERY_DISTANCE_TIME_RESTRICTED_CODE, {
-        description: timeRestrict.description,
-        max_distance_km: timeRestrict.max_distance_km,
-        restriction_end_time: timeRestrict.restriction_end_time,
-        timezone: timeRestrict.timezone,
-      });
-    }
-  }
-
-  let deliveryFee = await calculateDeliveryFee({
-    orderType: payload.order_type,
-    distance: distanceKmForOrder,
-    restaurant,
-    latitude: payload.latitude != null ? String(payload.latitude) : undefined,
-    longitude: payload.longitude != null ? String(payload.longitude) : undefined,
-  });
-
-  if (deliveryFee.error) {
-    throw new PlaceOrderError(deliveryFee.error, 403, 'coordinates');
-  }
-
-  // Server-authoritative delivery pricing: always apply free-delivery rules.
-  // Client delivery_fee / delivery_charge are advisory only (tolerance match for float noise).
-  // Manual dispatch fees are set via vendor/admin request-driver body, not this path.
-  const freeDelivery = await applyFreeDeliveryRules({
-    productSubtotal: productPrice + totalAddonPrice,
-    couponDiscount: couponResult.discount + refBonusAmount,
-    restaurantDiscount: restaurantDiscountAmount,
-    distance: distanceKmForOrder,
-    restaurant,
-  });
-  if (freeDelivery.delivery_charge >= 0) {
-    deliveryFee = {
-      ...deliveryFee,
-      delivery_charge: freeDelivery.delivery_charge,
-    };
-  }
-
-  const quotedDeliveryFee = clientQuotedDeliveryFee(payload);
-  if (
-    !dryRun &&
-    payload.order_type === 'delivery' &&
-    quotedDeliveryFee != null &&
-    Math.abs(quotedDeliveryFee - deliveryFee.delivery_charge) > PRICE_TOLERANCE
-  ) {
-    console.warn(
-      '[place-order] ignoring client delivery_fee mismatch',
-      `client=${quotedDeliveryFee}`,
-      `server=${deliveryFee.delivery_charge}`
-    );
-  }
-
-  const additionalCharge = await resolveAdditionalCharge();
-
-  let extraPackaging = 0;
-  if (payload.extra_packaging_amount && payload.extra_packaging_amount > 0) {
-    const config = await prisma.restaurant_configs.findFirst({
-      where: { restaurant_id: Number(restaurant.id) },
-    });
-    if (config?.is_extra_packaging_active) {
-      extraPackaging = Number(config.extra_packaging_amount) || payload.extra_packaging_amount;
-    }
-  }
-
-  const dmTips = await resolveDmTips(payload.dm_tips);
-
-  let orderAmount = computeGrandOrderTotal({
-    subtotal: totalPrice,
-    taxAddedToTotal: taxResult.tax_to_add,
-    deliveryCharge: deliveryFee.delivery_charge,
-    additionalCharge,
-    extraPackaging,
-    dmTips,
-  });
-
-  if (dryRun) {
-    // Quote must never use client `order_amount` (often food-only); total is always from breakdown.
-  } else {
-    const quotedGrandTotal = clientQuotedGrandTotal(payload);
-    if (
-      quotedGrandTotal != null &&
-      Math.abs(quotedGrandTotal - orderAmount) <= PRICE_TOLERANCE
-    ) {
-      orderAmount = quotedGrandTotal;
-    }
-  }
-
   if (payload.payment_method === 'wallet' && user) {
     const availableMilli = await computeAvailableBalanceMilli(prisma, userId);
     if (availableMilli < toMilli(orderAmount)) {
@@ -1407,11 +1523,12 @@ export async function executePlaceOrder(params: {
 
   if (
     payload.payment_method === 'cash_on_delivery' &&
-    deliveryFee.max_cod_order_amount > 0 &&
-    orderAmount > deliveryFee.max_cod_order_amount
+    priced.max_cod_order_amount != null &&
+    priced.max_cod_order_amount > 0 &&
+    orderAmount > priced.max_cod_order_amount
   ) {
     throw new PlaceOrderError(
-      `You cannot order more than ${deliveryFee.max_cod_order_amount} on COD`,
+      `You cannot order more than ${priced.max_cod_order_amount} on COD`,
       203,
       'order_amount'
     );
@@ -1483,32 +1600,16 @@ export async function executePlaceOrder(params: {
     }
   }
 
-  const pricing = buildPlaceOrderPricing({
-    itemsPrice: roundMoney(productPrice),
-    addonCost: roundMoney(totalAddonPrice),
-    totalPrice,
-    taxableBase,
-    restaurantDiscountAmount: roundMoney(restaurantDiscountAmount),
-    couponDiscountAmount: roundMoney(couponResult.discount),
-    refBonusAmount: roundMoney(refBonusAmount),
-    taxResult,
-    taxPercent,
-    taxIncluded,
-    deliveryCharge: deliveryFee.delivery_charge,
-    additionalCharge,
-    extraPackaging,
-    dmTips,
-    orderAmount,
-  });
-
   if (dryRun) {
+    const { max_cod_order_amount: _codLimit, ...pricingSnapshot } = priced;
     return {
       order: null,
       orderAmount,
-      subtotal: totalPrice,
-      taxAdded: taxResult.tax_to_add,
-      delivery_charge: deliveryFee.delivery_charge,
+      subtotal: pricing.subtotal,
+      taxAdded: pricing.tax_added_to_total,
+      delivery_charge: pricing.delivery_charge,
       pricing,
+      pricingSnapshot,
     };
   }
 
@@ -1518,35 +1619,35 @@ export async function executePlaceOrder(params: {
         user_id: userId,
         restaurant_id: payload.restaurant_id,
         order_amount: orderAmount,
-        coupon_discount_amount: couponResult.discount,
-        coupon_discount_title: couponResult.coupon?.title ?? null,
+        coupon_discount_amount: pricing.coupon_discount_amount,
+        coupon_discount_title: priced.coupon?.title ?? null,
         coupon_code: payload.coupon_code ?? null,
-        coupon_created_by: couponResult.coupon?.created_by ?? null,
+        coupon_created_by: priced.coupon?.created_by ?? null,
         payment_status: paymentStatus,
         order_status: orderStatus,
-        total_tax_amount: taxResult.total_tax_amount,
+        total_tax_amount: pricing.total_tax_amount,
         payment_method: storedPaymentMethod,
         order_type: payload.order_type,
-        delivery_charge: deliveryFee.delivery_charge,
-        original_delivery_charge: deliveryFee.original_delivery_charge,
+        delivery_charge: pricing.delivery_charge,
+        original_delivery_charge: priced.original_delivery_charge,
         order_note: placementNotes.order_note,
         delivery_address_id: deliverySnapshot.delivery_address_id,
         delivery_address: deliverySnapshot.json,
         schedule_at: scheduleAt,
         scheduled,
-        restaurant_discount_amount: restaurantDiscountAmount,
-        ref_bonus_amount: refBonusAmount,
+        restaurant_discount_amount: pricing.restaurant_discount_amount,
+        ref_bonus_amount: pricing.ref_bonus_amount,
         zone_id: restaurant.zone_id != null ? Number(restaurant.zone_id) : null,
-        dm_tips: dmTips,
-        distance: distanceKmForOrder,
-        tax_status: taxResult.tax_status,
-        tax_percentage: taxPercent,
+        dm_tips: pricing.dm_tips,
+        distance: priced.distance_km,
+        tax_status: pricing.tax_status,
+        tax_percentage: pricing.tax_percentage,
         delivery_instruction: placementNotes.delivery_instruction,
         unavailable_item_note: payload.unavailable_item_note ?? null,
         cutlery: payload.cutlery ?? false,
-        additional_charge: additionalCharge,
-        extra_packaging_amount: extraPackaging,
-        free_delivery_by: freeDelivery.free_delivery_by,
+        additional_charge: pricing.additional_charge,
+        extra_packaging_amount: pricing.extra_packaging_amount,
+        free_delivery_by: priced.free_delivery_by,
         is_guest: isGuest,
         checked: fulfillmentHold || (payload.payment_method === 'digital_payment' && !prepaidCheckout),
         otp: String(Math.floor(1000 + Math.random() * 9000)),
@@ -1557,8 +1658,8 @@ export async function executePlaceOrder(params: {
       },
     });
 
-    const withOrderId = orderDetailsRows.map((row) => ({
-      ...row,
+    const withOrderId = priced.lines.map((line) => ({
+      ...snapshotLineToOrderDetail(line, createdAtForOrder),
       order_id: Number(created.id),
     }));
     await tx.order_details.createMany({ data: withOrderId });
@@ -1625,16 +1726,43 @@ export async function executePlaceOrder(params: {
       await ensureMarketplaceFulfillmentOutboxInTx(tx, created.id);
     }
 
+    if (prepaidCheckout && !dbTx) {
+      // Same transaction as the order, so one payment can never create two orders.
+      const { finalizePaidCheckoutOrderLinkInTx } = await import(
+        '../../utils/payment/hypAtomicLegacyCheckoutLink'
+      );
+      await finalizePaidCheckoutOrderLinkInTx(tx, {
+        paymentRequestId: prepaidCheckout.paymentRequestId,
+        orderId: created.id,
+        userId,
+      });
+    }
+
     return created;
   };
 
-  const order = dbTx ? await persistOrder(dbTx) : await prisma.$transaction(persistOrder);
+  let order: Awaited<ReturnType<typeof persistOrder>>;
+  try {
+    order = dbTx ? await persistOrder(dbTx) : await prisma.$transaction(persistOrder);
+  } catch (e) {
+    if (e instanceof CheckoutPaymentError && !dbTx) {
+      const linked = await findPaymentRequestById(prepaidCheckout?.paymentRequestId ?? '');
+      // The background worker created this order first: return that one.
+      if (linked?.attribute === 'order') return executePlaceOrder(params);
+      throw new PlaceOrderError(e.message, 403, 'payment_request_id');
+    }
+    throw e;
+  }
 
   const postCommitCart = {
     userId,
     isGuest,
     isBuyNow: payload.is_buy_now ?? false,
-    cartIds: cartLines.map((l) => l.cart_id).filter(Boolean) as bigint[],
+    cartIds: priced.cart_ids.length
+      ? priced.cart_ids.map((id) => BigInt(id))
+      : payload.cart_id
+        ? [BigInt(payload.cart_id)]
+        : [],
   };
 
   if (!deferPostCommitSideEffects) {
@@ -1647,14 +1775,6 @@ export async function executePlaceOrder(params: {
     );
 
     if (prepaidCheckout) {
-      const { finalizePaidCheckoutOrderLink } = await import(
-        '../../utils/payment/hypAtomicLegacyCheckoutLink'
-      );
-      await finalizePaidCheckoutOrderLink({
-        paymentRequestId: prepaidCheckout.paymentRequestId,
-        orderId: order.id,
-        userId,
-      });
       triggerFulfillmentOutboxDispatchSafe(order.id, prepaidCheckout.paymentRequestId);
     } else if (
       shouldEnqueueMarketplaceFulfillmentOutbox({
@@ -1679,9 +1799,9 @@ export async function executePlaceOrder(params: {
   return {
     order,
     orderAmount,
-    subtotal: totalPrice,
-    taxAdded: taxResult.tax_to_add,
-    delivery_charge: deliveryFee.delivery_charge,
+    subtotal: pricing.subtotal,
+    taxAdded: pricing.tax_added_to_total,
+    delivery_charge: pricing.delivery_charge,
     pricing,
     postCommitCart: deferPostCommitSideEffects ? postCommitCart : undefined,
   };

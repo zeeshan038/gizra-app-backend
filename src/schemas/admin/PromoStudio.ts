@@ -38,6 +38,12 @@ export const adminPromoStudioSettingsPatchSchema = Joi.object({
   max_active_banners: Joi.number().integer().min(1).max(50).optional(),
   vat_rate_bps: Joi.number().integer().min(0).max(10000).optional(),
   purchase_requires_approval: Joi.boolean().optional(),
+  campaign_discounts_enabled: Joi.boolean().optional(),
+  campaign_discount_restaurant_ids: Joi.array()
+    .items(Joi.number().integer().positive())
+    .max(500)
+    .unique()
+    .optional(),
 }).min(1);
 
 export const adminPromoStudioPackagePatchSchema = Joi.object({
