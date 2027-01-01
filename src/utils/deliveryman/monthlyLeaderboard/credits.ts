@@ -8,10 +8,6 @@ import { ensureMonthlyZonePeriodForInstant } from './periods';
 
 type Tx = Prisma.TransactionClient;
 
-function isUniqueViolation(e: unknown): boolean {
-  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
-}
-
 async function resolveOrderZoneId(tx: Tx, order: orders): Promise<bigint | null> {
   if (order.zone_id != null) {
     return BigInt(Number(order.zone_id));
@@ -53,19 +49,29 @@ export async function creditMonthlyDeliveryIfEligible(
   });
   if (!dm || !isDriverEligibleForMonthlyLeaderboard(dm)) return { credited: false };
 
-  try {
-    await tx.dm_monthly_delivery_credits.create({
-      data: {
+  // ON CONFLICT DO NOTHING: see weeklyTarget/credits.ts
+  const inserted = await tx.dm_monthly_delivery_credits.createMany({
+    data: [
+      {
         order_id: order.id,
         delivery_man_id: dm.id,
         zone_id: zoneId,
         period_id: period.id,
         delivered_at: order.delivered,
       },
+    ],
+    skipDuplicates: true,
+  });
+  if (inserted.count === 0) {
+    const existing = await tx.dm_monthly_delivery_credits.findUnique({
+      where: { order_id: order.id },
+      select: { id: true },
     });
-  } catch (e) {
-    if (isUniqueViolation(e)) return { credited: false };
-    throw e;
+    // Only "this order is already credited" is expected. Any other conflict must surface.
+    if (!existing) {
+      throw new Error(`[dm-monthly] credit insert conflicted for order ${order.id} but none exists`);
+    }
+    return { credited: false };
   }
 
   return { credited: true };
