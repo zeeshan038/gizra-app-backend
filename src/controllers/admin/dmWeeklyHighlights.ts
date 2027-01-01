@@ -9,7 +9,7 @@ import {
 } from '../../utils/admin/deliverymen/weeklyHighlightsAdmin';
 
 function adminId(req: Request): number {
-  return Number((req as any).admin?.id);
+  return Number(req.user?.id);
 }
 
 export const getAdminDmWeeklyClosedWeeks = async (_req: Request, res: Response): Promise<any> => {

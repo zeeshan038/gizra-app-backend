@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { WHATSAPP_OPT_IN_SOURCES } from '../../utils/consumer/whatsappConsent';
 
 export const updateProfileSchema = Joi.object({
   name: Joi.string().trim().optional(),
@@ -10,6 +11,9 @@ export const updateProfileSchema = Joi.object({
   current_language_key: Joi.string().trim().max(10).optional(),
   zone_id: Joi.number().integer().positive().optional(),
   whatsapp_marketing_opt_in: Joi.boolean().optional(),
+  whatsapp_opt_in_source: Joi.string()
+    .valid(...WHATSAPP_OPT_IN_SOURCES)
+    .optional(),
 }).min(1);
 
 export const firebaseTokenSchema = Joi.object({

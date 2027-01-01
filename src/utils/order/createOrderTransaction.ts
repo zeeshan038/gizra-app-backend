@@ -6,6 +6,7 @@ import {
   restaurants,
 } from '@prisma/client';
 import { roundMoney } from '../vendor/walletHelpers';
+import { lockDriverWallet } from '../deliveryman/driverWalletLock';
 
 export class OrderSettlementError extends Error {
   constructor(message = 'Failed to create order transaction') {
@@ -78,21 +79,6 @@ export const ORDER_SETTLEMENT_TX_OPTIONS = {
   maxWait: 15_000,
   timeout: 30_000,
 } as const;
-
-async function getOrCreateDmWallet(tx: Tx, deliveryManId: number) {
-  const dmId = dec(deliveryManId);
-  const existing = await tx.delivery_man_wallets.findFirst({
-    where: { delivery_man_id: dmId },
-  });
-  if (existing) return existing;
-  return tx.delivery_man_wallets.create({
-    data: {
-      delivery_man_id: dmId,
-      created_at: new Date(),
-      updated_at: new Date(),
-    },
-  });
-}
 
 async function getOrCreateVendorWallet(tx: Tx, vendorId: number) {
   const vid = dec(vendorId);
@@ -388,7 +374,7 @@ export async function createOrderTransactionIfNeeded(
   ]);
 
   const platformDelivery = isPlatformDelivery(restaurant, restSub);
-  let dmWallet = null as Awaited<ReturnType<typeof getOrCreateDmWallet>> | null;
+  let dmWallet = null as Awaited<ReturnType<typeof lockDriverWallet>> | null;
 
   const dmEarningIncrement =
     n(order.dm_tips) + original_delivery_charge - comission_on_delivery;
@@ -417,8 +403,18 @@ export async function createOrderTransactionIfNeeded(
   const adminDigitalIncrement =
     adminWallet && received_by === 'admin' ? collectAmount : 0;
 
-  if (platformDelivery && dm?.earning && order.delivery_man_id) {
-    dmWallet = await getOrCreateDmWallet(tx, n(order.delivery_man_id));
+  const creditsDriverEarning = Boolean(platformDelivery && dm?.earning && order.delivery_man_id);
+  const driverCollectedCash =
+    received_by === 'deliveryman' &&
+    dm?.type === 'zone_wise' &&
+    Boolean(order.delivery_man_id) &&
+    (order.payment_method === 'cash_on_delivery' || unpaidPayMethod === 'cash_on_delivery');
+  // Lock the driver before touching any other wallet row (see lockDriverWallet).
+  if (creditsDriverEarning || driverCollectedCash) {
+    dmWallet = await lockDriverWallet(tx, n(order.delivery_man_id));
+  }
+
+  if (creditsDriverEarning && dmWallet) {
     await tx.delivery_man_wallets.update({
       where: { id: dmWallet.id },
       data: {
@@ -460,15 +456,7 @@ export async function createOrderTransactionIfNeeded(
       },
     });
     await recordCashCollection(tx, 'restaurant', vendorId, collectAmount, orderId, before);
-  } else if (
-    received_by === 'deliveryman' &&
-    dm?.type === 'zone_wise' &&
-    order.delivery_man_id &&
-    (order.payment_method === 'cash_on_delivery' || unpaidPayMethod === 'cash_on_delivery')
-  ) {
-    if (!dmWallet) {
-      dmWallet = await getOrCreateDmWallet(tx, n(order.delivery_man_id));
-    }
+  } else if (driverCollectedCash && dmWallet) {
     const before = n(dmWallet.collected_cash);
     await tx.delivery_man_wallets.update({
       where: { id: dmWallet.id },

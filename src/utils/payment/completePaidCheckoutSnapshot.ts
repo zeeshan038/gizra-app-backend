@@ -1,4 +1,5 @@
 import prisma from '../../config/database';
+import { markAbandonedCartRecovered } from '../analytics/abandonedCart';
 import type { PlaceOrderInput } from '../../schemas/consumer/Order';
 import {
   clearCartAfterOrder,
@@ -6,7 +7,7 @@ import {
   PlaceOrderError,
 } from '../../controllers/consumer/placeOrderLogic';
 import { getStoredCheckoutPayload } from './checkoutPayment';
-import type { PaymentRequestRow } from './paymentRequestRepository';
+import { findPaymentRequestById, type PaymentRequestRow } from './paymentRequestRepository';
 import {
   assessLegacyCheckoutRecoveryEligibility,
   recordManualReviewException,
@@ -58,7 +59,7 @@ export async function completePaidCheckoutSnapshot(params: {
     payment_request_id: payment.id,
   };
 
-  const txResult = await prisma.$transaction(
+  const createOrder = () => prisma.$transaction(
     async (tx) => {
       const placed = await executePlaceOrder({
         payload: orderPayload,
@@ -84,9 +85,23 @@ export async function completePaidCheckoutSnapshot(params: {
     { maxWait: 20_000, timeout: 120_000 }
   );
 
+  let txResult: Awaited<ReturnType<typeof createOrder>>;
+  try {
+    txResult = await createOrder();
+  } catch (e) {
+    // The app and the background worker can complete the same payment at once; the loser is
+    // rolled back and must report the winner's order, not an error.
+    const linked = await findPaymentRequestById(payment.id);
+    if (linked?.attribute === 'order' && /^\d+$/.test(linked.attribute_id ?? '')) {
+      return { orderId: BigInt(linked.attribute_id!), created: false };
+    }
+    throw e;
+  }
+
   if (txResult.postCommitCart) {
     await clearCartAfterOrder(txResult.postCommitCart);
   }
+  await markAbandonedCartRecovered({ userId, isGuest: false, orderId: txResult.orderId });
 
   return { orderId: txResult.orderId, created: txResult.created };
 }

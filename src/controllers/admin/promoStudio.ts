@@ -52,6 +52,8 @@ function formatSettings(settings: Awaited<ReturnType<typeof getPromoStudioSettin
     default_free_credits: settings.defaultFreeCredits,
     default_campaign_duration_days: settings.defaultCampaignDurationDays,
     max_active_banners: settings.maxActiveBanners,
+    campaign_discounts_enabled: settings.campaignDiscountsEnabled,
+    campaign_discount_restaurant_ids: settings.campaignDiscountRestaurantIds,
   };
 }
 

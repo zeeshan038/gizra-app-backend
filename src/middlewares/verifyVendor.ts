@@ -18,6 +18,14 @@ export const verifyVendor = async (req: Request, res: Response, next: NextFuncti
         getJwtSecret()
       );
 
+      // Account ids overlap between tables: only a vendor login may act as a vendor.
+      if (decoded.role !== "vendor") {
+        return res.status(401).json({
+          status: false,
+          msg: "Not authorized, token failed"
+        });
+      }
+
       const vendorId = decoded.id || decoded._id;
       const tokenRestaurantId = decoded.restaurant_id
         ? Number(decoded.restaurant_id)

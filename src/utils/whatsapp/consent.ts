@@ -1,4 +1,5 @@
 import prisma from '../../config/database';
+import { normalizePhoneE164 } from './phone';
 
 export async function hasWhatsappMarketingOptIn(userId: bigint | number): Promise<boolean> {
   const id = typeof userId === 'bigint' ? userId : BigInt(userId);
@@ -29,34 +30,23 @@ export async function setWhatsappMarketingOptIn(input: {
     return { updated: true, userId: id.toString() };
   }
 
-  if (input.phone?.trim()) {
-    const phone = input.phone.trim();
-    const variants = [phone];
-    // try without whatsapp: and common Israel forms already normalized by caller
-    const row = await prisma.users.findFirst({
-      where: { phone: { in: variants } },
-      select: { id: true },
-    });
-    if (!row) {
-      // loose match: last 9 digits
-      const digits = phone.replace(/\D/g, '');
-      const tail = digits.slice(-9);
-      if (tail.length >= 9) {
-        const candidates = await prisma.users.findMany({
-          where: { phone: { not: null } },
-          select: { id: true, phone: true },
-          take: 5000,
-        });
-        const match = candidates.find((u) => (u.phone || '').replace(/\D/g, '').endsWith(tail));
-        if (match) {
-          await prisma.users.update({ where: { id: match.id }, data });
-          return { updated: true, userId: match.id.toString() };
-        }
-      }
-      return { updated: false };
+  const target = normalizePhoneE164(input.phone);
+  if (target) {
+    // Stored formats vary (054…, 972…, dashes), so match on the last 9 digits
+    const tail = target.replace(/\D/g, '').slice(-9);
+    const candidates = await prisma.$queryRaw<Array<{ id: bigint; phone: string }>>`
+      SELECT id, phone FROM users
+      WHERE phone IS NOT NULL
+        AND RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 9) = ${tail}
+    `;
+    // Opt-out covers every possible match; opt-in needs the exact same number
+    const ids = candidates
+      .filter((u) => !input.optIn || normalizePhoneE164(u.phone) === target)
+      .map((u) => u.id);
+    if (ids.length > 0) {
+      await prisma.users.updateMany({ where: { id: { in: ids } }, data });
+      return { updated: true, userId: ids[0].toString() };
     }
-    await prisma.users.update({ where: { id: row.id }, data });
-    return { updated: true, userId: row.id.toString() };
   }
 
   return { updated: false };

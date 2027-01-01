@@ -1,3 +1,4 @@
+import { isCampaignDiscountAllowed } from '../../utils/pricing/promoDiscount';
 import { Request, Response } from 'express';
 import { getVendorContext } from '../../utils/vendor/context';
 import { sendApiError, joiFirstMessage } from '../../utils/apiErrorResponse';
@@ -271,8 +272,12 @@ export const deleteVendorPromoStudioCampaign = async (req: Request, res: Respons
 /**
  * @Route GET /api/vendor/promo-studio/config
  */
-export const getVendorPromoStudioConfig = async (_req: Request, res: Response): Promise<any> => {
+export const getVendorPromoStudioConfig = async (req: Request, res: Response): Promise<any> => {
   try {
+    const ctx = getVendorContext(req);
+    const campaignDiscountsAllowed = ctx
+      ? await isCampaignDiscountAllowed(ctx.restaurantId)
+      : false;
     const settings = await getPromoStudioSettings();
     const base = settings.defaultCampaignDurationDays;
     const options = [...new Set([base, 7, 14, 21, 30].filter((n) => n >= 1 && n <= 365))].sort(
@@ -286,6 +291,7 @@ export const getVendorPromoStudioConfig = async (_req: Request, res: Response): 
         duration_options: options,
         credits_per_sponsored_campaign: PROMO_STUDIO_CREDIT_RESERVE_AMOUNT,
         banner_languages: PROMO_BANNER_LANGUAGES,
+        campaign_discounts_allowed: campaignDiscountsAllowed,
         text_limits: {
           headline: PROMO_HEADLINE_MAX,
           supporting_text: PROMO_SUPPORTING_TEXT_MAX,

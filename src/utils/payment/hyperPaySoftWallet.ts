@@ -1,10 +1,7 @@
-import { getHyperPayConfig, HYP_CHECKOUT_COIN } from './hyperPayConfig';
+import { getHyperPayConfig, HYP_CHECKOUT_COIN, HYP_UNKNOWN_ISRAELI_ID } from './hyperPayConfig';
 import { getNativeWalletHypMasof, getNativeWalletHypPassP } from './hypNativeWalletConfig';
 import { hyperPayLog } from './hyperPayLogger';
 import type { PaymentRequestRow } from './paymentRequestRepository';
-
-/** Hyp `UserId` is the cardholder's Israeli ID, not our customer id. Hyp documents this value for "unknown". */
-const HYP_UNKNOWN_ISRAELI_ID = '000000000';
 
 export class HyperPaySoftWalletError extends Error {
   readonly code: 'timeout' | 'network' | 'invalid_response';

@@ -1,4 +1,5 @@
 import prisma from '../../config/database';
+import { isAbandonedCartReminderEnabled } from '../analytics/config';
 import { sendTwilioContentTemplate } from './client';
 import {
   isWhatsappMasterEnabled,
@@ -11,6 +12,7 @@ import { toWhatsappAddress } from './phone';
 import type { WhatsappLocale, WhatsappMessageType } from './types';
 import { MARKETING_MESSAGE_TYPES } from './types';
 import { hasWhatsappMarketingOptIn } from './consent';
+import { isPhoneOtpVerified } from '../consumer/whatsappConsent';
 import { requiresOrderLifecycleRevalidation } from './orderLifecycleWhatsappRevalidation';
 
 export type EnqueueWhatsappInput = {
@@ -206,6 +208,38 @@ export async function sendQueuedWhatsappMessage(
     }
   }
 
+  // Re-check at send time: the customer may have replied STOP, or ordered, since this was queued
+  const marketing = MARKETING_MESSAGE_TYPES.has(row.message_type as WhatsappMessageType);
+  let cancelReason: string | null = null;
+  if (marketing && row.user_id != null && !(await hasWhatsappMarketingOptIn(Number(row.user_id)))) {
+    cancelReason = 'marketing_opt_out';
+  } else if (row.message_type === 'abandoned_cart' && !isAbandonedCartReminderEnabled()) {
+    cancelReason = 'reminders_disabled';
+  } else if (row.message_type === 'abandoned_cart' && row.abandoned_cart_id != null) {
+    const cart = await prisma.abandoned_cart_sessions.findUnique({
+      where: { id: BigInt(Number(row.abandoned_cart_id)) },
+      select: { status: true },
+    });
+    const user =
+      row.user_id != null
+        ? await prisma.users.findUnique({
+            where: { id: BigInt(Number(row.user_id)) },
+            select: { phone: true, phone_verified_number: true },
+          })
+        : null;
+    if (cart?.status !== 'abandoned') cancelReason = 'cart_no_longer_abandoned';
+    else if (!user || !isPhoneOtpVerified(user) || toWhatsappAddress(user.phone) !== row.to_phone) {
+      cancelReason = 'phone_not_verified';
+    }
+  }
+  if (cancelReason) {
+    await prisma.whatsapp_messages.update({
+      where: { id: row.id },
+      data: { status: 'canceled', error_message: cancelReason, updated_at: new Date() },
+    });
+    return { id: row.id.toString(), status: 'canceled', skipped: cancelReason };
+  }
+
   if (row.message_type === 'app_store_review') {
     const {
       revalidateAppStoreReviewWhatsappRow,
@@ -307,6 +341,26 @@ export async function sendQueuedWhatsappMessage(
   const contentSid = row.content_sid || resolveContentSid(row.message_type as WhatsappMessageType, (row.locale as 'he' | 'en') || 'he');
   if (!contentSid) {
     return { id: row.id.toString(), status: 'skipped', skipped: 'content_sid_missing' };
+  }
+
+  // Claim the row so the enqueue call and the worker cannot both POST it
+  const claim = await prisma.whatsapp_messages.updateMany({
+    where: {
+      id: row.id,
+      twilio_sid: null,
+      status: row.status,
+      attempts: row.attempts,
+      next_attempt_at: row.next_attempt_at,
+    },
+    data: {
+      status: 'queued',
+      next_attempt_at: new Date(Date.now() + 5 * 60_000),
+      updated_at: new Date(),
+    },
+  });
+  if (claim.count === 0) {
+    // Not a skip: the other sender is delivering it, so callers must treat it as accepted
+    return { id: row.id.toString(), status: 'queued' };
   }
 
   const result = await sendTwilioContentTemplate({

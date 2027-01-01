@@ -1,3 +1,4 @@
+import { loadCampaignDiscounts } from '../pricing/promoDiscount';
 import prisma from '../../config/database';
 import { consumerRestaurantMediaFields } from '../mediaStorage';
 import { formatTime, toMinutes } from '../vendor/restaurantSetup/helpers';
@@ -140,6 +141,12 @@ export async function loadActiveDiscountRestaurantIds(candidateIds?: bigint[]): 
 
   for (const f of discountedFoods) {
     validRestaurantIdSet.add(f.restaurant_id.toString());
+  }
+
+  // 3. Live Promo Studio campaign discounts
+  const campaigns = await loadCampaignDiscounts(candidateIds?.length ? candidateIds : undefined);
+  for (const c of campaigns) {
+    validRestaurantIdSet.add(String(c.restaurantId));
   }
 
   return Array.from(validRestaurantIdSet).map((id) => BigInt(id));

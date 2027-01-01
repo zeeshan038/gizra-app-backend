@@ -39,7 +39,15 @@ import {
   isPromoProductAvailable,
   serializePromoProduct,
   validateCampaignProduct,
+  campaignBannerDiscount,
+  campaignDiscountConfigProblem,
 } from './productDiscount';
+import {
+  CAMPAIGN_DISCOUNTS_ENABLED_KEY,
+  CAMPAIGN_DISCOUNTS_RESTAURANTS_KEY,
+  getCampaignDiscountRollout,
+  isCampaignDiscountAllowed,
+} from '../pricing/promoDiscount';
 
 type Tx = Prisma.TransactionClient;
 
@@ -86,6 +94,13 @@ function serializeCampaign(row: promo_studio_campaigns) {
     dish_image_source: row.dish_image_source,
     banner_generation_model: row.banner_generation_model,
     banner_generated_at: row.banner_generated_at,
+    campaign_discount: row.promo_discount_type
+      ? {
+          type: row.promo_discount_type,
+          value: Number(row.promo_discount_value),
+          scope: row.promo_scope,
+        }
+      : null,
     created_at: row.created_at,
     updated_at: row.updated_at,
     ended_early_at: row.ended_early_at,
@@ -108,11 +123,18 @@ export async function loadCampaignProducts(
 
 /** Campaign plus its live product, current discount and whether an advertised discount still holds. */
 export async function describeCampaigns(rows: promo_studio_campaigns[]) {
-  const products = await loadCampaignProducts(rows);
+  const [products, rollout] = await Promise.all([
+    loadCampaignProducts(rows),
+    getCampaignDiscountRollout(),
+  ]);
   return rows.map((row) => {
     const product = products.get(String(row.menu_food_id)) ?? null;
-    const discount = product ? currentProductDiscount(product) : null;
+    const allowed = rollout.enabled && rollout.restaurantIds.includes(Number(row.restaurant_id));
+    const discount = product ? campaignBannerDiscount(row, product, allowed) : null;
     return {
+      campaign_discounts_allowed: allowed,
+      discount_problem: campaignDiscountConfigProblem(row, product, allowed),
+      product_discount: product ? currentProductDiscount(product) : null,
       ...serializeCampaign(row),
       product: product ? serializePromoProduct(product, Number(row.restaurant_id)) : null,
       discount,
@@ -176,6 +198,9 @@ export type DraftTextPatch = {
   language?: string;
   duration_days?: number;
   banner_mentions_discount?: boolean;
+  promo_discount_type?: 'percent' | 'amount' | null;
+  promo_discount_value?: number | null;
+  promo_scope?: 'product' | 'restaurant' | null;
 };
 
 export async function createVendorDraftCampaign(params: {
@@ -299,7 +324,8 @@ export async function submitVendorCampaign(params: {
     const products = await loadCampaignProducts([campaign], tx);
     const claimSnapshot = validateCampaignProduct(
       campaign,
-      products.get(String(campaign.menu_food_id)) ?? null
+      products.get(String(campaign.menu_food_id)) ?? null,
+      await isCampaignDiscountAllowed(params.restaurantId)
     );
 
     assertCampaignTransition('draft', 'pending');
@@ -470,15 +496,26 @@ export async function approveAdminCampaign(params: {
       throw new PromoStudioCampaignError('INVALID_STATUS', 'Only pending campaigns can be approved');
     }
 
-    // Checked before the credit is consumed: such a banner would never be shown to customers.
-    // Campaigns submitted before product banners existed (no banner_source) are not affected.
-    if (campaign.banner_source) {
-      const product =
-        (await loadCampaignProducts([campaign], tx)).get(String(campaign.menu_food_id)) ?? null;
+    const allowed = await isCampaignDiscountAllowed(Number(campaign.restaurant_id));
+    const product =
+      (await loadCampaignProducts([campaign], tx)).get(String(campaign.menu_food_id)) ?? null;
+    if (campaign.promo_discount_type) {
+      // Never approve a campaign whose discount customers would not actually get.
+      const problem = campaignDiscountConfigProblem(campaign, product, allowed);
+      if (problem) throw new PromoStudioCampaignError('CONFLICT', problem);
       if (!isPromoProductAvailable(product, Number(campaign.restaurant_id))) {
         throw new PromoStudioCampaignError('CONFLICT', 'The promoted product is no longer available');
       }
-      if (campaignDiscountStatus(campaign, currentProductDiscount(product)) === 'stale') {
+    }
+
+    // Checked before the credit is consumed: such a banner would never be shown to customers.
+    // Campaigns submitted before product banners existed (no banner_source) are not affected.
+    if (campaign.banner_source) {
+      if (!isPromoProductAvailable(product, Number(campaign.restaurant_id))) {
+        throw new PromoStudioCampaignError('CONFLICT', 'The promoted product is no longer available');
+      }
+      const discount = campaignBannerDiscount(campaign, product, allowed);
+      if (campaignDiscountStatus(campaign, discount) === 'stale') {
         throw new PromoStudioCampaignError(
           'CONFLICT',
           'The product discount changed after submission, so the banner is no longer accurate'
@@ -659,6 +696,12 @@ export async function updatePromoStudioSettings(body: Partial<PromoStudioSetting
     entries[PROMO_STUDIO_BUSINESS_SETTING_MAX_ACTIVE_BANNERS] = String(
       Math.max(1, Math.floor(body.maxActiveBanners))
     );
+  }
+  if (body.campaignDiscountsEnabled !== undefined) {
+    entries[CAMPAIGN_DISCOUNTS_ENABLED_KEY] = body.campaignDiscountsEnabled ? '1' : '0';
+  }
+  if (body.campaignDiscountRestaurantIds !== undefined) {
+    entries[CAMPAIGN_DISCOUNTS_RESTAURANTS_KEY] = body.campaignDiscountRestaurantIds.join(',');
   }
   if (Object.keys(entries).length) {
     await upsertBusinessSettings(entries);

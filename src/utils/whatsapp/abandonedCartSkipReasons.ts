@@ -3,6 +3,7 @@ const SKIP_LABELS: Record<string, string> = {
   missing_customer_phone: 'Customer phone missing on profile',
   invalid_phone: 'Phone number invalid (E.164 normalization failed)',
   marketing_opt_out: 'Customer has not opted in to WhatsApp marketing',
+  phone_not_verified: 'Phone number not verified by OTP',
   marketing_opt_out_no_user: 'Marketing message requires a linked customer account',
   content_sid_missing: 'Abandoned-cart Twilio Content SID not configured',
   twilio_credentials_missing: 'Twilio credentials incomplete on server',
@@ -16,6 +17,10 @@ const SKIP_LABELS: Record<string, string> = {
   stale_order_lifecycle: 'Order state changed before send (stale)',
   not_found: 'WhatsApp message row not found',
   create_failed: 'Could not create WhatsApp message row',
+  message_canceled: 'Cancelled before sending (customer opted out or cart no longer abandoned)',
+  cart_no_longer_abandoned: 'Cart no longer abandoned',
+  reminders_disabled: 'Cart reminders are switched off (ABANDONED_CART_REMINDERS_ENABLED)',
+  daily_limit_reached: 'Customer already got a cart reminder in the last 24 hours',
 };
 
 export function formatWhatsappSkipReason(code: string | null | undefined): string | null {

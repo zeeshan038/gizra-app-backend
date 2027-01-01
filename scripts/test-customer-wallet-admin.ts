@@ -31,7 +31,7 @@ async function main() {
     const a = await prisma.admins.create({
       data: { email: `${randomUUID()}@test.local`, password: 'x', role_id: role, f_name: 'Ada' },
     });
-    return { id: Number(a.id), token: jwt.sign({ id: Number(a.id) }, TEST_JWT_SECRET) };
+    return { id: Number(a.id), token: jwt.sign({ id: Number(a.id), role_id: String(role) }, TEST_JWT_SECRET) };
   };
   const admin = await newAdmin(1);
   const staff = await newAdmin(2);

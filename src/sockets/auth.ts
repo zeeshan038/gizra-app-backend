@@ -1,5 +1,6 @@
 import { getJwtSecret } from '../utils/config/jwtSecret';
 import jwt from 'jsonwebtoken';
+import { isAdminTokenPayload } from '../utils/auth/adminToken';
 import prisma from '../config/database';
 import { getDeliveryManFcmTopics } from '../utils/deliveryman/pushTopics';
 import type { SocketActor, SocketJwtPayload } from '../types/sockets/auth';
@@ -18,10 +19,18 @@ async function authenticateVendor(
 
   if (!vendor || vendor.status === false) return null;
 
-  let restaurantId = decoded.restaurant_id ? Number(decoded.restaurant_id) : null;
+  let restaurantId: number | null = null;
+  if (decoded.restaurant_id) {
+    const owned = await prisma.restaurants.findFirst({
+      where: { id: BigInt(decoded.restaurant_id), vendor_id: Number(vendor.id) },
+      select: { id: true },
+    });
+    restaurantId = owned ? Number(owned.id) : null;
+  }
   if (!restaurantId) {
     const restaurant = await prisma.restaurants.findFirst({
       where: { vendor_id: Number(vendor.id) },
+      orderBy: { id: 'asc' },
       select: { id: true },
     });
     restaurantId = restaurant ? Number(restaurant.id) : null;
@@ -46,18 +55,15 @@ export async function authenticateSocketToken(token: string): Promise<SocketActo
 
   const role = decoded.role;
 
-  // Admin JWT includes `role_id`; must exist in `admins` (never trust client role string).
-  if (decoded.role_id != null && String(decoded.role_id).trim() !== '') {
+  // Admin tokens resolve to an admin or nothing, never to another account with the same id.
+  if (isAdminTokenPayload(decoded)) {
     const adminId = Number(subjectId);
-    if (Number.isFinite(adminId) && adminId > 0) {
-      const admin = await prisma.admins.findUnique({
-        where: { id: BigInt(adminId) },
-        select: { id: true },
-      });
-      if (admin) {
-        return { role: 'admin', adminId: Number(admin.id) };
-      }
-    }
+    if (!Number.isFinite(adminId) || adminId <= 0) return null;
+    const admin = await prisma.admins.findUnique({
+      where: { id: BigInt(adminId) },
+      select: { id: true },
+    });
+    return admin ? { role: 'admin', adminId: Number(admin.id) } : null;
   }
 
   if (role === 'vendor') {
@@ -124,7 +130,7 @@ export async function authenticateSocketToken(token: string): Promise<SocketActo
     return { role: 'customer', userId: guestId, isGuest: true };
   }
 
-  if (role === 'customer' || role == null) {
+  if (role === 'customer') {
     const userId = Number(subjectId);
     if (!Number.isFinite(userId)) return null;
     const user = await prisma.users.findUnique({
@@ -134,12 +140,6 @@ export async function authenticateSocketToken(token: string): Promise<SocketActo
     if (user && user.status !== false) {
       return { role: 'customer', userId: Number(user.id), isGuest: false };
     }
-    if (role === 'customer') return null;
-  }
-
-  // Legacy vendor JWTs without a role claim
-  if (role == null) {
-    return authenticateVendor(token, subjectId, decoded);
   }
 
   return null;

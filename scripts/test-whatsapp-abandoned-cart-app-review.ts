@@ -27,6 +27,7 @@ function fail(name: string, detail: string) {
 async function main() {
   process.env.WHATSAPP_ENABLED = '1';
   process.env.WHATSAPP_CART_TWILIO_ENABLED = '1';
+  process.env.ABANDONED_CART_REMINDERS_ENABLED = '1';
   process.env.TWILIO_ACCOUNT_SID = 'ACtest';
   process.env.TWILIO_AUTH_TOKEN = 'test';
   process.env.TWILIO_WHATSAPP_FROM = 'whatsapp:+10000000000';
@@ -64,6 +65,7 @@ async function main() {
       phone: `+97250${String(ts).slice(-7)}`,
       email: `wa_test_${ts}@example.com`,
       password: 'x',
+      phone_verified_number: `+97250${String(ts).slice(-7)}`,
       whatsapp_marketing_opt_in: true,
       whatsapp_marketing_opt_in_at: new Date(),
       whatsapp_marketing_opt_in_source: 'test',

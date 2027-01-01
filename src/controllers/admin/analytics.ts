@@ -5,6 +5,7 @@ import { ANALYTICS_EVENT_NAMES } from '../../utils/analytics/events';
 import {
   abandonedCartMinutes,
   isAbandonedCartEnabled,
+  isAbandonedCartReminderEnabled,
   isWhatsappCartRecoveryEnabled,
 } from '../../utils/analytics/config';
 import { isWhatsappCartTwilioEnabled, isWhatsappMasterEnabled } from '../../utils/whatsapp/config';
@@ -12,6 +13,11 @@ import {
   describeWhatsappTwilioPipelineStatus,
   formatWhatsappSkipReason,
 } from '../../utils/whatsapp/abandonedCartSkipReasons';
+import {
+  describeWhatsappConsent,
+  isPhoneOtpVerified,
+  isValidCustomerPhone,
+} from '../../utils/consumer/whatsappConsent';
 
 function parseDateRange(query: Request['query']): { from: Date; to: Date } {
   const to = query.to ? new Date(String(query.to)) : new Date();
@@ -77,11 +83,13 @@ export const adminAnalyticsFunnel = async (req: Request, res: Response): Promise
           abandoned_cart_minutes: abandonedCartMinutes(),
           // Legacy external bot webhook OR Twilio Content template path
           whatsapp_recovery_enabled:
-            isWhatsappCartTwilioEnabled() || isWhatsappCartRecoveryEnabled(),
+            isAbandonedCartReminderEnabled() &&
+            (isWhatsappCartTwilioEnabled() || isWhatsappCartRecoveryEnabled()),
+          abandoned_cart_reminders_enabled: isAbandonedCartReminderEnabled(),
           whatsapp_twilio_enabled: isWhatsappCartTwilioEnabled(),
           whatsapp_master_enabled: isWhatsappMasterEnabled(),
           whatsapp_recovery_eligibility_note:
-            'Global recovery ON only enables attempts. Each customer still needs a valid phone and WhatsApp marketing opt-in (profile or inbound START).',
+            'Global recovery ON only enables attempts. Each customer still needs an OTP-verified phone and WhatsApp marketing opt-in (app checkbox or inbound START).',
         },
       },
     });
@@ -172,6 +180,19 @@ export const adminAbandonedCartsList = async (req: Request, res: Response): Prom
       waByCartId.set(cid, m);
     }
 
+    const users = await prisma.users.findMany({
+      where: { id: { in: rows.map((r) => BigInt(Number(r.user_id))) } },
+      select: {
+        id: true,
+        phone: true,
+        phone_verified_number: true,
+        whatsapp_marketing_opt_in: true,
+        whatsapp_marketing_opt_in_at: true,
+        whatsapp_marketing_opt_in_source: true,
+      },
+    });
+    const userById = new Map(users.map((u) => [Number(u.id), u]));
+
     return res.status(200).json({
       status: true,
       data: {
@@ -181,6 +202,8 @@ export const adminAbandonedCartsList = async (req: Request, res: Response): Prom
         items: rows.map((r) => {
           const wa = waByCartId.get(Number(r.id));
           const pipeline = describeWhatsappTwilioPipelineStatus(wa?.status);
+          const user = userById.get(Number(r.user_id));
+          const phone = user?.phone?.trim() || null;
           return {
             id: r.id.toString(),
             user_id: String(r.user_id),
@@ -189,6 +212,17 @@ export const adminAbandonedCartsList = async (req: Request, res: Response): Prom
             restaurant_name: r.restaurant_name,
             customer_name: r.customer_name,
             customer_phone: r.customer_phone,
+            customer_current_phone: phone,
+            phone_status: !phone
+              ? 'missing'
+              : !isValidCustomerPhone(phone)
+                ? 'invalid'
+                : user && isPhoneOtpVerified(user)
+                  ? 'verified'
+                  : 'unverified',
+            whatsapp_consent_status: user ? describeWhatsappConsent(user) : null,
+            whatsapp_consent_at: user?.whatsapp_marketing_opt_in_at?.toISOString() ?? null,
+            whatsapp_consent_source: user?.whatsapp_marketing_opt_in_source ?? null,
             cart_total: r.cart_total,
             last_activity_at: r.last_activity_at?.toISOString() ?? null,
             abandoned_at: r.abandoned_at?.toISOString() ?? null,
@@ -200,7 +234,9 @@ export const adminAbandonedCartsList = async (req: Request, res: Response): Prom
             whatsapp_sent_at: r.whatsapp_sent_at?.toISOString() ?? null,
             whatsapp_attempts: r.whatsapp_attempts,
             whatsapp_last_error: r.whatsapp_last_error,
-            whatsapp_skip_reason_label: formatWhatsappSkipReason(r.whatsapp_last_error),
+            whatsapp_skip_reason_label: ['skipped', 'failed'].includes(r.whatsapp_status)
+              ? formatWhatsappSkipReason(r.whatsapp_last_error)
+              : null,
             whatsapp_twilio_message_status: wa?.status ?? null,
             whatsapp_twilio_delivery_label: pipeline?.label ?? null,
             whatsapp_twilio_accepted: pipeline?.accepted_by_twilio ?? false,

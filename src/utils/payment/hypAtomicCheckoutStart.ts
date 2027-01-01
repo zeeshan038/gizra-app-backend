@@ -5,6 +5,7 @@ import type { PlaceOrderInput } from '../../schemas/consumer/Order';
 import { getBusinessSetting } from '../consumer/businessSettings';
 import { createPaymentRequestInTx, type CreatePaymentRequestInput } from './paymentRequestRepository';
 import { saveCheckoutIdempotencyInTx } from './checkoutIdempotency';
+import type { CheckoutPricingSnapshot } from './checkoutPricingSnapshot';
 import { getPaymentPublicBaseUrl } from './hyperPayConfig';
 import { isHypPendingOrderCheckoutEnabled } from './hypPaymentReliabilityConfig';
 
@@ -30,6 +31,7 @@ async function buildCheckoutPaymentInput(params: {
   payer: { name: string; email: string; phone: string };
   checkoutPayload?: Record<string, unknown>;
   pendingOrderId?: string;
+  pricingSnapshot?: CheckoutPricingSnapshot;
 }): Promise<CreatePaymentRequestInput> {
   const [businessName, logoSetting, currencyCode] = await Promise.all([
     getBusinessSetting('business_name'),
@@ -50,6 +52,7 @@ async function buildCheckoutPaymentInput(params: {
       business_logo: logoSetting,
       checkout_flow: usePendingOrder ? 'payment_first_pending_order' : 'payment_first',
       ...(params.checkoutPayload ? { checkout_payload: params.checkoutPayload } : {}),
+      ...(params.pricingSnapshot ? { pricing_snapshot: params.pricingSnapshot } : {}),
     },
     payer_information: {
       name: params.payer.name,
@@ -178,6 +181,10 @@ export async function startAtomicPaymentFirstCheckout(params: {
     dryRun: true,
     fulfillmentHold: false,
   });
+  const { pricingSnapshot } = quoted;
+  if (!pricingSnapshot) {
+    throw new Error('Could not calculate checkout price');
+  }
 
   const paymentResult = await prisma.$transaction(
     async (tx) => {
@@ -190,6 +197,7 @@ export async function startAtomicPaymentFirstCheckout(params: {
         paymentPlatform: params.paymentPlatform,
         payer: params.payer,
         checkoutPayload: params.checkoutPayloadRecord,
+        pricingSnapshot,
       });
       const paymentId = await createPaymentRequestInTx(tx, paymentInput);
       if (params.idempotencyKey) {

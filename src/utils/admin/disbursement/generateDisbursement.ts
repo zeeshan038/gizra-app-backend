@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
 import { getBusinessSetting } from '../../consumer/businessSettings';
+import { lockDriverWallet } from '../../deliveryman/driverWalletLock';
 import { decimalToNumber, roundMoney, toDecimal } from '../../vendor/walletHelpers';
 import { restaurantDisbursementAmount } from '../../vendor/restaurantWithdrawable';
 import {
@@ -184,11 +185,8 @@ export async function generateDeliveryManDisbursement() {
     select: { id: true },
   });
 
-  const details: Array<{
-    delivery_man_id: number;
-    amount: number;
-    payment_method: number;
-  }> = [];
+  // Cheap pre-filter only. Amounts are recalculated under each driver's lock below.
+  const candidates: Array<{ delivery_man_id: number; payment_method: number }> = [];
 
   for (const dm of deliveryMen) {
     const wallet = await prisma.delivery_man_wallets.findFirst({
@@ -196,8 +194,7 @@ export async function generateDeliveryManDisbursement() {
     });
     if (!wallet) continue;
 
-    const amount = deliveryManDisbursementAmount(wallet);
-    if (!(amount > minAmount)) continue;
+    if (!(deliveryManDisbursementAmount(wallet) > minAmount)) continue;
 
     const method = await prisma.disbursement_withdrawal_methods.findFirst({
       where: {
@@ -208,21 +205,40 @@ export async function generateDeliveryManDisbursement() {
     });
     if (!method) continue;
 
-    details.push({
-      delivery_man_id: Number(dm.id),
-      amount,
-      payment_method: Number(method.id),
-    });
+    candidates.push({ delivery_man_id: Number(dm.id), payment_method: Number(method.id) });
   }
 
-  if (!details.length) {
-    return { created: false, msg: 'No eligible delivery men for disbursement', data: null };
-  }
+  const noneEligible = {
+    created: false,
+    msg: 'No eligible delivery men for disbursement',
+    data: null,
+  };
+  if (!candidates.length) return noneEligible;
 
-  const totalAmount = roundMoney(details.reduce((sum, d) => sum + d.amount, 0));
+  // Ascending order, as required by lockDriverWallet when holding several driver locks.
+  candidates.sort((a, b) => a.delivery_man_id - b.delivery_man_id);
+
   const now = new Date();
 
   const result = await prisma.$transaction(async (tx) => {
+    // One generation at a time: a second one then sees the first one's reservations.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('dm:disbursement:generate'))`;
+
+    const details: Array<{
+      delivery_man_id: number;
+      wallet_id: bigint;
+      amount: number;
+      payment_method: number;
+    }> = [];
+    for (const candidate of candidates) {
+      const wallet = await lockDriverWallet(tx, candidate.delivery_man_id);
+      const amount = deliveryManDisbursementAmount(wallet);
+      if (!(amount > minAmount)) continue;
+      details.push({ ...candidate, wallet_id: wallet.id, amount });
+    }
+    if (!details.length) return null;
+
+    const totalAmount = roundMoney(details.reduce((sum, d) => sum + d.amount, 0));
     const id = await nextDisbursementId(tx);
     const title = `Disbursement # ${id}`;
     const batch = await tx.disbursements.create({
@@ -252,12 +268,8 @@ export async function generateDeliveryManDisbursement() {
         },
       });
 
-      const wallet = await tx.delivery_man_wallets.findFirst({
-        where: { delivery_man_id: dec(detail.delivery_man_id) },
-      });
-      if (!wallet) continue;
       await tx.delivery_man_wallets.update({
-        where: { id: wallet.id },
+        where: { id: detail.wallet_id },
         data: {
           pending_withdraw: { increment: toDecimal(detail.amount) },
           updated_at: now,
@@ -272,7 +284,9 @@ export async function generateDeliveryManDisbursement() {
       details_count: details.length,
       status: batch.status,
     };
-  });
+  }, { maxWait: 10_000, timeout: 60_000 });
+
+  if (!result) return noneEligible;
 
   return { created: true, msg: 'Delivery man disbursement generated', data: result };
 }

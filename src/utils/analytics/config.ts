@@ -27,6 +27,21 @@ export function abandonedCartPollMs(): number {
   return envInt('ABANDONED_CART_POLL_MS', 60_000);
 }
 
+/** How long a skipped cart stays eligible once the customer qualifies. Off (0) unless set for rollout. */
+export function abandonedCartRetrySkippedHours(): number {
+  return envInt('ABANDONED_CART_RETRY_SKIPPED_HOURS', 0);
+}
+
+/** Sends cart reminders. Off unless set, whatever the WhatsApp flags say. */
+export function isAbandonedCartReminderEnabled(): boolean {
+  return envFlag('ABANDONED_CART_REMINDERS_ENABLED', false);
+}
+
+/** Most cart reminders one customer can get in any 24 hours. */
+export function abandonedCartDailyLimit(): number {
+  return envInt('ABANDONED_CART_DAILY_LIMIT', 1);
+}
+
 /** WhatsApp bot webhook — off until client provides URL + enables flag. */
 export function isWhatsappCartRecoveryEnabled(): boolean {
   return (

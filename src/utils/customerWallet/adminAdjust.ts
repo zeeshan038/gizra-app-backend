@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import prisma from '../../config/database';
+import { notifyWalletCredit } from '../notifications/walletCreditNotification';
 import { writeAdminWalletLog } from './adminCredit';
 import { WALLET_TX_ADMIN_CREDIT, WALLET_TX_ADMIN_DEBIT, WALLET_TX_PROMO_CREDIT } from './constants';
 import {
@@ -33,10 +34,31 @@ export function assertFutureExpiry(expiresAt: Date | null | undefined): void {
 }
 
 /**
+ * Applies one admin credit or debit, then notifies the customer of a new credit.
+ */
+export async function changeWalletByAdmin(
+  params: AdminWalletChange,
+  ledgerKey: string,
+  bulkCreditId?: string
+) {
+  const result = await applyWalletChange(params, ledgerKey, bulkCreditId);
+  // Outside the transaction: the money is committed whatever happens to the notification.
+  if (params.direction === 'credit' && !result.duplicate) {
+    await notifyWalletCredit({
+      customerId: params.customerId,
+      amount: params.amount,
+      walletTransactionId: result.id,
+      expiresAt: params.expiresAt,
+    });
+  }
+  return result;
+}
+
+/**
  * Applies one admin credit or debit and its audit row in one transaction.
  * The same `ledgerKey` is applied once; reusing it for a different change is a conflict.
  */
-export async function changeWalletByAdmin(
+async function applyWalletChange(
   params: AdminWalletChange,
   ledgerKey: string,
   bulkCreditId?: string

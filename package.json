@@ -62,6 +62,8 @@
     "test:app-version-config": "node ./node_modules/ts-node/dist/bin.js scripts/test-app-version-config.ts",
     "test:app-feedback": "node ./node_modules/ts-node/dist/bin.js scripts/test-app-feedback.ts",
     "test:app-feedback:integration": "node ./node_modules/ts-node/dist/bin.js scripts/test-app-feedback-integration.ts",
+    "test:whatsapp-consent": "node ./node_modules/ts-node/dist/bin.js scripts/test-whatsapp-consent.ts",
+    "test:whatsapp-cart-recovery": "node ./node_modules/ts-node/dist/bin.js scripts/test-whatsapp-cart-recovery.ts",
     "test:whatsapp-abandoned-cart-app-review": "node ./node_modules/ts-node/dist/bin.js scripts/test-whatsapp-abandoned-cart-app-review.ts",
     "test:twilio-app-review-live": "node ./node_modules/ts-node/dist/bin.js scripts/test-twilio-app-review-live.ts",
     "test:delivery-distance-restriction-e2e": "node ./node_modules/ts-node/dist/bin.js scripts/test-delivery-distance-time-restriction-e2e.ts",

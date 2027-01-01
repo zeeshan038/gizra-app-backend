@@ -9,6 +9,7 @@ import {
 } from './legacyFoodVariations';
 import { roundOrderMoney, ORDER_PRICE_TOLERANCE } from './orderLinePricing';
 import { computeVariationExtra } from './variationPricing';
+import { resolveCatalogPricing } from './catalogVariationPricing';
 import { variationsForMobileClient } from './variationsForMobileClient';
 
 /**
@@ -53,26 +54,10 @@ export function computeComboVariationExtra(
   return extra;
 }
 
-function mobileMenuUnitBase(params: {
-  catalogBasePrice: number;
-  productVariationsJson: string | null | undefined;
-  legacyVariations?: unknown[];
-  selectedVariations: unknown[] | null | undefined;
-}): number {
-  const raw = resolveRawVariations(params.productVariationsJson, params.legacyVariations);
-  let basePrice = Number(params.catalogBasePrice) || 0;
-  if (basePrice <= 0 && raw.length) {
-    basePrice = inferListPriceFromRawVariations(0, raw);
-  }
-  const mobileVariations = raw.length ? variationsForMobileClient(basePrice, raw) : [];
-  const extra = computeVariationExtra(
-    JSON.stringify(mobileVariations),
-    params.selectedVariations
-  );
-  return roundOrderMoney(basePrice + extra);
-}
-
-/** Food + selected variations per unit (base + additive option deltas stored in catalog). */
+/**
+ * Food + selected variations per unit, from the catalog only. Uses the same conversion as the
+ * menu API, so the customer is charged what the product screen shows.
+ */
 export function resolveCheckoutServerUnitBase(params: {
   catalogBasePrice: number;
   productVariationsJson: string | null | undefined;
@@ -80,21 +65,44 @@ export function resolveCheckoutServerUnitBase(params: {
   selectedVariations: unknown[] | null | undefined;
   comboSelections?: unknown;
 }): number {
+  const raw = resolveRawVariations(params.productVariationsJson, params.legacyVariations);
   const combo = parseComboSelections(params.comboSelections);
-  if (combo.length) {
-    const raw = resolveRawVariations(params.productVariationsJson, params.legacyVariations);
-    let basePrice = Number(params.catalogBasePrice) || 0;
-    if (basePrice <= 0 && raw.length) {
-      basePrice = inferListPriceFromRawVariations(0, raw);
-    }
-    const mobileVariations = raw.length ? variationsForMobileClient(basePrice, raw) : [];
-    const extra = computeComboVariationExtra(JSON.stringify(mobileVariations), combo);
-    return roundOrderMoney(basePrice + extra);
+  const { basePrice, variations } = resolveCatalogPricing(
+    params.catalogBasePrice,
+    raw,
+    combo.length > 0
+  );
+  const pricedJson = JSON.stringify(variationsForMobileClient(basePrice, variations));
+  const extra = combo.length
+    ? computeComboVariationExtra(pricedJson, combo)
+    : computeVariationExtra(pricedJson, params.selectedVariations ?? []);
+  return roundOrderMoney(Math.max(0, basePrice + extra));
+}
+
+/**
+ * Unit price as calculated before full-price sizes were converted. Only for payments started
+ * before pricing snapshots existed: see `legacyPaidCheckoutPricing.ts`.
+ */
+export function resolveLegacyServerUnitBase(params: {
+  catalogBasePrice: number;
+  productVariationsJson: string | null | undefined;
+  selectedVariations: unknown[] | null | undefined;
+  comboSelections?: unknown;
+}): number {
+  // Unnamed groups were not priced by the server at that time.
+  const raw = resolveRawVariations(params.productVariationsJson).filter((group) =>
+    String((group as { name?: unknown } | null)?.name ?? '').trim()
+  );
+  let basePrice = Number(params.catalogBasePrice) || 0;
+  if (basePrice <= 0 && raw.length) {
+    basePrice = inferListPriceFromRawVariations(0, raw);
   }
-  return mobileMenuUnitBase({
-    ...params,
-    selectedVariations: params.selectedVariations ?? [],
-  });
+  const rawJson = JSON.stringify(variationsForMobileClient(basePrice, raw));
+  const combo = parseComboSelections(params.comboSelections);
+  const extra = combo.length
+    ? computeComboVariationExtra(rawJson, combo)
+    : computeVariationExtra(rawJson, params.selectedVariations ?? []);
+  return roundOrderMoney(basePrice + extra);
 }
 
 /**

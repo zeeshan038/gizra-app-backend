@@ -13,27 +13,21 @@ import {
 } from '../../utils/vendor/walletHelpers';
 import { computeDeliveryManWithdrawableBalance } from '../../utils/deliveryman/walletHelpers';
 import { Prisma } from '@prisma/client';
+import {
+  DRIVER_WALLET_TX_OPTIONS,
+  DuplicateMoneyRequestError,
+  duplicateWindowStart,
+  lockDriverWallet,
+} from '../../utils/deliveryman/driverWalletLock';
 
 async function loadOrCreateDeliveryManWallet(deliveryManId: number) {
   const dmId = toDecimal(deliveryManId);
-  let wallet = await prisma.delivery_man_wallets.findFirst({
+  const wallet = await prisma.delivery_man_wallets.findFirst({
     where: { delivery_man_id: dmId },
   });
-  if (!wallet) {
-    const now = new Date();
-    wallet = await prisma.delivery_man_wallets.create({
-      data: {
-        delivery_man_id: dmId,
-        total_earning: 0,
-        total_withdrawn: 0,
-        pending_withdraw: 0,
-        collected_cash: 0,
-        created_at: now,
-        updated_at: now,
-      },
-    });
-  }
-  return wallet;
+  if (wallet) return wallet;
+  // Create under the driver lock so concurrent first requests cannot make two wallets.
+  return prisma.$transaction((tx) => lockDriverWallet(tx, dmId), DRIVER_WALLET_TX_OPTIONS);
 }
 
 function walletSummaryFromRow(wallet: Awaited<ReturnType<typeof loadOrCreateDeliveryManWallet>>) {
@@ -223,26 +217,33 @@ export const requestDeliveryManWithdraw = async (req: Request, res: Response): P
     }
   }
 
-  const wallet = await loadOrCreateDeliveryManWallet(deliveryManId);
-  const withdrawable = computeDeliveryManWithdrawableBalance({
-    total_earning: decimalToNumber(wallet.total_earning),
-    total_withdrawn: decimalToNumber(wallet.total_withdrawn),
-    pending_withdraw: decimalToNumber(wallet.pending_withdraw),
-    collected_cash: decimalToNumber(wallet.collected_cash),
-  });
-
-  if (withdrawable < amount) {
-    return sendApiError(
-      res,
-      403,
-      `Insufficient balance. Maximum you can withdraw is ${roundMoney(withdrawable)}`
-    );
-  }
-
   const now = new Date();
   let withdrawId: number | null = null;
   try {
-    const created = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
+      // Balance is checked and reserved under the lock, so parallel requests cannot both spend it.
+      const wallet = await lockDriverWallet(tx, deliveryManId);
+
+      const repeat = await tx.withdraw_requests.findFirst({
+        where: {
+          delivery_man_id: toDecimal(deliveryManId),
+          amount,
+          withdrawal_method_id: toDecimal(method.id),
+          approved: 0,
+          created_at: { gte: duplicateWindowStart() },
+        },
+        select: { id: true },
+      });
+      if (repeat) throw new DuplicateMoneyRequestError();
+
+      const withdrawable = computeDeliveryManWithdrawableBalance({
+        total_earning: decimalToNumber(wallet.total_earning),
+        total_withdrawn: decimalToNumber(wallet.total_withdrawn),
+        pending_withdraw: decimalToNumber(wallet.pending_withdraw),
+        collected_cash: decimalToNumber(wallet.collected_cash),
+      });
+      if (withdrawable < amount) return { ok: false as const, withdrawable };
+
       const row = await tx.withdraw_requests.create({
         data: {
           delivery_man_id: toDecimal(deliveryManId),
@@ -258,15 +259,21 @@ export const requestDeliveryManWithdraw = async (req: Request, res: Response): P
       });
       await tx.delivery_man_wallets.update({
         where: { id: wallet.id },
-        data: {
-          pending_withdraw: decimalToNumber(wallet.pending_withdraw) + amount,
-          updated_at: now,
-        },
+        data: { pending_withdraw: { increment: amount }, updated_at: now },
       });
-      return row;
-    });
-    withdrawId = Number(created.id);
+      return { ok: true as const, id: row.id };
+    }, DRIVER_WALLET_TX_OPTIONS);
+
+    if (!result.ok) {
+      return sendApiError(
+        res,
+        403,
+        `Insufficient balance. Maximum you can withdraw is ${roundMoney(result.withdrawable)}`
+      );
+    }
+    withdrawId = Number(result.id);
   } catch (e) {
+    if (e instanceof DuplicateMoneyRequestError) return sendApiError(res, e.statusCode, e.message);
     console.error(e);
     return sendApiError(res, 500, 'Withdraw request failed');
   }
@@ -305,19 +312,25 @@ export const cancelDeliveryManWithdraw = async (req: Request, res: Response): Pr
   }
 
   const amount = decimalToNumber(wr.amount);
-  const wallet = await loadOrCreateDeliveryManWallet(deliveryManId);
 
   try {
-    await prisma.$transaction([
-      prisma.delivery_man_wallets.update({
+    const removed = await prisma.$transaction(async (tx) => {
+      const wallet = await lockDriverWallet(tx, deliveryManId);
+      // Delete only if still pending: release the reservation once, and never after approval.
+      const deleted = await tx.withdraw_requests.deleteMany({
+        where: { id: BigInt(id), delivery_man_id: toDecimal(deliveryManId), approved: 0 },
+      });
+      if (deleted.count !== 1) return false;
+      await tx.delivery_man_wallets.update({
         where: { id: wallet.id },
         data: {
           pending_withdraw: Math.max(0, decimalToNumber(wallet.pending_withdraw) - amount),
           updated_at: new Date(),
         },
-      }),
-      prisma.withdraw_requests.delete({ where: { id: BigInt(id) } }),
-    ]);
+      });
+      return true;
+    }, DRIVER_WALLET_TX_OPTIONS);
+    if (!removed) return sendApiError(res, 400, 'Only pending withdraw requests can be canceled');
   } catch (e) {
     console.error(e);
     return sendApiError(res, 500, 'Failed to cancel withdraw request');

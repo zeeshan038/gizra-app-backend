@@ -1,5 +1,11 @@
 import type { carts } from '@prisma/client';
 import prisma from '../../config/database';
+import { effectiveDiscount, loadCampaignDiscounts } from '../pricing/promoDiscount';
+import { mergeCartLineVariations, resolveCheckoutServerUnitBase } from './checkoutFoodUnitPrice';
+import {
+  loadLegacyVariationsByFoodIds,
+  parseStoredVariationsJson,
+} from './legacyFoodVariations';
 import { publicFoodMediaUrl } from '../mediaStorage';
 import { attachSellingTimeToCartRows } from './cartFoodSellingTime';
 import { batchCartLineAddonUnitTotals } from './cartAddonTotals';
@@ -101,7 +107,72 @@ export async function formatConsumerCartLines(rows: ParsedCartRow[]) {
     };
   });
 
-  return attachSellingTimeToCartRows(base);
+  return attachSellingTimeToCartRows(await attachCartLinePricing(base));
+}
+
+/**
+ * What checkout would charge for each food line today. `price` (the value the app stored) is left
+ * untouched for older apps.
+ */
+async function attachCartLinePricing<T extends ParsedCartRow>(rows: T[]) {
+  const foodRows = rows.filter((r) => String(r.item_type).toLowerCase() === 'food');
+  const ids = [...new Set(foodRows.map((r) => Number(r.item_id)).filter((id) => id > 0))];
+  if (!ids.length) return rows;
+  const foods = await prisma.food.findMany({
+    where: { id: { in: ids.map((id) => BigInt(id)) } },
+    select: {
+      id: true,
+      restaurant_id: true,
+      price: true,
+      discount: true,
+      discount_type: true,
+      variations: true,
+    },
+  });
+  const [legacy, campaigns, addons] = await Promise.all([
+    loadLegacyVariationsByFoodIds(
+      foods.filter((f) => !parseStoredVariationsJson(f.variations).length).map((f) => Number(f.id))
+    ),
+    loadCampaignDiscounts(foods.map((f) => f.restaurant_id)),
+    prisma.add_ons.findMany({
+      where: {
+        id: { in: [...new Set(foodRows.flatMap((r) => r.add_on_ids))].map((id) => BigInt(id)) },
+        status: true,
+      },
+      select: { id: true, price: true },
+    }),
+  ]);
+  const foodById = new Map(foods.map((f) => [Number(f.id), f]));
+  const addonPrice = new Map(addons.map((a) => [Number(a.id), Number(a.price)]));
+  const money = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+  return rows.map((row) => {
+    const food = foodById.get(Number(row.item_id));
+    if (!food || String(row.item_type).toLowerCase() !== 'food') return row;
+    const unit = resolveCheckoutServerUnitBase({
+      catalogBasePrice: Number(food.price),
+      productVariationsJson: food.variations,
+      legacyVariations: legacy.get(Number(food.id)),
+      selectedVariations: mergeCartLineVariations(row),
+      comboSelections: row.combo_selections,
+    });
+    // Same quantity rule as checkout.
+    const addonsPerUnit = row.add_on_ids.reduce((sum, id, i) => {
+      const qty = Math.floor(Number(row.add_on_qtys[i] ?? 1));
+      return sum + (qty > 0 ? (addonPrice.get(id) ?? 0) * qty : 0);
+    }, 0);
+    const discount = effectiveDiscount(food, unit, campaigns);
+    return {
+      ...row,
+      original_unit_price: unit,
+      unit_discount: discount.amount,
+      discounted_unit_price: money(unit - discount.amount),
+      discount_source: discount.source,
+      promo_campaign_id: discount.campaignId,
+      original_line_total: money((unit + addonsPerUnit) * row.quantity),
+      discounted_line_total: money((unit - discount.amount + addonsPerUnit) * row.quantity),
+    };
+  });
 }
 
 export async function formatConsumerCartLine(row: ParsedCartRow) {

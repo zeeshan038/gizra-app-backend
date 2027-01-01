@@ -1,9 +1,13 @@
 import { food as FoodRow, promo_studio_campaigns } from '@prisma/client';
-import { productDiscountAmount } from '../../controllers/consumer/placeOrderLogic';
+import {
+  effectiveDiscount,
+  productDiscountAmount,
+  type CampaignDiscount,
+} from '../pricing/promoDiscount';
 import { publicFoodMediaUrl } from '../mediaStorage';
 import { PromoStudioCampaignError } from './errors';
 
-/** Read-only view of `food.discount`; checkout remains the only place that applies it. */
+/** A product discount as shown next to a banner; checkout is what applies it. */
 export type PromoProductDiscount = {
   type: 'percent' | 'amount';
   value: number;
@@ -60,6 +64,81 @@ export function serializePromoProduct(product: PromoProductRow, restaurantId: nu
     price: Number(product.price),
     is_available: isPromoProductAvailable(product, restaurantId),
   };
+}
+
+type CampaignDiscountConfig = Pick<
+  promo_studio_campaigns,
+  | 'id'
+  | 'restaurant_id'
+  | 'menu_food_id'
+  | 'promo_scope'
+  | 'promo_discount_type'
+  | 'promo_discount_value'
+>;
+
+export function campaignOwnDiscount(campaign: CampaignDiscountConfig): CampaignDiscount | null {
+  if (!campaign.promo_discount_type) return null;
+  return {
+    campaignId: Number(campaign.id),
+    restaurantId: Number(campaign.restaurant_id),
+    scope: campaign.promo_scope === 'restaurant' ? 'restaurant' : 'product',
+    foodId: campaign.menu_food_id != null ? Number(campaign.menu_food_id) : null,
+    type: campaign.promo_discount_type === 'percent' ? 'percent' : 'amount',
+    value: Number(campaign.promo_discount_value),
+  };
+}
+
+/** The winning discount on a product, given the campaign discounts that cover it. */
+export function discountOnProduct(
+  product: PromoProductRow,
+  campaigns: CampaignDiscount[]
+): PromoProductDiscount | null {
+  const price = Number(product.price) || 0;
+  const best = effectiveDiscount(product, price, campaigns);
+  if (best.source !== 'campaign') return currentProductDiscount(product);
+  return {
+    type: best.type === 'percent' ? 'percent' : 'amount',
+    value: best.value,
+    original_price: price,
+    discounted_price: Math.max(0, Math.round((price - best.amount) * 100) / 100),
+  };
+}
+
+/** The discount a campaign's banner is allowed to advertise. */
+export function campaignBannerDiscount(
+  campaign: CampaignDiscountConfig,
+  product: PromoProductRow,
+  campaignDiscountsAllowed: boolean
+): PromoProductDiscount | null {
+  const own = campaignDiscountsAllowed ? campaignOwnDiscount(campaign) : null;
+  if (!own) return currentProductDiscount(product);
+  // "20% off everything" describes the campaign, even if this product has a bigger one of its own.
+  if (own.scope === 'restaurant') {
+    return discountOnProduct({ ...product, discount: 0 as never }, [own]);
+  }
+  return discountOnProduct(product, [own]);
+}
+
+/** Why the configured campaign discount cannot be applied, or null. */
+export function campaignDiscountConfigProblem(
+  campaign: CampaignDiscountConfig,
+  product: PromoProductRow | null,
+  campaignDiscountsAllowed: boolean
+): string | null {
+  const own = campaignOwnDiscount(campaign);
+  if (!own) return null;
+  if (!campaignDiscountsAllowed) return 'Campaign discounts are not enabled for this restaurant';
+  if (!(own.value > 0)) return 'Enter a discount value above 0';
+  if (own.type === 'percent' && own.value >= 100) return 'A percentage discount must be below 100';
+  if (own.scope === 'restaurant' && own.type !== 'percent') {
+    return 'A restaurant-wide discount must be a percentage';
+  }
+  if (own.scope === 'product' && own.type === 'amount' && product) {
+    if (own.value >= Number(product.price)) {
+      return 'A fixed discount must be lower than the product price';
+    }
+  }
+  return null;
 }
 
 export type DiscountClaim = {
@@ -209,13 +288,16 @@ export function campaignProductProblem(
 /** Submission gate, run before any credit is reserved. Returns the discount snapshot to store. */
 export function validateCampaignProduct(
   campaign: promo_studio_campaigns,
-  product: PromoProductRow | null
+  product: PromoProductRow | null,
+  campaignDiscountsAllowed = false
 ): Pick<promo_studio_campaigns, 'claimed_discount_type'> & { claimed_discount_value: number | null } {
   const productProblem = campaignProductProblem(campaign, product);
   if (productProblem || !product) {
     throw new PromoStudioCampaignError('INVALID_INPUT', productProblem ?? 'Product not found');
   }
-  const discount = currentProductDiscount(product);
+  const configProblem = campaignDiscountConfigProblem(campaign, product, campaignDiscountsAllowed);
+  if (configProblem) throw new PromoStudioCampaignError('INVALID_INPUT', configProblem);
+  const discount = campaignBannerDiscount(campaign, product, campaignDiscountsAllowed);
   const claim = campaignDiscountClaim(campaign, discount);
   const problem = discountClaimProblem(claim, discount);
   if (problem) throw new PromoStudioCampaignError('INVALID_INPUT', problem);

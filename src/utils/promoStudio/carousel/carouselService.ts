@@ -12,10 +12,12 @@ import { resolveBannerLanguage, PromoBannerLanguage, sponsoredLabel } from '../b
 import { loadCampaignProducts } from '../campaignService';
 import {
   PromoProductDiscount,
+  campaignBannerDiscount,
   campaignDiscountStatus,
-  currentProductDiscount,
+  discountOnProduct,
   isPromoProductAvailable,
 } from '../productDiscount';
+import { getCampaignDiscountRollout, loadCampaignDiscounts } from '../../pricing/promoDiscount';
 import { createCarouselSessionToken, shuffleArray } from './carouselSession';
 import { isRestaurantDeliverableToCustomer } from './deliveryEligibility';
 
@@ -64,6 +66,9 @@ type CampaignRow = {
   banner_source: string | null;
   claimed_discount_type: string | null;
   claimed_discount_value: Prisma.Decimal | null;
+  promo_scope: string | null;
+  promo_discount_type: string | null;
+  promo_discount_value: Prisma.Decimal | null;
 };
 
 async function filterDeliverableRestaurantIds(params: {
@@ -138,6 +143,9 @@ export async function buildConsumerPromoStudioCarousel(params: {
       banner_source: true,
       claimed_discount_type: true,
       claimed_discount_value: true,
+      promo_scope: true,
+      promo_discount_type: true,
+      promo_discount_value: true,
     },
   });
 
@@ -189,14 +197,24 @@ export async function buildConsumerPromoStudioCarousel(params: {
     const product = products.get(String(c.menu_food_id));
     return isPromoProductAvailable(product, Number(c.restaurant_id)) ? product : null;
   };
+  const campaignDiscounts = await loadCampaignDiscounts(restaurantIds);
+  const rollout = await getCampaignDiscountRollout();
+  // What checkout would give on the advertised product right now.
   const discountFor = (c: CampaignRow) => {
     const product = productFor(c);
-    return product ? currentProductDiscount(product) : null;
+    return product ? discountOnProduct(product, campaignDiscounts) : null;
+  };
+  // What this campaign itself backs, used to decide whether its banner is still true.
+  const bannerDiscountFor = (c: CampaignRow) => {
+    const product = productFor(c);
+    if (!product) return null;
+    const allowed = rollout.enabled && rollout.restaurantIds.includes(Number(c.restaurant_id));
+    return campaignBannerDiscount(c, product, allowed);
   };
   const eligibleCampaigns = liveCampaigns.filter((c) => {
     if (!openRestaurantIds.has(Number(c.restaurant_id))) return false;
     if (!c.banner_source) return true; // campaign predates product banners
-    return productFor(c) !== null && campaignDiscountStatus(c, discountFor(c)) !== 'stale';
+    return productFor(c) !== null && campaignDiscountStatus(c, bannerDiscountFor(c)) !== 'stale';
   });
 
   if (!eligibleCampaigns.length) {
@@ -219,6 +237,7 @@ export async function buildConsumerPromoStudioCarousel(params: {
     const bannerPath = c.banner_image?.trim() ?? '';
     const product = productFor(c);
     const language = resolveBannerLanguage(c.language, c.headline);
+    const discount = discountFor(c);
     return {
       campaign_id: Number(c.id),
       restaurant_id: Number(c.restaurant_id),
@@ -233,8 +252,12 @@ export async function buildConsumerPromoStudioCarousel(params: {
       supporting_text: c.supporting_text,
       footer_text: c.footer_text,
       language,
-      discount: discountFor(c),
-      discount_in_banner: c.claimed_discount_type != null,
+      discount,
+      discount_in_banner:
+        c.claimed_discount_type != null &&
+        (discount == null ||
+          (discount.type === c.claimed_discount_type &&
+            discount.value === Number(c.claimed_discount_value))),
     };
   });
 

@@ -21,6 +21,10 @@ export const vendorPromoStudioDraftPatchSchema = Joi.object({
   headline: Joi.string().trim().min(1).max(PROMO_HEADLINE_MAX).optional(),
   duration_days: Joi.number().integer().min(1).max(365).optional(),
   banner_mentions_discount: Joi.boolean().optional(),
+  /** null removes the campaign discount. */
+  promo_discount_type: Joi.string().valid('percent', 'amount').allow(null).optional(),
+  promo_discount_value: Joi.number().greater(0).max(100000).precision(2).allow(null).optional(),
+  promo_scope: Joi.string().valid('product', 'restaurant').allow(null).optional(),
   ...bannerTextFields,
 }).min(1);
 

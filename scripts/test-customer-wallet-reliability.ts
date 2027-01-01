@@ -72,7 +72,7 @@ async function main() {
     const a = await prisma.admins.create({
       data: { email: `${uniq()}@test.local`, password: 'x', role_id: role },
     });
-    return { id: Number(a.id), token: jwt.sign({ id: Number(a.id) }, TEST_JWT_SECRET) };
+    return { id: Number(a.id), token: jwt.sign({ id: Number(a.id), role_id: String(role) }, TEST_JWT_SECRET) };
   };
   const user = async (id: number) => {
     const u = await prisma.users.findUniqueOrThrow({ where: { id: BigInt(id) } });

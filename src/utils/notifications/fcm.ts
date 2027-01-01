@@ -23,6 +23,9 @@ export type FcmPushData = {
   display_order_number?: string;
   order_source?: string;
   is_manual_dispatch?: string;
+  /** Wallet credit: ledger row id and amount in ₪. */
+  wallet_transaction_id?: string;
+  amount?: string;
 };
 
 export type FcmSendOptions = {
@@ -76,6 +79,8 @@ function buildStringData(data: FcmPushData): Record<string, string> {
     display_order_number: data.display_order_number,
     order_source: data.order_source,
     is_manual_dispatch: data.is_manual_dispatch,
+    wallet_transaction_id: data.wallet_transaction_id,
+    amount: data.amount,
     event_id: data.event_id != null ? String(data.event_id) : undefined,
     sound: 'notification.wav',
   };
@@ -215,6 +220,9 @@ function legacyDataPayload(data: FcmPushData): Record<string, string> {
   if (data.restaurant_id != null && data.restaurant_id !== '') {
     base.restaurant_id = String(data.restaurant_id);
   }
+  if (data.wallet_transaction_id) base.wallet_transaction_id = data.wallet_transaction_id;
+  if (data.amount) base.amount = data.amount;
+  if (data.event_id) base.event_id = data.event_id;
   if (data.gizra_order_id) base.gizra_order_id = data.gizra_order_id;
   if (data.restaurant_order_ref) base.restaurant_order_ref = data.restaurant_order_ref;
   if (data.display_order_number) base.display_order_number = data.display_order_number;

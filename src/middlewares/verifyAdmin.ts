@@ -1,6 +1,7 @@
 import { getJwtSecret } from "../utils/config/jwtSecret";
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import { isAdminTokenPayload } from "../utils/auth/adminToken";
 import prisma from "../config/database";
 
 export const verifyAdmin = async (req: Request, res: Response, next: NextFunction): Promise<any> => {
@@ -17,6 +18,13 @@ export const verifyAdmin = async (req: Request, res: Response, next: NextFunctio
         token,
         getJwtSecret()
       );
+
+      if (!isAdminTokenPayload(decoded)) {
+        return res.status(401).json({
+          status: false,
+          msg: "Not authorized, token failed"
+        });
+      }
 
       const adminId = decoded.id || decoded._id;
       

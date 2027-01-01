@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import type { Prisma } from '@prisma/client';
 import prisma from '../../config/database';
+import { notifyWalletCredit } from '../notifications/walletCreditNotification';
 import { createWalletTransaction } from '../consumer/walletTransactions';
 import { ledgerIdempotencyKey } from './constants';
 import { lockCustomerWalletUser, toMilli } from './customerWalletService';
@@ -53,7 +54,7 @@ export async function creditWalletByAdmin(params: {
   const clientKey = params.idempotencyKey?.trim() || null;
   const amountMilli = toMilli(params.amount);
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     // Serializes credits for this customer, so the duplicate checks below are reliable.
     await lockCustomerWalletUser(tx, params.customerId);
 
@@ -127,4 +128,13 @@ export async function creditWalletByAdmin(params: {
     });
     return { id: row.id, transactionId: row.transaction_id, duplicate: false };
   });
+
+  if (!result.duplicate) {
+    await notifyWalletCredit({
+      customerId: params.customerId,
+      amount: params.amount,
+      walletTransactionId: result.id,
+    });
+  }
+  return result;
 }

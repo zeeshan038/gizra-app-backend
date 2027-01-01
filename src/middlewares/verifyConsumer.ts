@@ -80,6 +80,14 @@ export const verifyConsumer = async (req: Request, res: Response, next: NextFunc
       return next();
     }
 
+    // Account ids overlap between tables: only a customer login may act as a customer.
+    if (decoded.role !== "customer") {
+      return res.status(401).json({
+        status: false,
+        msg: "Not authorized, token failed"
+      });
+    }
+
     const userId = toBigIntId(decoded.id ?? decoded._id);
     if (!userId) {
       return res.status(401).json({
@@ -112,7 +120,7 @@ export const verifyConsumer = async (req: Request, res: Response, next: NextFunc
       ...user,
       id: user.id.toString(),
       isGuest: false,
-      role: decoded.role || "customer",
+      role: "customer",
     };
 
     return next();
@@ -156,12 +164,13 @@ export const optionalVerifyConsumer = async (
       next();
       return;
     }
-    const userId = toBigIntId(decoded.id ?? decoded._id);
+    const userId =
+      decoded.role === "customer" ? toBigIntId(decoded.id ?? decoded._id) : null;
     if (userId) {
       req.user = {
         id: userId.toString(),
         isGuest: false,
-        role: decoded.role || "customer",
+        role: "customer",
       };
     }
   } catch {

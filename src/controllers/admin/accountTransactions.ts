@@ -11,6 +11,7 @@ import {
   listCollectCashTransactions,
   searchCollectCashAccounts,
 } from '../../utils/admin/transactions/collectCash';
+import { DuplicateMoneyRequestError } from '../../utils/deliveryman/driverWalletLock';
 
 /**
  * @Route GET /api/admin/transactions/collect-cash
@@ -78,6 +79,6 @@ export const createAdminCollectCash = async (req: Request, res: Response): Promi
     return res.status(201).json({ status: true, msg: 'Cash collected successfully', data });
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : 'Collect cash failed';
-    return res.status(400).json({ status: false, msg });
+    return res.status(e instanceof DuplicateMoneyRequestError ? e.statusCode : 400).json({ status: false, msg });
   }
 };

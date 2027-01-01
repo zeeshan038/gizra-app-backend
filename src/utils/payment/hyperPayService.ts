@@ -1,4 +1,9 @@
-import { getHyperPayConfig, HYP_CHECKOUT_COIN, HYP_SUCCESS_CCODES } from './hyperPayConfig';
+import {
+  getHyperPayConfig,
+  HYP_CHECKOUT_COIN,
+  HYP_SUCCESS_CCODES,
+  HYP_UNKNOWN_ISRAELI_ID,
+} from './hyperPayConfig';
 import { hyperPayLog } from './hyperPayLogger';
 import type { PaymentRequestRow } from './paymentRequestRepository';
 
@@ -33,7 +38,7 @@ export async function hyperPayCreateSignedCheckoutUrl(payment: PaymentRequestRow
     Amount: String(payment.payment_amount),
     ClientName: firstName,
     ClientLName: lastName,
-    UserId: payment.payer_id ?? 'guest',
+    UserId: HYP_UNKNOWN_ISRAELI_ID,
     email: String(payer.email ?? 'test@test.com'),
     phone: String(payer.phone ?? '9999999999'),
     Coin: HYP_CHECKOUT_COIN,

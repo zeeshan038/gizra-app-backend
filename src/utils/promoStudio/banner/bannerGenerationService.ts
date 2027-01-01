@@ -1,3 +1,4 @@
+import { isCampaignDiscountAllowed } from '../../pricing/promoDiscount';
 import { Prisma, promo_studio_campaigns } from '@prisma/client';
 import sharp from 'sharp';
 import prisma from '../../../config/database';
@@ -20,6 +21,7 @@ import {
   PROMO_PRODUCT_SELECT,
   campaignDiscountClaim,
   campaignProductProblem,
+  campaignDiscountConfigProblem,
   currentProductDiscount,
   discountClaimProblem,
   isPromoProductAvailable,
@@ -341,6 +343,45 @@ async function loadBannerAssets(
   return { dish, logo, restaurantName: restaurant.name, cloudflareId };
 }
 
+/** Keeps the three discount columns consistent and rejects a discount that could not apply. */
+async function normalizeDiscountPatch(
+  current: promo_studio_campaigns,
+  patch: DraftTextPatch
+): Promise<DraftTextPatch> {
+  const keys = ['promo_discount_type', 'promo_discount_value', 'promo_scope'] as const;
+  if (keys.every((key) => patch[key] === undefined)) return patch;
+
+  const type =
+    patch.promo_discount_type !== undefined
+      ? patch.promo_discount_type
+      : current.promo_discount_type;
+  if (!type) {
+    return { ...patch, promo_discount_type: null, promo_discount_value: null, promo_scope: null };
+  }
+  const value = patch.promo_discount_value ?? Number(current.promo_discount_value ?? 0);
+  const scope = patch.promo_scope ?? current.promo_scope ?? 'product';
+  const merged = {
+    ...current,
+    promo_discount_type: type,
+    promo_discount_value: new Prisma.Decimal(value),
+    promo_scope: scope,
+  };
+  const product =
+    (await loadCampaignProducts([merged])).get(String(merged.menu_food_id)) ?? null;
+  const problem = campaignDiscountConfigProblem(
+    merged,
+    product,
+    await isCampaignDiscountAllowed(Number(current.restaurant_id))
+  );
+  if (problem) throw new PromoStudioBannerError('INVALID_INPUT', problem);
+  return {
+    ...patch,
+    promo_discount_type: type as 'percent' | 'amount',
+    promo_discount_value: value,
+    promo_scope: scope as 'product' | 'restaurant',
+  };
+}
+
 /**
  * Saves text/duration edits. If an AI banner exists its text is redrawn first and both are saved
  * together, so the stored text and the image can never disagree. No AI call is made.
@@ -351,7 +392,8 @@ export async function updateDraftCampaignText(params: {
   patch: DraftTextPatch;
 }) {
   const current = await getOwnedDraftCampaign(params.restaurantId, params.campaignId);
-  const next = { ...current, ...params.patch } as promo_studio_campaigns;
+  const patch = await normalizeDiscountPatch(current, params.patch);
+  const next = { ...current, ...patch } as promo_studio_campaigns;
   const textChanged = bannerTextKey(next) !== bannerTextKey(current);
   const languageChanged = (next.language ?? null) !== (current.language ?? null);
 
@@ -378,7 +420,7 @@ export async function updateDraftCampaignText(params: {
       throw new PromoStudioBannerError('CONFLICT', 'The campaign changed meanwhile; please try again');
     }
     return {
-      ...params.patch,
+      ...patch,
       ...(bannerPath !== undefined ? { banner_image: bannerPath } : {}),
     };
   });
@@ -406,6 +448,7 @@ export async function getDraftBannerPreview(restaurantId: number, campaignId: nu
   if (productProblem) problems.push(productProblem);
   const discountProblem = discountClaimProblem(campaignDiscountClaim(row, campaign.discount), campaign.discount);
   if (!productProblem && discountProblem) problems.push(discountProblem);
+  if (!productProblem && campaign.discount_problem) problems.push(campaign.discount_problem);
   if (!campaign.banner_image?.trim()) problems.push('Generate or upload a banner');
 
   return {
