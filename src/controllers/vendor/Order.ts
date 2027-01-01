@@ -724,7 +724,7 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
     if (status === 'handover') updateData.handover = now;
     if (status === 'picked_up') updateData.picked_up = now;
     if (status === 'delivered') {
-      updateData.delivered = now;
+      if (order.delivered == null) updateData.delivered = now;
       updateData.payment_status = 'paid';
     }
     if (status === 'canceled') {
@@ -732,6 +732,9 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
       updateData.canceled_by = 'restaurant';
       if (cancellation_reason) updateData.cancellation_reason = cancellation_reason;
     }
+
+    // Re-marking a delivered order must not count the delivery twice.
+    const firstDelivery = order.delivered == null;
 
     const updated = await prisma.$transaction(async (tx) => {
       await lockOrderForStatusChange(tx, order, status);
@@ -755,7 +758,7 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
 
       if (status === 'canceled') await refundCanceledOrderToWallet(tx, row);
 
-      if (status === 'delivered') {
+      if (status === 'delivered' && firstDelivery) {
         const { creditWeeklyDeliveryIfEligible } = await import(
           '../../utils/deliveryman/weeklyTarget/credits'
         );
@@ -766,7 +769,7 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
         await creditMonthlyDeliveryIfEligible(tx, row);
       }
 
-      if (status === 'delivered') {
+      if (status === 'delivered' && firstDelivery) {
         await tx.restaurants.update({
           where: { id: BigInt(Number(row.restaurant_id)) },
           data: { order_count: { increment: 1 }, updated_at: now },
@@ -802,7 +805,8 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
     if (e instanceof OrderSettlementError) {
       return res.status(400).json({ status: false, msg: e.message });
     }
-    return res.status(500).json({ status: false, msg: e.message });
+    console.error('[vendor] order status update failed', orderId, e);
+    return res.status(500).json({ status: false, msg: 'Could not update the order status. Please refresh and try again.' });
   }
 };
 

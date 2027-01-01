@@ -78,7 +78,7 @@ No new mobile APIs. Server omits soft-deleted and ended campaigns from `GET /api
 ## Tests (dev DB port **5434**)
 
 ```bash
-export DATABASE_URL='postgresql://postgres:mysecretpassword@127.0.0.1:5434/gizra_db?schema=public'
+export DATABASE_URL='postgresql://postgres:YOUR_LOCAL_DB_PASSWORD@127.0.0.1:5434/gizra_db?schema=public'
 npm run test:promo-studio-campaign-management:integration
 npm run test:promo-studio-campaigns:integration
 ```

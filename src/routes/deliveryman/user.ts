@@ -29,6 +29,7 @@ import {
   postWeeklyTargetExplanation,
 } from '../../controllers/deliveryman/weeklyTarget';
 import { getMonthlyLeaderboard } from '../../controllers/deliveryman/monthlyLeaderboard';
+import { getDriverGoalRewards, getDriverGoals } from '../../controllers/deliveryman/goals';
 import {
   getWeeklyHighlights,
   postWeeklyHighlightAck,
@@ -51,6 +52,8 @@ router.get('/home', getHome);
 router.get('/weekly-target', getWeeklyTarget);
 router.post('/weekly-target/explanation', postWeeklyTargetExplanation);
 router.get('/leaderboard/monthly', getMonthlyLeaderboard);
+router.get('/goals', getDriverGoals);
+router.get('/goals/rewards', getDriverGoalRewards);
 router.get('/highlights/weekly', getWeeklyHighlights);
 router.post('/highlights/weekly/:id/acknowledge', postWeeklyHighlightAck);
 router.get('/earnings', getEarnings);

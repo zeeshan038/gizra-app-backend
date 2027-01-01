@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
+import { DRIVER_WALLET_TX_OPTIONS, lockDriverWallet } from '../../deliveryman/driverWalletLock';
 import {
   notifyDeliveryManOfWithdrawDecision
 } from '../../notifications/sendWithdrawNotifications';
@@ -194,56 +195,50 @@ export async function updateDeliveryManWithdrawStatus(
     return { ok: false, msg: 'Invalid withdraw request', status: 400 };
   }
 
-  const wallet = await prisma.delivery_man_wallets.findFirst({
+  const existingWallet = await prisma.delivery_man_wallets.findFirst({
     where: { delivery_man_id: deliveryManId },
+    select: { id: true },
   });
-  if (!wallet) return { ok: false, msg: 'Delivery man wallet not found', status: 404 };
-
-  const te = Number(wallet.total_earning);
-  const tw = Number(wallet.total_withdrawn);
-  const pw = Number(wallet.pending_withdraw);
-  if (te < tw + pw) {
-    return { ok: false, msg: 'Balance mismatched — total earning is too low', status: 400 };
-  }
+  if (!existingWallet) return { ok: false, msg: 'Delivery man wallet not found', status: 404 };
 
   const noteValue = note?.trim() ? note.trim() : null;
   const now = new Date();
 
   try {
-    await prisma.$transaction(async (tx) => {
-      const w = await tx.delivery_man_wallets.findFirst({
-        where: { delivery_man_id: deliveryManId },
-      });
-      if (!w) throw new Error('Wallet missing');
+    const failure = await prisma.$transaction(async (tx) => {
+      const w = await lockDriverWallet(tx, deliveryManId);
 
-      if (approved === 1) {
-        await tx.delivery_man_wallets.update({
-          where: { id: w.id },
-          data: {
-            total_withdrawn: new Prisma.Decimal(Number(w.total_withdrawn) + amount),
-            pending_withdraw: new Prisma.Decimal(Math.max(0, Number(w.pending_withdraw) - amount)),
-            updated_at: now,
-          },
-        });
-      } else {
-        await tx.delivery_man_wallets.update({
-          where: { id: w.id },
-          data: {
-            pending_withdraw: new Prisma.Decimal(Math.max(0, Number(w.pending_withdraw) - amount)),
-            updated_at: now,
-          },
-        });
+      if (Number(w.total_earning) < Number(w.total_withdrawn) + Number(w.pending_withdraw)) {
+        return { msg: 'Balance mismatched — total earning is too low', status: 400 };
       }
 
-      await tx.$executeRaw`
+      // Claim the request first: only one decision can move it out of pending.
+      const claimed = await tx.$executeRaw`
         UPDATE withdraw_requests
         SET approved = ${approved}::smallint,
             transaction_note = ${noteValue},
             admin_id = ${adminId != null ? adminId : null},
             updated_at = ${now}
         WHERE id = ${id}
+          AND approved::int = 0
       `;
-    });
+      if (claimed !== 1) {
+        return { msg: 'Only pending withdraw requests can be updated', status: 400 };
+      }
+
+      await tx.delivery_man_wallets.update({
+        where: { id: w.id },
+        data: {
+          ...(approved === 1
+            ? { total_withdrawn: new Prisma.Decimal(Number(w.total_withdrawn) + amount) }
+            : {}),
+          pending_withdraw: new Prisma.Decimal(Math.max(0, Number(w.pending_withdraw) - amount)),
+          updated_at: now,
+        },
+      });
+      return null;
+    }, DRIVER_WALLET_TX_OPTIONS);
+    if (failure) return { ok: false, ...failure };
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : 'Status update failed';
     return { ok: false, msg, status: 500 };

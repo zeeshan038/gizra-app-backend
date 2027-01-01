@@ -4,6 +4,7 @@ import {
   abandonedCartPollMs,
   abandonedCartRetrySkippedHours,
   isAbandonedCartEnabled,
+  isAbandonedCartReminderEnabled,
   isWhatsappCartRecoveryEnabled,
 } from './config';
 import { deliverWhatsappCartRecovery } from './whatsappRecovery';
@@ -26,6 +27,7 @@ const RETRYABLE_SKIP_REASONS = [
  * At most one reminder per customer, and only for their newest, still non-empty cart.
  */
 export async function retryNowEligibleCarts(): Promise<void> {
+  if (!isAbandonedCartReminderEnabled()) return;
   if (!isWhatsappCartTwilioEnabled() && !isWhatsappCartRecoveryEnabled()) return;
   const hours = abandonedCartRetrySkippedHours();
   if (!hours) return;
@@ -93,9 +95,9 @@ export async function processAbandonedCarts(limit = 50): Promise<number> {
 
   let processed = 0;
   for (const row of due) {
-    processed += 1;
-    await prisma.abandoned_cart_sessions.update({
-      where: { id: row.id },
+    // Claim only if still active and idle: the customer may have ordered or changed the cart
+    const claim = await prisma.abandoned_cart_sessions.updateMany({
+      where: { id: row.id, status: 'active', last_activity_at: { lte: cutoff } },
       data: {
         status: 'abandoned',
         abandoned_at: now,
@@ -103,6 +105,8 @@ export async function processAbandonedCarts(limit = 50): Promise<number> {
         whatsapp_status: 'pending',
       },
     });
+    if (!claim.count) continue;
+    processed += 1;
     await deliverWhatsappCartRecovery(row.id);
   }
 

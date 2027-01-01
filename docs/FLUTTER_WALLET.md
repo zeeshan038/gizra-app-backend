@@ -14,7 +14,7 @@ Contracts were checked against the backend code on 2026-12-26. The generated cli
 | 6 | [Card top-up](#6-card-top-up) | 15 | [Implementation checklist](#15-implementation-checklist) |
 | 7 | [Apple Pay and Google Pay top-up](#7-apple-pay-and-google-pay-top-up) | 16 | [Test scenarios](#16-test-scenarios) |
 | 8 | [Payment status polling](#8-payment-status-polling) | 17 | [Backend regression test](#17-backend-regression-test) |
-| 9 | [Wallet checkout](#9-wallet-checkout) | | |
+| 9 | [Wallet checkout](#9-wallet-checkout) | 18 | [Wallet credit notifications](#18-wallet-credit-notifications) |
 
 ---
 
@@ -118,6 +118,7 @@ Authorization: Bearer <token>
 **Refresh it:**
 
 - when the wallet or checkout screen opens, on pull-to-refresh, and when the app returns to the foreground
+- when a `wallet_credit` notification is received or tapped ([section 18](#18-wallet-credit-notifications))
 - after a top-up, gift code, wallet order, cancellation or loyalty transfer
 - when an order changes to `canceled`
 
@@ -1117,3 +1118,96 @@ npm run test:customer-wallet-gift-native
 ```
 
 They run only against a local database whose name contains `test`, use a fake HYP server and block all other network access. To prepare an empty PostgreSQL database, set `DATABASE_URL`, run `npx prisma db push --skip-generate`, then apply `prisma/migrations/*hyp*/migration.sql` and `20261207210000_whatsapp_incoming_order_notify/migration.sql` with `psql`.
+
+---
+
+## 18. Wallet credit notifications
+
+Sent when Gizra adds money to a customer's wallet, whether for one customer or as part of a bulk
+credit. Debits, top-ups, refunds and gift codes do not send this notification.
+
+### Setup
+
+- Register the FCM token after login and whenever it changes:
+  `PUT /consumer/update-firebase-token` with `{ "cm_firebase_token": "..." }`.
+- The text follows the customer's `current_language_key`. Send it when the app language changes:
+  `PUT /consumer/update-profile` with `{ "current_language_key": "he" }` (`en`, `he` or `ar`).
+  Missing or unknown values get English.
+
+### Push payload
+
+FCM `notification` (`title`, `body`) is already in the customer's language; show it as it is.
+All `data` values are strings:
+
+```json
+{
+  "type": "wallet_credit",
+  "title": "Wallet credited",
+  "description": "₪50.00 was added to your wallet. Valid until 31/01/2027.",
+  "body": "₪50.00 was added to your wallet. Valid until 31/01/2027.",
+  "wallet_transaction_id": "101",
+  "amount": "50.00",
+  "event_id": "wallet_credit:101",
+  "body_loc_key": "wallet_credit",
+  "sound": "notification.wav"
+}
+```
+
+| Field | Notes |
+|---|---|
+| `type` | Route on this value |
+| `wallet_transaction_id` | Equals `id` of the row in `GET /consumer/wallet/transactions` |
+| `amount` | ₪, two decimals. For display only; never add it to the balance |
+| `event_id` | Unique per credit. Ignore one already handled |
+
+The second sentence appears only for promotional credit with an expiry date. The admin's reason is
+never sent. Android channel `stackfood`, sound `notification.wav`.
+
+| Language | Title | Body |
+|---|---|---|
+| `en` | Wallet credited | ₪50.00 was added to your wallet. |
+| `he` | הארנק שלך זוכה | ₪50.00 נוספו לארנק שלך. |
+| `ar` | تمت إضافة رصيد إلى محفظتك | تمت إضافة ₪50.00 إلى محفظتك. |
+
+The push is skipped when the customer turned notifications off or has no token. The inbox entry is
+saved either way. Delivery is not guaranteed and a failed push is not retried, so the refresh rules
+in section 3 still apply.
+
+### Inbox
+
+`GET /consumer/notifications?limit=10&offset=1` (15 days by default). The entry has
+`"source": "user_notification"` and `data` is a **JSON string** holding `type`, `title`,
+`description`, `wallet_transaction_id`, `amount` and `event_id`. Decode it before routing. The text
+stays in the language used when it was sent.
+
+### Behaviour by app state
+
+| State | Do |
+|---|---|
+| Foreground | Show an in-app notice. Refresh balance and history if the wallet or checkout is open, and mark the cached balance stale otherwise |
+| Background, tapped | Open the wallet screen and refresh |
+| Closed, tapped | Finish start-up and login, then open the wallet screen and refresh |
+| Inbox item tapped | Open the wallet screen and refresh |
+
+- Refresh means both `GET /consumer/info` and page 1 of `GET /consumer/wallet/transactions`.
+- If the user is a guest or logged out, go to login first.
+- If `customer_wallet_status` is not `1`, do not open the wallet screen; open the inbox instead.
+- A notification can arrive after another account has logged in on the device. Always show the
+  figures returned by the API for the signed-in user.
+
+### Transaction history
+
+- Show the new row at the top, with `+₪credit` and the label for its type:
+  `add_fund_by_admin` (permanent) or `promotional_credit` (can expire).
+- These types appear only when `type` is omitted, so open history with the "All" filter.
+- Highlight the row whose `id` equals `wallet_transaction_id`. If it is not on page 1, show the
+  list normally.
+- For these rows do not show `reference`, which is internal.
+
+### Checklist
+
+- [ ] Token registered and language kept up to date
+- [ ] `wallet_credit` handled in foreground, background and closed states, and from the inbox
+- [ ] Balance and history refreshed; amount never added locally
+- [ ] Repeated `event_id` ignored
+- [ ] Hebrew and Arabic shown right to left

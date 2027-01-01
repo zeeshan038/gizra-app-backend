@@ -7,6 +7,7 @@ import {
   createDeliveryManPayment,
   listDeliveryManPayments,
 } from '../../utils/admin/transactions/deliveryManPayments';
+import { DuplicateMoneyRequestError } from '../../utils/deliveryman/driverWalletLock';
 
 /**
  * @Route GET /api/admin/transactions/delivery-man-payments
@@ -44,7 +45,12 @@ export const createAdminDeliveryManPayment = async (req: Request, res: Response)
     });
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : 'Payment failed';
-    const status = msg.includes('Insufficient') || msg.includes('not found') ? 400 : 500;
+    const status =
+      e instanceof DuplicateMoneyRequestError
+        ? e.statusCode
+        : msg.includes('Insufficient') || msg.includes('not found')
+          ? 400
+          : 500;
     return res.status(status).json({ status: false, msg });
   }
 };

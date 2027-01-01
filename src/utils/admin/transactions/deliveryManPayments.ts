@@ -1,5 +1,11 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
+import {
+  DRIVER_WALLET_TX_OPTIONS,
+  DuplicateMoneyRequestError,
+  duplicateWindowStart,
+  lockDriverWallet,
+} from '../../deliveryman/driverWalletLock';
 import { decimalToNumber, roundMoney, toDecimal } from '../../vendor/walletHelpers';
 
 async function deliveryManIdsMatchingSearch(search?: string): Promise<number[] | undefined> {
@@ -99,27 +105,28 @@ export async function createDeliveryManPayment(input: {
   });
   if (!dm) throw new Error('Delivery man not found');
 
-  let wallet = await prisma.delivery_man_wallets.findFirst({
-    where: { delivery_man_id: input.delivery_man_id },
-  });
-  if (!wallet) {
-    const now = new Date();
-    wallet = await prisma.delivery_man_wallets.create({
-      data: {
-        delivery_man_id: input.delivery_man_id,
-        created_at: now,
-        updated_at: now,
-      },
-    });
-  }
-
-  const payable = deliveryManPayableBalance(wallet);
-  if (roundMoney(amount) > payable) {
-    throw new Error(`Insufficient balance. Maximum payable is ${payable}`);
-  }
-
   const now = new Date();
   const created = await prisma.$transaction(async (tx) => {
+    // Payable balance is checked and consumed under the lock.
+    const w = await lockDriverWallet(tx, input.delivery_man_id);
+
+    const repeat = await tx.provide_d_m_earnings.findFirst({
+      where: {
+        delivery_man_id: toDecimal(input.delivery_man_id),
+        amount,
+        method,
+        ref,
+        created_at: { gte: duplicateWindowStart() },
+      },
+      select: { id: true },
+    });
+    if (repeat) throw new DuplicateMoneyRequestError();
+
+    const payable = deliveryManPayableBalance(w);
+    if (amount > payable) {
+      throw new Error(`Insufficient balance. Maximum payable is ${payable}`);
+    }
+
     const row = await tx.provide_d_m_earnings.create({
       data: {
         delivery_man_id: toDecimal(input.delivery_man_id),
@@ -131,21 +138,13 @@ export async function createDeliveryManPayment(input: {
       },
     });
 
-    const w = await tx.delivery_man_wallets.findFirst({
-      where: { delivery_man_id: input.delivery_man_id },
-    });
-    if (!w) throw new Error('Wallet missing');
-
     await tx.delivery_man_wallets.update({
       where: { id: w.id },
-      data: {
-        total_withdrawn: new Prisma.Decimal(decimalToNumber(w.total_withdrawn) + amount),
-        updated_at: now,
-      },
+      data: { total_withdrawn: { increment: amount }, updated_at: now },
     });
 
     return row;
-  });
+  }, DRIVER_WALLET_TX_OPTIONS);
 
   return {
     id: Number(created.id),

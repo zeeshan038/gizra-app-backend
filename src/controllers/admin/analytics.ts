@@ -5,6 +5,7 @@ import { ANALYTICS_EVENT_NAMES } from '../../utils/analytics/events';
 import {
   abandonedCartMinutes,
   isAbandonedCartEnabled,
+  isAbandonedCartReminderEnabled,
   isWhatsappCartRecoveryEnabled,
 } from '../../utils/analytics/config';
 import { isWhatsappCartTwilioEnabled, isWhatsappMasterEnabled } from '../../utils/whatsapp/config';
@@ -82,7 +83,9 @@ export const adminAnalyticsFunnel = async (req: Request, res: Response): Promise
           abandoned_cart_minutes: abandonedCartMinutes(),
           // Legacy external bot webhook OR Twilio Content template path
           whatsapp_recovery_enabled:
-            isWhatsappCartTwilioEnabled() || isWhatsappCartRecoveryEnabled(),
+            isAbandonedCartReminderEnabled() &&
+            (isWhatsappCartTwilioEnabled() || isWhatsappCartRecoveryEnabled()),
+          abandoned_cart_reminders_enabled: isAbandonedCartReminderEnabled(),
           whatsapp_twilio_enabled: isWhatsappCartTwilioEnabled(),
           whatsapp_master_enabled: isWhatsappMasterEnabled(),
           whatsapp_recovery_eligibility_note:

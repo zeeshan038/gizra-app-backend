@@ -13,6 +13,8 @@ Object.assign(process.env, {
   WHATSAPP_ENABLED: '1',
   WHATSAPP_CART_TWILIO_ENABLED: '1',
   ABANDONED_CART_ENABLED: '1',
+  ABANDONED_CART_REMINDERS_ENABLED: '1',
+  ABANDONED_CART_DAILY_LIMIT: '1',
   ABANDONED_CART_RETRY_SKIPPED_HOURS: '24',
   WHATSAPP_OTP_ENABLED: '1',
   TWILIO_CONTENT_SID_LOGIN_OTP_HE: 'HXotp',
@@ -296,6 +298,36 @@ async function phoneAndTransactionalChecks() {
   assert.equal(sends.length, before + 1);
   assert.ok(race.every((r) => !r.skipped));
   console.log('ok - OTP and transactional sends unaffected by claiming');
+
+  // A second cart the same day is not reminded
+  const y = await customer(true);
+  await cart(y, 2);
+  before = sends.length;
+  await processAbandonedCarts();
+  const second = await cart(y);
+  await processAbandonedCarts();
+  assert.equal(sends.length, before + 1);
+  assert.equal((await get(second)).whatsapp_last_error, 'daily_limit_reached');
+  console.log('ok - daily reminder limit');
+
+  // An order placed without marking the cart recovered still stops the reminder
+  const z = await customer(true);
+  const zCart = await cart(z);
+  await prisma.carts.deleteMany({ where: { user_id: z } });
+  before = sends.length;
+  await processAbandonedCarts();
+  assert.equal((await get(zCart)).status, 'cancelled');
+  assert.equal(sends.length, before);
+  console.log('ok - emptied cart is not reminded');
+
+  // Off unless switched on
+  delete process.env.ABANDONED_CART_REMINDERS_ENABLED;
+  const q = await customer(true);
+  const qCart = await cart(q);
+  await processAbandonedCarts();
+  assert.equal((await get(qCart)).whatsapp_last_error, 'reminders_disabled');
+  assert.equal(sends.length, before);
+  console.log('ok - reminders disabled by default');
 }
 
 async function cleanup() {

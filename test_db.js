@@ -1,6 +1,17 @@
 const { Client } = require('pg');
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  console.error('Set DATABASE_URL before running this script.');
+  process.exit(1);
+}
+// Same server, maintenance database
+const adminUrl = () => {
+  const url = new URL(databaseUrl);
+  url.pathname = '/postgres';
+  return url.toString();
+};
 const client = new Client({
-  connectionString: 'postgresql://postgres:mysecretpassword@167.233.245.44:5434/gizra_db?schema=public'
+  connectionString: databaseUrl
 });
 
 async function fixDb() {
@@ -13,7 +24,7 @@ async function fixDb() {
     if (error.code === '3D000') {
       console.log('Database gizra_db does not exist. Creating it...');
       const adminClient = new Client({
-        connectionString: 'postgresql://postgres:mysecretpassword@167.233.245.44:5434/postgres?schema=public'
+        connectionString: adminUrl()
       });
       await adminClient.connect();
       await adminClient.query('CREATE DATABASE gizra_db;');

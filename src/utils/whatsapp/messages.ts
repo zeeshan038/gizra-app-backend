@@ -1,4 +1,5 @@
 import prisma from '../../config/database';
+import { isAbandonedCartReminderEnabled } from '../analytics/config';
 import { sendTwilioContentTemplate } from './client';
 import {
   isWhatsappMasterEnabled,
@@ -212,6 +213,8 @@ export async function sendQueuedWhatsappMessage(
   let cancelReason: string | null = null;
   if (marketing && row.user_id != null && !(await hasWhatsappMarketingOptIn(Number(row.user_id)))) {
     cancelReason = 'marketing_opt_out';
+  } else if (row.message_type === 'abandoned_cart' && !isAbandonedCartReminderEnabled()) {
+    cancelReason = 'reminders_disabled';
   } else if (row.message_type === 'abandoned_cart' && row.abandoned_cart_id != null) {
     const cart = await prisma.abandoned_cart_sessions.findUnique({
       where: { id: BigInt(Number(row.abandoned_cart_id)) },

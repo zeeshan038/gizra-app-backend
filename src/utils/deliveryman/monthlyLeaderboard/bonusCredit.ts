@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
 import { BONUS_GRANT_STATUS, MONTHLY_BONUS_WALLET_TYPE } from './constants';
+import { DRIVER_WALLET_TX_OPTIONS, lockDriverWallet } from '../driverWalletLock';
 
 async function advisoryLockGrant(tx: Prisma.TransactionClient, grantId: bigint): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dm:monthly:grant:${grantId.toString()}`}))`;
@@ -97,23 +98,12 @@ export async function creditApprovedMonthlyBonusGrant(
 
       const reference = grant.idempotency_key;
 
-      let wallet = await tx.delivery_man_wallets.findFirst({
-        where: { delivery_man_id: dmId },
-      });
-      if (!wallet) {
-        const now = new Date();
-        wallet = await tx.delivery_man_wallets.create({
-          data: {
-            delivery_man_id: dmId,
-            created_at: now,
-            updated_at: now,
-          },
-        });
-      }
-
-      const prevTotal = Number(wallet.total_earning);
-      const newBalance = prevTotal + amount;
+      const wallet = await lockDriverWallet(tx, dmId);
       const now = new Date();
+      const updatedWallet = await tx.delivery_man_wallets.update({
+        where: { id: wallet.id },
+        data: { total_earning: { increment: amount }, updated_at: now },
+      });
 
       const wt = await tx.wallet_transactions.create({
         data: {
@@ -123,16 +113,11 @@ export async function creditApprovedMonthlyBonusGrant(
           admin_bonus: amount,
           credit: amount,
           debit: 0,
-          balance: newBalance,
+          balance: updatedWallet.total_earning,
           delivery_man_id: dmId,
           created_at: now,
           updated_at: now,
         },
-      });
-
-      await tx.delivery_man_wallets.update({
-        where: { id: wallet.id },
-        data: { total_earning: newBalance, updated_at: now },
       });
 
       await tx.expenses.create({
@@ -157,7 +142,7 @@ export async function creditApprovedMonthlyBonusGrant(
       });
 
       return { ok: true, wallet_transaction_id: Number(wt.id) };
-    });
+    }, DRIVER_WALLET_TX_OPTIONS);
   } catch (e) {
     console.error('[creditApprovedMonthlyBonusGrant]', e);
     return { ok: false, msg: 'Wallet credit failed' };

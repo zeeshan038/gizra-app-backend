@@ -24,3 +24,15 @@ coverage/
 
 scripts/.whatsapp-e2e-runs/
 credentials/sandbox-pos/
+
+# Database backups, scratch files and keys
+*.dump
+*.sql.gz
+tmp/
+*.pem
+*.key
+*.p12
+*.p8
+
+# Personal tool settings
+.claude/settings.local.json

@@ -165,16 +165,19 @@ export async function touchAbandonedCartSession(params: {
       abandoned_at: null,
     };
 
+    // The worker may claim the session meanwhile; an abandoned one must not be rewritten
+    let updated = 0;
     if (existing) {
       const deeplink = buildCheckoutDeeplink({
         restaurantId: snapshot.restaurant_id,
         sessionId: existing.id.toString(),
       });
-      await prisma.abandoned_cart_sessions.update({
-        where: { id: existing.id },
+      ({ count: updated } = await prisma.abandoned_cart_sessions.updateMany({
+        where: { id: existing.id, status: 'active' },
         data: { ...baseData, deeplink },
-      });
-    } else {
+      }));
+    }
+    if (!updated) {
       const created = await prisma.abandoned_cart_sessions.create({
         data: {
           user_id: userDecimal,

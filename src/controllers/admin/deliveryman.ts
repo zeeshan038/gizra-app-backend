@@ -13,7 +13,11 @@ import {
   adminReviewStatusSchema,
   adminUpdateDeliveryManSchema,
 } from '../../schemas/admin/DeliveryMan';
-import { dmWalletTransaction } from '../../utils/admin/deliverymen/dmWalletTransaction';
+import { creditDriverWalletInTx, dmWalletTransaction } from '../../utils/admin/deliverymen/dmWalletTransaction';
+import {
+  DRIVER_WALLET_TX_OPTIONS,
+  DuplicateMoneyRequestError,
+} from '../../utils/deliveryman/driverWalletLock';
 import { createAdminDeliveryMan } from '../../utils/admin/deliverymen/createAdminDeliveryMan';
 import { getAdminDeliveryManDetail } from '../../utils/admin/deliverymen/getAdminDeliveryManDetail';
 import { updateAdminDeliveryMan } from '../../utils/admin/deliverymen/updateAdminDeliveryMan';
@@ -548,10 +552,13 @@ export const denyAdminIncentive = async (req: Request, res: Response): Promise<a
     if (!row || row.status !== 'pending') {
       return res.status(400).json({ status: false, msg: 'Incentive is not pending' });
     }
-    await prisma.incentive_logs.update({
-      where: { id: BigInt(id) },
+    const denied = await prisma.incentive_logs.updateMany({
+      where: { id: BigInt(id), status: 'pending' },
       data: { status: 'denied', updated_at: new Date() },
     });
+    if (denied.count !== 1) {
+      return res.status(400).json({ status: false, msg: 'Incentive is not pending' });
+    }
     return res.status(200).json({ status: true, msg: 'Incentive denied' });
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : 'Update failed';
@@ -574,14 +581,19 @@ export const approveAllAdminIncentives = async (req: Request, res: Response): Pr
     });
     for (const row of rows) {
       const amount = Number(row.incentive);
-      const ok = await dmWalletTransaction(Number(row.delivery_man_id), amount, null, 'incentive');
-      if (!ok) {
+      if (!Number.isFinite(amount) || amount <= 0) {
         return res.status(500).json({ status: false, msg: 'Failed to create wallet transaction' });
       }
-      await prisma.incentive_logs.update({
-        where: { id: row.id },
-        data: { status: 'approved', updated_at: new Date() },
-      });
+      // Claim and credit in one transaction: only the request that moves the row out of
+      // `pending` pays it, and a failed credit leaves it pending.
+      await prisma.$transaction(async (tx) => {
+        const claimed = await tx.incentive_logs.updateMany({
+          where: { id: row.id, status: 'pending' },
+          data: { status: 'approved', updated_at: new Date() },
+        });
+        if (claimed.count !== 1) return;
+        await creditDriverWalletInTx(tx, Number(row.delivery_man_id), amount, null, 'incentive');
+      }, DRIVER_WALLET_TX_OPTIONS);
     }
     return res.status(200).json({ status: true, msg: 'Incentives approved' });
   } catch (e: unknown) {
@@ -619,7 +631,7 @@ export const listAdminDeliveryManBonus = async (req: Request, res: Response): Pr
     }
 
     const where = {
-      transaction_type: { in: ['dm_admin_bonus', 'dm_monthly_leaderboard_bonus'] },
+      transaction_type: { in: ['dm_admin_bonus', 'dm_monthly_leaderboard_bonus', 'dm_goal_reward'] },
       ...(or.length ? { OR: or } : {}),
     };
 
@@ -694,6 +706,9 @@ export const addAdminDeliveryManBonus = async (req: Request, res: Response): Pro
     }
     return res.status(200).json({ status: true, msg: 'Bonus added successfully' });
   } catch (e: unknown) {
+    if (e instanceof DuplicateMoneyRequestError) {
+      return res.status(e.statusCode).json({ status: false, msg: e.message });
+    }
     const msg = e instanceof Error ? e.message : 'Bonus failed';
     return res.status(500).json({ status: false, msg });
   }

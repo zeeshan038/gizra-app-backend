@@ -1,4 +1,5 @@
 import prisma from '../../config/database';
+import { markAbandonedCartRecovered } from '../analytics/abandonedCart';
 import type { PlaceOrderInput } from '../../schemas/consumer/Order';
 import {
   clearCartAfterOrder,
@@ -100,6 +101,7 @@ export async function completePaidCheckoutSnapshot(params: {
   if (txResult.postCommitCart) {
     await clearCartAfterOrder(txResult.postCommitCart);
   }
+  await markAbandonedCartRecovered({ userId, isGuest: false, orderId: txResult.orderId });
 
   return { orderId: txResult.orderId, created: txResult.created };
 }

@@ -19,6 +19,7 @@ import { startScheduleOrderReminderWorker } from './utils/notifications/schedule
 import { startScheduledDriverPoolBroadcastWorker } from './utils/deliveryman/driverPoolBroadcastWorker';
 import { startDmWeeklyTargetWorker } from './utils/deliveryman/weeklyTarget/closeWorker';
 import { startDmMonthlyLeaderboardWorker } from './utils/deliveryman/monthlyLeaderboard/finalizeWorker';
+import { startDmGoalsWorker } from './utils/deliveryman/goals/worker';
 import { startPaymentReconciliationWorker } from './utils/payment/paymentReconciliationWorker';
 import { startPosAckEscalationWorker } from './utils/pos/escalation/posAckEscalationWorker';
 import { startPromoStudioExpiryWorker } from './utils/promoStudio/expiryWorker';
@@ -171,6 +172,7 @@ connectDB()
     startScheduledDriverPoolBroadcastWorker();
     startDmWeeklyTargetWorker();
     startDmMonthlyLeaderboardWorker();
+    startDmGoalsWorker();
     startPaymentReconciliationWorker();
     startPosAckEscalationWorker();
     startPromoStudioExpiryWorker();

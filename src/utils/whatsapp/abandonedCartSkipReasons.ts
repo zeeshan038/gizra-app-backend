@@ -19,6 +19,8 @@ const SKIP_LABELS: Record<string, string> = {
   create_failed: 'Could not create WhatsApp message row',
   message_canceled: 'Cancelled before sending (customer opted out or cart no longer abandoned)',
   cart_no_longer_abandoned: 'Cart no longer abandoned',
+  reminders_disabled: 'Cart reminders are switched off (ABANDONED_CART_REMINDERS_ENABLED)',
+  daily_limit_reached: 'Customer already got a cart reminder in the last 24 hours',
 };
 
 export function formatWhatsappSkipReason(code: string | null | undefined): string | null {

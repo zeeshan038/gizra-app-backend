@@ -12,10 +12,6 @@ import { incrementWeeklyPerformanceCount } from './performance';
 
 type Tx = Prisma.TransactionClient;
 
-function isUniqueViolation(e: unknown): boolean {
-  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
-}
-
 /**
  * Credit one delivery toward the Israel week of `delivered` timestamp.
  * Idempotent per order (global unique on order_id).
@@ -56,18 +52,29 @@ export async function creditWeeklyDeliveryIfEligible(
   const dmId = dm.id;
   const deliveredAt = order.delivered;
 
-  try {
-    await tx.dm_weekly_delivery_credits.create({
-      data: {
+  // ON CONFLICT DO NOTHING: catching a unique violation would leave the Postgres
+  // transaction aborted (25P02) and roll back the whole delivery.
+  const inserted = await tx.dm_weekly_delivery_credits.createMany({
+    data: [
+      {
         order_id: order.id,
         delivery_man_id: dmId,
         period_id: period.id,
         delivered_at: deliveredAt,
       },
+    ],
+    skipDuplicates: true,
+  });
+  if (inserted.count === 0) {
+    const existing = await tx.dm_weekly_delivery_credits.findUnique({
+      where: { order_id: order.id },
+      select: { id: true },
     });
-  } catch (e) {
-    if (isUniqueViolation(e)) return { credited: false };
-    throw e;
+    // Only "this order is already credited" is expected. Any other conflict must surface.
+    if (!existing) {
+      throw new Error(`[dm-weekly] credit insert conflicted for order ${order.id} but none exists`);
+    }
+    return { credited: false };
   }
 
   await incrementWeeklyPerformanceCount(

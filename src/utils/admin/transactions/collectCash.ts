@@ -1,6 +1,12 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../../config/database';
 import {
+  DRIVER_WALLET_TX_OPTIONS,
+  DuplicateMoneyRequestError,
+  duplicateWindowStart,
+  lockDriverWallet,
+} from '../../deliveryman/driverWalletLock';
+import {
   computeRestaurantWalletBalance,
   computeWithdrawableEarning,
   decimalToNumber,
@@ -214,18 +220,20 @@ export async function collectCash(input: CollectCashInput) {
       const dm = await tx.delivery_men.findUnique({ where: { id: BigInt(dmId) }, select: { id: true } });
       if (!dm) throw new Error('Delivery man not found');
       fromId = dmId;
-      let wallet = await tx.delivery_man_wallets.findFirst({
-        where: { delivery_man_id: dec(dmId) },
+      const wallet = await lockDriverWallet(tx, dmId);
+      const repeat = await tx.account_transactions.findFirst({
+        where: {
+          from_type: 'deliveryman',
+          from_id: dec(dmId),
+          type: 'collected',
+          amount: toDecimal(amount),
+          method: input.method,
+          ref: input.ref ?? null,
+          created_at: { gte: duplicateWindowStart() },
+        },
+        select: { id: true },
       });
-      if (!wallet) {
-        wallet = await tx.delivery_man_wallets.create({
-          data: {
-            delivery_man_id: dec(dmId),
-            created_at: new Date(),
-            updated_at: new Date(),
-          },
-        });
-      }
+      if (repeat) throw new DuplicateMoneyRequestError();
       currentBalance = decimalToNumber(wallet.collected_cash);
       if (currentBalance < amount) throw new Error('Insufficient balance');
       await tx.delivery_man_wallets.update({
@@ -273,7 +281,7 @@ export async function collectCash(input: CollectCashInput) {
       ref: input.ref ?? null,
       current_balance: currentBalance,
     };
-  });
+  }, DRIVER_WALLET_TX_OPTIONS);
 }
 
 export async function listCollectCashTransactions(params: {

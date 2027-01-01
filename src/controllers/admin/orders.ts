@@ -223,7 +223,8 @@ export const updateAdminOrderStatusHandler = async (
     if (e instanceof OrderStatusConflictError) {
       return res.status(e.statusCode).json({ status: false, msg: e.message });
     }
-    return res.status(500).json({ status: false, msg: e.message });
+    console.error('[admin] order status update failed', orderId, e);
+    return res.status(500).json({ status: false, msg: 'Could not update the order status. Please refresh and try again.' });
   }
 };
 

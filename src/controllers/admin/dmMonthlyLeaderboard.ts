@@ -10,7 +10,7 @@ import {
 } from '../../utils/admin/deliverymen/monthlyLeaderboardAdmin';
 
 function adminId(req: Request): number {
-  return Number((req as any).admin?.id);
+  return Number(req.user?.id);
 }
 
 export const getAdminDmMonthlyZoneRewards = async (req: Request, res: Response): Promise<any> => {
