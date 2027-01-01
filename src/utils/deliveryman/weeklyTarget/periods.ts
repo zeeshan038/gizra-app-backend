@@ -23,9 +23,10 @@ export async function ensureWeeklyPeriodForInstant(
   }
 
   const now = new Date();
-  try {
-    return await client.dm_weekly_periods.create({
-      data: {
+  // Another delivery may create the week first; skipDuplicates keeps the transaction usable.
+  await client.dm_weekly_periods.createMany({
+    data: [
+      {
         week_key: bounds.weekKey,
         week_starts_at: bounds.weekStartsAt,
         week_ends_at: bounds.weekEndsAt,
@@ -33,15 +34,12 @@ export async function ensureWeeklyPeriodForInstant(
         created_at: now,
         updated_at: now,
       },
-    });
-  } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-      return client.dm_weekly_periods.findUniqueOrThrow({
-        where: { week_key: bounds.weekKey },
-      });
-    }
-    throw e;
-  }
+    ],
+    skipDuplicates: true,
+  });
+  return client.dm_weekly_periods.findUniqueOrThrow({
+    where: { week_key: bounds.weekKey },
+  });
 }
 
 export async function getCurrentWeeklyPeriod() {

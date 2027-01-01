@@ -35,7 +35,7 @@ export async function updateAdminOrderStatus(
     updateData.picked_up = now;
   }
   if (status === 'delivered') {
-    updateData.delivered = now;
+    if (order.delivered == null) updateData.delivered = now;
     updateData.payment_status = 'paid';
   }
   if (status === 'canceled') {
@@ -46,17 +46,22 @@ export async function updateAdminOrderStatus(
 
   const prevDmId = order.delivery_man_id != null ? Number(order.delivery_man_id) : null;
 
+  // Re-marking a delivered order must not count the delivery twice.
+  const firstDelivery = order.delivered == null;
+
   const updatedOrder = await prisma.$transaction(async (tx) => {
     await lockOrderForStatusChange(tx, order, status);
     if (status === 'delivered') {
       await createOrderTransactionIfNeeded(tx, BigInt(orderId));
-      await tx.restaurants.update({
-        where: { id: BigInt(Number(order.restaurant_id)) },
-        data: { order_count: { increment: 1 }, updated_at: now },
-      });
-      // Credit referrer before bumping customer order_count (first-order check).
-      await creditReferrerOnFirstDeliveredOrder(tx, order);
-      await incrementCustomerOrderCountOnDeliver(tx, order.user_id, order.is_guest);
+      if (firstDelivery) {
+        await tx.restaurants.update({
+          where: { id: BigInt(Number(order.restaurant_id)) },
+          data: { order_count: { increment: 1 }, updated_at: now },
+        });
+        // Credit referrer before bumping customer order_count (first-order check).
+        await creditReferrerOnFirstDeliveredOrder(tx, order);
+        await incrementCustomerOrderCountOnDeliver(tx, order.user_id, order.is_guest);
+      }
     }
 
     const updated = await tx.orders.update({
@@ -66,7 +71,7 @@ export async function updateAdminOrderStatus(
 
     if (status === 'canceled') await refundCanceledOrderToWallet(tx, updated);
 
-    if (status === 'delivered') {
+    if (status === 'delivered' && firstDelivery) {
       const { creditWeeklyDeliveryIfEligible } = await import(
         '../../deliveryman/weeklyTarget/credits'
       );
@@ -79,7 +84,7 @@ export async function updateAdminOrderStatus(
 
     if ((status === 'delivered' || status === 'canceled') && prevDmId != null) {
       await syncDmCurrentOrdersCount(prevDmId, tx);
-      if (status === 'delivered') {
+      if (status === 'delivered' && firstDelivery) {
         await tx.delivery_men.update({
           where: { id: BigInt(prevDmId) },
           data: { order_count: { increment: 1 }, updated_at: now },

@@ -542,7 +542,7 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
     if (status === 'handover') updateData.handover = now;
     if (status === 'picked_up') updateData.picked_up = now;
     if (status === 'delivered') {
-      updateData.delivered = now;
+      if (order.delivered == null) updateData.delivered = now;
       updateData.payment_status = 'paid';
     }
     if (status === 'canceled') {
@@ -551,6 +551,9 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
       updateData.cancellation_reason = reason ?? null;
       updateData.delivery_man_id = null;
     }
+
+    // Re-marking a delivered order must not count the delivery twice.
+    const firstDelivery = order.delivered == null;
 
     const updatedOrder = await prisma.$transaction(async (tx) => {
       await lockOrderForStatusChange(tx, order, status);
@@ -568,7 +571,7 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
 
       if (status === 'canceled') await refundCanceledOrderToWallet(tx, updated);
 
-      if (status === 'delivered') {
+      if (status === 'delivered' && firstDelivery) {
         const { creditWeeklyDeliveryIfEligible } = await import(
           '../../utils/deliveryman/weeklyTarget/credits'
         );
@@ -579,7 +582,7 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
         await creditMonthlyDeliveryIfEligible(tx, updated);
       }
 
-      if (status === 'delivered') {
+      if (status === 'delivered' && firstDelivery) {
         await tx.restaurants.update({
           where: { id: BigInt(Number(updated.restaurant_id)) },
           data: { order_count: { increment: 1 }, updated_at: now },
@@ -590,7 +593,7 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
 
       if (status === 'delivered' || status === 'canceled') {
         await syncDmCurrentOrdersCount(deliveryManId, tx);
-        if (status === 'delivered') {
+        if (status === 'delivered' && firstDelivery) {
           await tx.delivery_men.update({
             where: { id: BigInt(deliveryManId) },
             data: { order_count: { increment: 1 }, updated_at: now },
@@ -629,7 +632,8 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<an
         msg: 'Failed to create order transaction',
       });
     }
-    const msg = e instanceof Error ? e.message : 'Request failed';
-    return res.status(500).json({ status: false, msg });
+    console.error('[deliveryman] order status update failed', order_id, e);
+    const msg = 'Could not update the order status. Please refresh and try again.';
+    return res.status(500).json({ status: false, msg, message: msg });
   }
 };
